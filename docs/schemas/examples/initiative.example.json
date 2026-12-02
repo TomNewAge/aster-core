@@ -38,5 +38,23 @@
   "content_license": "CC BY 4.0",
   "created_at": "2026-12-02T00:00:00Z",
   "updated_at": "2026-12-02T00:00:00Z",
-  "revision": 1
+  "revision": 1,
+  "details": {
+    "focus_areas": [
+      "education",
+      "creative expression"
+    ],
+    "goals": [
+      "Expand access to creative learning opportunities"
+    ],
+    "activities": [
+      "Photography workshops",
+      "Collaborative storytelling"
+    ],
+    "delivery_mode": "in_person",
+    "start_date": "2027-03-01",
+    "expected_outcomes": [
+      "Children gain opportunities to express ideas through images"
+    ]
+  }
 }
