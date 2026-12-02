@@ -181,6 +181,11 @@
     "revision": {
       "type": "integer",
       "minimum": 1
+    },
+    "details": {
+      "type": "object",
+      "description": "Type-specific data validated by the corresponding record schema. The common envelope intentionally leaves this object open.",
+      "additionalProperties": true
     }
   },
   "required": [
