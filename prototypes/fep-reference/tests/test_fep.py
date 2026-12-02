@@ -108,6 +108,24 @@ class FEPTests(unittest.TestCase):
         self.assertEqual(status, 304)
         self.assertEqual(body, b"")
 
+
+    def test_public_listing_paginates_with_opaque_cursor(self):
+        self.store.put("need-a", record("need", "public", "https://test.example/records/need/a"))
+        self.store.put("need-b", record("need", "public", "https://test.example/records/need/b"))
+        self.store.put("need-c", record("need", "public", "https://test.example/records/need/c"))
+        status, _, body = self.get("/federation/v1/records?limit=2")
+        self.assertEqual(status, 200)
+        first_page = json.loads(body)
+        self.assertEqual(len(first_page["items"]), 2)
+        self.assertIsInstance(first_page["next_cursor"], str)
+        cursor = first_page["next_cursor"]
+        status, _, body = self.get("/federation/v1/records?limit=2&cursor=" + cursor)
+        self.assertEqual(status, 200)
+        second_page = json.loads(body)
+        self.assertEqual(len(second_page["items"]), 1)
+        self.assertIsNone(second_page["next_cursor"])
+        self.assertNotEqual(first_page["items"][0]["key"], second_page["items"][0]["key"])
+
     def test_unknown_record(self):
         status, _, body = self.get("/federation/v1/records/missing")
         self.assertEqual(status, 404)
