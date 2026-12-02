@@ -5,7 +5,10 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 import re
+import secrets
+import uuid
 from email.utils import format_datetime
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,7 +43,7 @@ def decode_cursor(value: str) -> dict:
     return parsed
 
 
-def make_handler(store: RecordStore, participant_id: str, participant_name: str, origin: str):
+def make_handler(store: RecordStore, participant_id: str, participant_name: str, origin: str, publisher_token=None):
     class Handler(BaseHTTPRequestHandler):
         server_version = "ASTER-FEP-Reference/0.1"
 
@@ -62,6 +65,110 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
         def send_error_json(self, status: int, code: str, message: str):
             self.send_json(status, {"error": {"code": code, "message": message}})
 
+        def publisher_auth(self):
+            if not publisher_token:
+                self.send_error_json(503, 'publisher_api_disabled', 'Publisher API is not configured.')
+                return False
+            supplied = self.headers.get('Authorization', '')
+            if not secrets.compare_digest(supplied, 'Bearer ' + publisher_token):
+                self.send_json(401, {'error': {'code': 'unauthorized', 'message': 'A valid bearer token is required.'}}, {'WWW-Authenticate': 'Bearer'})
+                return False
+            if not origin.startswith('https://') and self.client_address[0] not in {'127.0.0.1', '::1'}:
+                self.send_error_json(400, 'https_required', 'Publisher API requests require HTTPS.')
+                return False
+            return True
+
+        def publisher_body(self):
+            if self.headers.get_content_type() != 'application/json':
+                self.send_error_json(415, 'unsupported_media_type', 'Content-Type must be application/json.')
+                return None
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 1 <= length <= 262144:
+                    raise ValueError('invalid body size')
+                body = json.loads(self.rfile.read(length).decode('utf-8'))
+                if not isinstance(body, dict):
+                    raise ValueError('JSON body must be an object')
+                return body
+            except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                self.send_error_json(400, 'invalid_json', 'Expected a JSON object no larger than 256 KiB.')
+                return None
+
+        def publisher_valid(self, record):
+            try:
+                validate_record(record)
+            except (ValueError, TypeError) as error:
+                self.send_error_json(422, 'record_validation_failed', str(error))
+                return False
+            if record.get('publisher', {}).get('id') != participant_id:
+                self.send_error_json(403, 'publisher_mismatch', 'Records may only be published for this participant.')
+                return False
+            return True
+
+        def do_POST(self):
+            if urlsplit(self.path).path != '/publisher/v1/records':
+                return self.send_error_json(404, 'not_found', 'Endpoint not found.')
+            if not self.publisher_auth():
+                return
+            record = self.publisher_body()
+            if record is None or not self.publisher_valid(record):
+                return
+            key = uuid.uuid4().hex
+            try:
+                store.put(key, record)
+            except Exception:
+                return self.send_error_json(409, 'record_conflict', 'A record with this identifier already exists.')
+            self.send_json(201, {'key': key, 'record': record}, {'Location': origin.rstrip('/') + '/federation/v1/records/' + key, 'ETag': chr(34) + str(record.get('revision', 1)) + chr(34)})
+
+        def do_PUT(self):
+            path = urlsplit(self.path).path
+            prefix = '/publisher/v1/records/'
+            if not path.startswith(prefix) or not KEY_RE.fullmatch(path[len(prefix):]):
+                return self.send_error_json(404, 'not_found', 'Endpoint or record not found.')
+            if not self.publisher_auth():
+                return
+            key = path[len(prefix):]
+            current = store.get(key)
+            if current is None or current.get('publisher', {}).get('id') != participant_id:
+                return self.send_error_json(404, 'record_not_found', 'The publisher record was not found.')
+            match = self.headers.get('If-Match', '').strip(chr(34))
+            if not match.isdigit():
+                return self.send_error_json(428, 'precondition_required', 'Send If-Match with the current revision.')
+            if int(match) != int(current.get('revision', 1)):
+                return self.send_error_json(412, 'revision_conflict', 'Retrieve the latest record before updating.')
+            record = self.publisher_body()
+            if record is None:
+                return
+            if record.get('id') != current.get('id'):
+                return self.send_error_json(400, 'immutable_record_id', 'The stable record id cannot be changed.')
+            if not self.publisher_valid(record):
+                return
+            record['revision'] = int(current.get('revision', 1)) + 1
+            record['updated_at'] = utc_now()
+            store.put(key, record)
+            self.send_json(200, {'key': key, 'record': record}, {'ETag': chr(34) + str(record['revision']) + chr(34)})
+
+        def do_DELETE(self):
+            path = urlsplit(self.path).path
+            prefix = '/publisher/v1/records/'
+            if not path.startswith(prefix) or not KEY_RE.fullmatch(path[len(prefix):]):
+                return self.send_error_json(404, 'not_found', 'Endpoint or record not found.')
+            if not self.publisher_auth():
+                return
+            key = path[len(prefix):]
+            record = store.get(key)
+            if record is None or record.get('publisher', {}).get('id') != participant_id:
+                return self.send_error_json(404, 'record_not_found', 'The publisher record was not found.')
+            match = self.headers.get('If-Match', '').strip(chr(34))
+            if not match.isdigit():
+                return self.send_error_json(428, 'precondition_required', 'Send If-Match with the current revision.')
+            if int(match) != int(record.get('revision', 1)):
+                return self.send_error_json(412, 'revision_conflict', 'Retrieve the latest record before withdrawing.')
+            record['status'] = 'withdrawn'
+            record['revision'] = int(record.get('revision', 1)) + 1
+            record['updated_at'] = utc_now()
+            store.put(key, record)
+            self.send_json(200, {'key': key, 'status': 'withdrawn', 'revision': record['revision']}, {'ETag': chr(34) + str(record['revision']) + chr(34)})
         def do_GET(self):
             parsed = urlsplit(self.path)
             path = parsed.path
@@ -194,12 +301,16 @@ def main():
     parser.add_argument("--origin", required=True)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8101)
+    parser.add_argument("--publisher-token-env", default="ASTER_PUBLISHER_TOKEN")
     args = parser.parse_args()
     if not (args.origin.startswith("https://") or args.origin.startswith("http://127.0.0.1") or args.origin.startswith("http://localhost")):
         parser.error("origin must use HTTPS except for loopback development")
+    token = os.environ.get(args.publisher_token_env)
+    if token is not None and len(token) < 32:
+        parser.error('publisher bearer token must contain at least 32 characters')
     store = RecordStore(args.db)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(
-        store, args.participant_id, args.participant_name, args.origin
+        store, args.participant_id, args.participant_name, args.origin, token
     ))
     print(f"FEP participant listening at {args.origin} (bound to {args.host}:{args.port})", flush=True)
     try:
