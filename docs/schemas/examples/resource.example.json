@@ -1,0 +1,25 @@
+{
+  "schema_version": "0.1",
+  "id": "https://example.org/records/resource/photo-guide",
+  "type": "resource",
+  "publisher": {
+    "id": "https://example.org/organisation",
+    "name": "Example Community Organisation",
+    "homepage": "https://example.org"
+  },
+  "title": "Open photography learning guide",
+  "summary": "A freely accessible guide introducing basic photography skills.",
+  "language": "en",
+  "status": "active",
+  "visibility": "public",
+  "created_at": "2026-12-02T00:00:00Z",
+  "updated_at": "2026-12-02T00:00:00Z",
+  "revision": 1,
+  "details": {
+    "resource_type": "knowledge",
+    "access_mode": "open",
+    "resource_url": "https://example.org/resources/photography-guide",
+    "license_or_terms": "CC BY 4.0",
+    "availability": "available"
+  }
+}
