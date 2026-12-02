@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import re
+from email.utils import format_datetime
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -134,7 +135,7 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
             next_cursor = None
             if has_more and rows:
                 next_cursor = encode_cursor({
-                    "after_key": rows[-1]["key"],
+                    "after_key": rows[-1]["record_key"],
                     "type": record_type,
                     "updated_since": updated_since
                 })
@@ -161,6 +162,11 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
             body = json.dumps(record, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
             etag = '"' + hashlib.sha256(body).hexdigest() + '"'
             last_modified = record.get("updated_at", "")
+            try:
+                parsed_last_modified = datetime.fromisoformat(last_modified.replace("Z", "+00:00"))
+                last_modified = format_datetime(parsed_last_modified.astimezone(timezone.utc), usegmt=True)
+            except (TypeError, ValueError):
+                last_modified = format_datetime(datetime.now(timezone.utc), usegmt=True)
             headers = {"ETag": etag, "Last-Modified": last_modified, "Cache-Control": "public, max-age=0, must-revalidate"}
             if self.headers.get("If-None-Match") == etag:
                 self.send_response(304)
