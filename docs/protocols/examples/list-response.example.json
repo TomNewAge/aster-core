@@ -1,0 +1,14 @@
+{
+  "protocol": "aster-fep",
+  "protocol_version": "0.1",
+  "items": [
+    {
+      "key": "initiative-001",
+      "record_url": "https://exchange.example.org/federation/v1/records/initiative-001",
+      "id": "https://example.org/records/initiative/001",
+      "type": "initiative",
+      "updated_at": "2026-12-02T00:00:00Z"
+    }
+  ],
+  "next_cursor": null
+}
