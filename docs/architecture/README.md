@@ -1,12 +1,13 @@
 # Architecture — Initial Principles
 
 **Status:** Concept  
-**Version:** 0.1  
-**Last reviewed:** 2026-12-02
+**Version:** 0.2  
+**Last reviewed:** 2026-12-02  
+**First reference use case:** The Humanity Project
 
 ## Objective
 
-Explore a modular, interoperable and independently reusable infrastructure that helps people and organisations exchange knowledge and coordinate voluntary cooperation.
+Explore a modular, federated and interoperable infrastructure that helps independent organisations exchange knowledge and coordinate voluntary cooperation without surrendering control to a central platform.
 
 This document describes design principles, not an implemented architecture.
 
@@ -21,12 +22,22 @@ This document describes design principles, not an implemented architecture.
 7. **Accessibility:** interfaces and documentation should support diverse abilities, languages and levels of technical expertise.
 8. **Observable maturity:** label every component according to demonstrated status.
 
+## First reference use case: The Humanity Project
+
+The first practical test is a limited exchange between two or more independent organisations.
+
+A participant should be able to publish a structured record describing an initiative, a need, an offer or a reusable resource. Another participant should be able to discover and interpret that record through a documented format, while the publishing organisation retains control of its source data and participation.
+
+The first prototype should test one narrow workflow end to end. It should not attempt to build a global social network, central directory of people or universal platform.
+
+See [The Humanity Project use case](../use-cases/humanity-project.md).
+
 ## Candidate logical layers
 
-- **Identity and participation:** optional identity, authentication and consent mechanisms.
-- **Knowledge resources:** source-aware, attributable and versioned knowledge objects.
-- **Interoperability interfaces:** documented schemas and APIs for exchanging data.
-- **Coordination:** tools for proposals, deliberation, commitments and collaboration.
+- **Organisation and participation:** organisation-level identifiers, optional participant identity, authentication and consent mechanisms.
+- **Initiative and resource records:** source-aware, attributable and versioned records describing projects, needs, offers and resources.
+- **Interoperability interfaces:** documented schemas and APIs for exchanging records.
+- **Discovery and coordination:** tools for finding relevant initiatives and expressing interest without centralising all operational data.
 - **Intelligence assistance:** optional AI capabilities with provenance, limitations and human review.
 - **Governance and audit:** decision records, permissions, accountability and change history.
 
@@ -42,11 +53,11 @@ These are candidate areas for research. They are not commitments to a specific t
 
 ## Decisions still required
 
-- Primary use cases and first demonstrable user need.
-- Data model and portability requirements.
+- Minimum initiative/resource data model.
 - Federation and trust model.
 - Authentication and authorization approach.
 - API versioning and compatibility policy.
+- Data retention, revocation and deletion behaviour.
 - Technology stack, deployment model and operational ownership.
 
 ## Maturity labels
