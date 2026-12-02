@@ -2,7 +2,7 @@
 
 Thank you for your interest in ASTER-CORE.
 
-ASTER-CORE is an open research and engineering initiative exploring reusable foundations for human cooperation, shared knowledge and responsible technology.
+ASTER-CORE is an open research and engineering initiative exploring reusable foundations for human cooperation, shared knowledge and responsible technology. Its first reference use case is **The Humanity Project**: a small, federated exchange of initiative and resource records between independent organisations.
 
 ## Ways to contribute
 
@@ -15,6 +15,7 @@ Contributions may include research, architecture, protocol design, documentation
 3. Identify assumptions, evidence and limitations.
 4. Prefer the smallest useful change.
 5. Consider interoperability, privacy, security, accessibility and long-term maintenance.
+6. Confirm that you have the right to submit the material.
 
 ## Pull requests
 
@@ -23,6 +24,15 @@ Contributions may include research, architecture, protocol design, documentation
 - Include tests for code changes when applicable.
 - Update documentation when behaviour or decisions change.
 - Clearly label work as concept, research, experimental, prototype, validated or operational.
+- Do not add secrets, personal data or third-party material without authorization.
+
+## Contribution attestation (DCO)
+
+ASTER-CORE intends to use the Developer Certificate of Origin (DCO) as a lightweight contribution attestation. Add a sign-off line to each commit using:
+
+`git commit -s`
+
+The sign-off certifies that you have the right to submit the contribution under the project's contribution terms. See the [DCO text](https://developercertificate.org/). A sign-off is not a substitute for checking third-party rights or licenses.
 
 ## Research integrity
 
