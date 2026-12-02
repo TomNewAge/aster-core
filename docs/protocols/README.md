@@ -1,41 +1,19 @@
-# Protocol Research
+# Protocols
 
-**Status:** Concept  
+**Current proposal:** ASTER-CORE Federated Exchange Protocol (FEP) 0.1-draft  
 **Initial application:** The Humanity Project
 
-ASTER-CORE does not yet define a production protocol. This directory is for investigating how independent systems and communities might exchange information and coordinate without unnecessary centralisation.
+## Documents
 
-## First protocol target
+- [Federated Exchange Protocol 0.1](./federated-exchange-protocol-v0.1.md) — discovery, read API, pagination, updates, errors, privacy, trust and conformance.
+- [OpenAPI description](./openapi.yaml) — machine-readable description of the experimental HTTP read interface.
+- [Interoperability test plan](./fep-0.1-interoperability-test-plan.md) — proposed two-participant verification.
+- [Example messages](./examples/) — discovery, list and error response examples.
 
-Define a portable, versioned record format for an organisation to publish one of the following:
+## Status and boundaries
 
-- an initiative or project;
-- a need or request for support;
-- an offer of skills, time or infrastructure;
-- a knowledge or learning resource.
+FEP 0.1 is an experimental read-and-discovery proposal, not a production-ready protocol or Internet standard. It does not define a write API, identity verification, restricted-record authorization, cryptographic signatures, end-to-end encryption, a trust system or a global participant directory.
 
-The record should identify its publisher, provide provenance and timestamps, state its visibility and contact method, and make its status clear. The first version should avoid collecting personal data unless strictly necessary.
+The protocol builds on the Humanity Project record schemas in `docs/schemas/`. Protocol version and record schema version are distinct.
 
-## Protocol requirements to investigate
-
-- Clear purpose and scope.
-- Open, versioned schemas.
-- Transport independence where practical.
-- Explicit authentication, authorization and consent.
-- Data minimisation and privacy-preserving defaults.
-- Provenance, timestamps and source attribution.
-- Clear ownership, update and withdrawal semantics.
-- Error handling, rate limits and abuse resistance.
-- Backwards compatibility and migration paths.
-- Human-readable documentation and test vectors.
-
-## First research questions
-
-1. What is the smallest useful exchange between two independent organisations?
-2. Which data must be exchanged, and which must remain local?
-3. How should participants establish contextual trust without assuming a single global authority?
-4. How can consent be represented, revoked and audited?
-5. How should conflicting, outdated or disputed information be represented?
-6. How can an organisation export or withdraw its records?
-
-No protocol should be described as standardised, secure or interoperable until independently testable specifications and implementations support those claims.
+No implementation should claim independent federation until two genuinely independent organisations have completed and documented the interoperability test.
