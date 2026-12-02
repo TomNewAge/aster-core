@@ -109,10 +109,10 @@ paths:
             application/json:
               schema:
                 oneOf:
-                  - $ref: "https://aster-way.org/schemas/initiative-0.1.json"
-                  - $ref: "https://aster-way.org/schemas/need-0.1.json"
-                  - $ref: "https://aster-way.org/schemas/offer-0.1.json"
-                  - $ref: "https://aster-way.org/schemas/resource-0.1.json"
+                  - $ref: "https://aster-way.org/schemas/humanity-initiative-0.1.json"
+                  - $ref: "https://aster-way.org/schemas/humanity-need-0.1.json"
+                  - $ref: "https://aster-way.org/schemas/humanity-offer-0.1.json"
+                  - $ref: "https://aster-way.org/schemas/humanity-resource-0.1.json"
         "304":
           description: Record has not changed; no response body.
         "404":
