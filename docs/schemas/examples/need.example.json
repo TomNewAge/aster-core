@@ -1,0 +1,24 @@
+{
+  "schema_version": "0.1",
+  "id": "https://example.org/records/need/mentor-support",
+  "type": "need",
+  "publisher": {
+    "id": "https://example.org/organisation",
+    "name": "Example Community Organisation",
+    "homepage": "https://example.org"
+  },
+  "title": "Volunteer photography mentors",
+  "summary": "Seeking volunteer mentors to support community photography workshops.",
+  "language": "en",
+  "status": "active",
+  "visibility": "public",
+  "created_at": "2026-12-02T00:00:00Z",
+  "updated_at": "2026-12-02T00:00:00Z",
+  "revision": 1,
+  "details": {
+    "category": "skills",
+    "priority": "normal",
+    "fulfillment_mode": "volunteer",
+    "accepts_partial_fulfillment": true
+  }
+}
