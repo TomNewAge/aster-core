@@ -1,0 +1,208 @@
+"""Experimental HTTP read server for ASTER-CORE FEP 0.1."""
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import re
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+from store import RecordStore
+from validation import validate_record
+
+KEY_RE = re.compile(r"^[A-Za-z0-9._~-]{1,120}$")
+TYPES = {"initiative", "need", "offer", "resource"}
+
+
+def utc_now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def encode_cursor(value: dict) -> str:
+    raw = json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def decode_cursor(value: str) -> dict:
+    if len(value) > 2048:
+        raise ValueError("Cursor is too long")
+    padded = value + "=" * (-len(value) % 4)
+    decoded = base64.urlsafe_b64decode(padded.encode())
+    parsed = json.loads(decoded)
+    if not isinstance(parsed, dict) or set(parsed) != {"after_key", "type", "updated_since"}:
+        raise ValueError("Invalid cursor")
+    if not isinstance(parsed["after_key"], str):
+        raise ValueError("Invalid cursor key")
+    return parsed
+
+
+def make_handler(store: RecordStore, participant_id: str, participant_name: str, origin: str):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "ASTER-FEP-Reference/0.1"
+
+        def log_message(self, fmt, *args):
+            # Keep the reference demo quiet; production deployments need structured logs.
+            return
+
+        def send_json(self, status: int, payload, headers=None):
+            body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def send_error_json(self, status: int, code: str, message: str):
+            self.send_json(status, {"error": {"code": code, "message": message}})
+
+        def do_GET(self):
+            parsed = urlsplit(self.path)
+            path = parsed.path
+            if path == "/.well-known/humanity-federation":
+                return self.discovery()
+            if path == "/federation/v1/records":
+                return self.list_records(parse_qs(parsed.query))
+            prefix = "/federation/v1/records/"
+            if path.startswith(prefix):
+                key = path[len(prefix):]
+                if not KEY_RE.fullmatch(key):
+                    return self.send_error_json(400, "invalid_record_key", "The record key is invalid.")
+                return self.get_record(key)
+            return self.send_error_json(404, "not_found", "The requested endpoint was not found.")
+
+        def discovery(self):
+            payload = {
+                "protocol": "aster-fep",
+                "protocol_version": "0.1",
+                "participant": {"id": participant_id, "name": participant_name},
+                "origin": origin,
+                "records_endpoint": origin.rstrip("/") + "/federation/v1/records",
+                "supported_record_types": sorted(TYPES),
+                "supported_visibility": ["public", "unlisted"],
+                "capabilities": {
+                    "list_records": True,
+                    "retrieve_record": True,
+                    "conditional_requests": True,
+                    "cursor_pagination": True,
+                    "restricted_records": False,
+                    "write_api": False,
+                    "signed_records": False
+                },
+                "updated_at": utc_now()
+            }
+            self.send_json(200, payload, {"Cache-Control": "public, max-age=60"})
+
+        def list_records(self, query):
+            try:
+                record_type = query.get("type", [None])[0]
+                if record_type and record_type not in TYPES:
+                    return self.send_error_json(400, "invalid_type", "Unsupported record type.")
+                updated_since = query.get("updated_since", [None])[0]
+                if updated_since:
+                    # Validate RFC3339-compatible input; normalise not required for lexical DB comparison.
+                    datetime.fromisoformat(updated_since.replace("Z", "+00:00"))
+                limit_text = query.get("limit", ["25"])[0]
+                limit = int(limit_text)
+                if not 1 <= limit <= 100:
+                    raise ValueError("limit must be between 1 and 100")
+                cursor_text = query.get("cursor", [None])[0]
+                after_key = None
+                if cursor_text:
+                    cursor = decode_cursor(cursor_text)
+                    if cursor["type"] != record_type or cursor["updated_since"] != updated_since:
+                        raise ValueError("Cursor does not match the current query")
+                    after_key = cursor["after_key"]
+            except (ValueError, TypeError, json.JSONDecodeError):
+                return self.send_error_json(400, "invalid_query", "One or more query parameters are invalid.")
+
+            rows = store.list_public(record_type, updated_since, limit, after_key)
+            has_more = len(rows) > limit
+            rows = rows[:limit]
+            items = [{
+                "key": row["record_key"],
+                "record_url": origin.rstrip("/") + "/federation/v1/records/" + row["record_key"],
+                "id": row["record_id"],
+                "type": row["record_type"],
+                "updated_at": row["updated_at"]
+            } for row in rows]
+            next_cursor = None
+            if has_more and rows:
+                next_cursor = encode_cursor({
+                    "after_key": rows[-1]["key"],
+                    "type": record_type,
+                    "updated_since": updated_since
+                })
+            self.send_json(200, {
+                "protocol": "aster-fep",
+                "protocol_version": "0.1",
+                "items": items,
+                "next_cursor": next_cursor
+            }, {"Cache-Control": "public, max-age=30"})
+
+        def get_record(self, key):
+            record = store.get(key)
+            if record is None:
+                return self.send_error_json(404, "record_not_found", "The requested record was not found.")
+            try:
+                validate_record(record)
+            except ValueError:
+                return self.send_error_json(500, "publisher_record_invalid", "The publisher's stored record is invalid.")
+            if record.get("visibility") == "restricted":
+                return self.send_error_json(404, "record_not_found", "The requested record was not found.")
+            if record.get("visibility") not in {"public", "unlisted"}:
+                return self.send_error_json(404, "record_not_found", "The requested record was not found.")
+
+            body = json.dumps(record, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
+            etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+            last_modified = record.get("updated_at", "")
+            headers = {"ETag": etag, "Last-Modified": last_modified, "Cache-Control": "public, max-age=0, must-revalidate"}
+            if self.headers.get("If-None-Match") == etag:
+                self.send_response(304)
+                for name, value in headers.items():
+                    self.send_header(name, value)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser(description="ASTER-CORE FEP 0.1 reference server")
+    parser.add_argument("--db", required=True)
+    parser.add_argument("--participant-id", required=True)
+    parser.add_argument("--participant-name", required=True)
+    parser.add_argument("--origin", required=True)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8101)
+    args = parser.parse_args()
+    if not (args.origin.startswith("https://") or args.origin.startswith("http://127.0.0.1") or args.origin.startswith("http://localhost")):
+        parser.error("origin must use HTTPS except for loopback development")
+    store = RecordStore(args.db)
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(
+        store, args.participant_id, args.participant_name, args.origin
+    ))
+    print(f"FEP participant listening at {args.origin} (bound to {args.host}:{args.port})", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
