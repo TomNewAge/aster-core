@@ -4,9 +4,9 @@
 **Status:** Experimental reference implementation  
 **Protocol:** Federated Exchange Protocol 0.1-draft
 
-This Python implementation demonstrates the FEP read-and-discovery profile with two independent participant processes and separate SQLite databases.
+This Python implementation demonstrates the FEP read-and-discovery profile with independent participant processes and separate SQLite databases. It also includes an optional, separately authenticated publisher API for an operator to manage records belonging to its own participant identity.
 
-It is a development reference, not a production deployment. It does not implement participant identity verification, restricted-record authorization, signed records, a write API, end-to-end encryption, a global directory, or a trust framework.
+This is a development reference, not a production deployment. It does not implement independent participant identity verification, restricted-record authorization, signed records, end-to-end encryption, a global directory, a trust framework, rate limiting, or production-grade audit logging.
 
 ## Requirements
 
@@ -27,19 +27,20 @@ From this directory:
 python demo.py
 ```
 
-The demo creates two temporary participant data directories, starts two independent HTTP servers on localhost ports 8101 and 8102, publishes a synthetic offer from Participant A and a synthetic need from Participant B, then retrieves each participant's public records from the other. It also exercises schema validation and ETag conditional retrieval.
-
-The demo uses synthetic organisation records only. It does not contact external services.
+The demo uses synthetic records, two independent local databases and loopback HTTP only. It does not contact external services.
 
 ## Run one participant
 
+Set a strong random token in the environment. Use a secret manager in real deployments; never commit the token.
+
 ```bash
-python server.py --db ./data/participant-a.sqlite --participant-id https://example.org/organisation-a --participant-name "Example Organisation A" --origin http://127.0.0.1:8101 --port 8101
+export ASTER_PUBLISHER_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+python server.py --db ./data/participant.sqlite --participant-id https://example.org/organisation --participant-name "Example Organisation" --origin http://127.0.0.1:8101 --port 8101
 ```
 
-For local development, HTTP on loopback is permitted by this reference server. A publicly reachable deployment MUST use HTTPS as required by the protocol.
+The server accepts the publisher token from the environment variable named by `--publisher-token-env` (default: `ASTER_PUBLISHER_TOKEN`). Tokens shorter than 32 characters are rejected at startup. If no token is configured, the publisher API remains disabled. Publicly reachable deployments MUST use HTTPS; loopback HTTP is permitted for local development.
 
-## API
+## Read API (FEP)
 
 - `GET /.well-known/humanity-federation`
 - `GET /federation/v1/records`
@@ -47,7 +48,17 @@ For local development, HTTP on loopback is permitted by this reference server. A
 
 Collection query parameters: `type`, `updated_since`, `limit`, `cursor`.
 
-The reference server deliberately has no public write endpoint. Seed or publish records through the local SQLite store or a future authenticated publisher interface.
+The read API remains unauthenticated and serves public records in listings and public/unlisted records by key. Restricted records are never served by this profile. Unlisted is not confidentiality or access control.
+
+## Optional Publisher API (implementation extension)
+
+All publisher routes require `Authorization: Bearer <token>`. The token is a shared operator credential for this single-participant prototype, not a verified user identity or a complete multi-tenant authorization system.
+
+- `POST /publisher/v1/records` — validate and publish a new record; the record's `publisher.id` MUST equal the configured participant ID.
+- `PUT /publisher/v1/records/{record_key}` — replace an owned record. Requires `If-Match: "revision"`; stable record ID cannot change; revision and timestamp are advanced by the server.
+- `DELETE /publisher/v1/records/{record_key}` — logically withdraw an owned record by setting `status: withdrawn`. Requires the current `If-Match` revision. This is not physical erasure.
+
+Requests must use `application/json` and bodies are limited to 256 KiB. The discovery document reports `publisher_api: true` only when a token is configured; FEP's standard `write_api` capability remains false because this publisher interface is a local implementation extension, not part of FEP 0.1.
 
 ## Tests
 
@@ -55,13 +66,14 @@ The reference server deliberately has no public write endpoint. Seed or publish 
 python -m unittest discover -s tests -v
 ```
 
-Tests use local temporary databases and loopback HTTP only.
+The suite covers read/discovery behavior and publisher authentication, publisher ownership, schema validation, optimistic concurrency, stable identifiers and logical withdrawal.
 
-## Important security notes
+## Security and safeguarding notes
 
-- Public records are discoverable and retrievable.
-- Unlisted records are not listed, but anyone who knows their URL may retrieve them. This is not access control.
-- Restricted records are not served by this unauthenticated profile.
-- Do not publish personal data about children, precise home/school locations, direct contact details, or identifiable images.
-- The server validates records against the repository's JSON Schemas but does not verify publisher identity or factual claims.
-- Do not expose this development server directly to the public internet. Add a reviewed production security profile first.
+- This alpha uses one bearer token for the participant operator. It has no user accounts, token rotation endpoint, per-user roles, delegated publisher permissions, revocation store, rate limiting, or production audit trail.
+- Store the token outside source control and restrict access to the host and database.
+- Do not expose this development server directly to the public internet.
+- Unlisted records can be retrieved by anyone who knows the key.
+- Do not publish children's names, direct contact details, precise home/school locations, or identifiable images.
+- Schema validation does not verify identity, factual claims, consent, safeguarding or suitability.
+- Human review is required before contact, commitment, transfer of resources or work involving children.
