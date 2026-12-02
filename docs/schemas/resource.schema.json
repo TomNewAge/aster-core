@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aster-way.org/schemas/humanity-resource-0.1.json",
+  "title": "The Humanity Project — Resource",
+  "description": "Type-specific validation for a resource record.",
+  "allOf": [
+    {
+      "$ref": "https://aster-way.org/schemas/humanity-record-0.1.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "resource"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "resource_type": {
+              "type": "string",
+              "enum": [
+                "material",
+                "equipment",
+                "space",
+                "service",
+                "knowledge",
+                "funding",
+                "digital",
+                "other"
+              ]
+            },
+            "access_mode": {
+              "type": "string",
+              "enum": [
+                "open",
+                "by_request",
+                "appointment",
+                "restricted"
+              ]
+            },
+            "quantity": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "amount",
+                "unit"
+              ]
+            },
+            "resource_url": {
+              "type": "string",
+              "format": "uri"
+            },
+            "license_or_terms": {
+              "type": "string",
+              "minLength": 1
+            },
+            "availability": {
+              "type": "string",
+              "enum": [
+                "available",
+                "limited",
+                "temporarily_unavailable",
+                "retired"
+              ]
+            }
+          },
+          "required": [
+            "resource_type",
+            "access_mode"
+          ]
+        }
+      },
+      "required": [
+        "details"
+      ]
+    }
+  ]
+}
