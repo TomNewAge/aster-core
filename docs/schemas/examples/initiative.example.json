@@ -1,0 +1,42 @@
+{
+  "schema_version": "0.1",
+  "id": "https://example.org/records/initiative/creative-learning-001",
+  "type": "initiative",
+  "publisher": {
+    "id": "https://example.org/organisation",
+    "name": "Example Community Organisation",
+    "homepage": "https://example.org"
+  },
+  "title": "Creative Learning Workshops",
+  "summary": "Community-led creative workshops offering children opportunities to learn through photography and storytelling.",
+  "description": "A locally managed programme designed and delivered with community partners. Participation is voluntary and activities are adapted to local needs.",
+  "language": "en",
+  "tags": [
+    "education",
+    "photography",
+    "children",
+    "community"
+  ],
+  "status": "active",
+  "visibility": "public",
+  "location": {
+    "country_code": "TH",
+    "region": "Surat Thani",
+    "locality": "Koh Phangan"
+  },
+  "contact": {
+    "method": "web",
+    "endpoint": "https://example.org/contact"
+  },
+  "links": [
+    {
+      "url": "https://example.org/projects/creative-learning",
+      "relation": "project-page",
+      "media_type": "text/html"
+    }
+  ],
+  "content_license": "CC BY 4.0",
+  "created_at": "2026-12-02T00:00:00Z",
+  "updated_at": "2026-12-02T00:00:00Z",
+  "revision": 1
+}
