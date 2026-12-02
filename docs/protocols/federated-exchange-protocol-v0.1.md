@@ -144,7 +144,7 @@ The list response is an index of references, not a substitute for retrieving and
 The record key is assigned by the origin and MUST be path-safe. The response body is the complete Humanity Project record.
 
 - Public records MAY be listed and retrieved.
-- Unlisted records MUST be retrievable when the consumer already knows the record URL or key, but MUST NOT be listed.
+- Unlisted records MUST be retrievable when the consumer already knows the record URL or key, but MUST NOT be listed. Unlisted is an anti-discovery convenience, not confidentiality or access control: anyone who obtains the URL may be able to retrieve the record.
 - Restricted records are outside the unauthenticated v0.1 profile. An origin MUST NOT return them without a separately specified authorization mechanism.
 
 The response SHOULD include an `ETag` and `Last-Modified` header.
