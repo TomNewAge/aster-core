@@ -8,6 +8,7 @@ import json
 import os
 import re
 import secrets
+import sqlite3
 import uuid
 from email.utils import format_datetime
 from datetime import datetime, timezone
@@ -116,7 +117,7 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
             key = uuid.uuid4().hex
             try:
                 store.put(key, record)
-            except Exception:
+            except sqlite3.IntegrityError:
                 return self.send_error_json(409, 'record_conflict', 'A record with this identifier already exists.')
             self.send_json(201, {'key': key, 'record': record}, {'Location': origin.rstrip('/') + '/federation/v1/records/' + key, 'ETag': chr(34) + str(record.get('revision', 1)) + chr(34)})
 
