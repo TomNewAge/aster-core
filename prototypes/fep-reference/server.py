@@ -200,6 +200,7 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
                     "cursor_pagination": True,
                     "restricted_records": False,
                     "write_api": False,
+                    "publisher_api": bool(publisher_token),
                     "signed_records": False
                 },
                 "updated_at": utc_now()
