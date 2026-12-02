@@ -1,0 +1,122 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+from server import make_handler
+from store import RecordStore
+from validation import validate_record
+
+
+def record(record_type="need", visibility="public", record_id="https://test.example/records/need/1"):
+    now = "2026-12-02T00:00:00Z"
+    details = {
+        "category": "skills",
+        "priority": "normal",
+        "fulfillment_mode": "volunteer"
+    } if record_type == "need" else {
+        "category": "skills",
+        "offer_mode": "volunteer"
+    }
+    return {
+        "schema_version": "0.1", "id": record_id, "type": record_type,
+        "publisher": {"id": "https://test.example/org", "name": "Test Organisation"},
+        "title": "Test record", "summary": "A synthetic test record.",
+        "language": "en", "status": "active", "visibility": visibility,
+        "created_at": now, "updated_at": now, "revision": 1,
+        "details": details
+    }
+
+
+class FEPTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.store = RecordStore(Path(self.temp.name) / "records.sqlite")
+        self.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(self.store, "https://test.example/org", "Test Organisation",
+                         f"http://127.0.0.1:{0}")
+        )
+        self.port = self.server.server_address[1]
+        self.server.RequestHandlerClass = make_handler(
+            self.store, "https://test.example/org", "Test Organisation",
+            f"http://127.0.0.1:{self.port}"
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base = f"http://127.0.0.1:{self.port}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+        self.temp.cleanup()
+
+    def get(self, path, headers=None):
+        req = urllib.request.Request(self.base + path, headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=3) as response:
+                return response.status, response.headers, response.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.headers, error.read()
+
+    def test_schema_accepts_need_and_offer(self):
+        validate_record(record("need"))
+        validate_record(record("offer", record_id="https://test.example/records/offer/1"))
+
+    def test_schema_rejects_unknown_type(self):
+        with self.assertRaises(ValueError):
+            validate_record({"type": "unknown"})
+
+    def test_discovery_document(self):
+        status, _, body = self.get("/.well-known/humanity-federation")
+        self.assertEqual(status, 200)
+        discovery = json.loads(body)
+        self.assertEqual(discovery["protocol"], "aster-fep")
+        self.assertFalse(discovery["capabilities"]["restricted_records"])
+
+    def test_public_records_are_listed(self):
+        self.store.put("public-need", record())
+        status, _, body = self.get("/federation/v1/records")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(json.loads(body)["items"]), 1)
+
+    def test_unlisted_records_are_not_listed_but_can_be_retrieved(self):
+        self.store.put("secret-link", record("need", "unlisted"))
+        status, _, body = self.get("/federation/v1/records")
+        self.assertEqual(json.loads(body)["items"], [])
+        status, _, body = self.get("/federation/v1/records/secret-link")
+        self.assertEqual(status, 200)
+
+    def test_restricted_record_is_not_retrievable(self):
+        self.store.put("restricted", record("need", "restricted"))
+        status, _, _ = self.get("/federation/v1/records/restricted")
+        self.assertEqual(status, 404)
+
+    def test_etag_conditional_get(self):
+        self.store.put("public-need", record())
+        status, headers, _ = self.get("/federation/v1/records/public-need")
+        self.assertEqual(status, 200)
+        status, _, body = self.get("/federation/v1/records/public-need",
+                                   {"If-None-Match": headers["ETag"]})
+        self.assertEqual(status, 304)
+        self.assertEqual(body, b"")
+
+    def test_unknown_record(self):
+        status, _, body = self.get("/federation/v1/records/missing")
+        self.assertEqual(status, 404)
+        self.assertEqual(json.loads(body)["error"]["code"], "record_not_found")
+
+    def test_invalid_type_query(self):
+        status, _, _ = self.get("/federation/v1/records?type=person")
+        self.assertEqual(status, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()
