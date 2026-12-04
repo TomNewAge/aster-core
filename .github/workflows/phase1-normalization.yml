@@ -25,8 +25,14 @@ jobs:
       - name: Install existing FEP dependencies
         run: python -m pip install -r prototypes/fep-reference/requirements.txt
 
+      - name: Install pytest
+        run: python -m pip install "pytest>=8,<9"
+
       - name: Compile Python prototypes
         run: python -m compileall -q prototypes
+
+      - name: Run pytest
+        run: python -m pytest -q
 
       - name: Run FEP reference tests
         working-directory: prototypes/fep-reference
