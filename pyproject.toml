@@ -1,0 +1,28 @@
+[project]
+name = "aster-core"
+version = "0.0.0.dev0"
+description = "ASTER-WAY Core protocol and reference implementation foundation"
+readme = "Readme.md"
+requires-python = ">=3.11"
+dependencies = [
+    "jsonschema>=4.18,<5",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8,<9",
+]
+
+[tool.pytest.ini_options]
+pythonpath = [
+    "prototypes/fep-reference",
+    "prototypes/matching-engine",
+]
+testpaths = [
+    "prototypes/fep-reference/tests",
+    "prototypes/matching-engine/tests",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
