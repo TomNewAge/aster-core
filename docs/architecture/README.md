@@ -1,0 +1,24 @@
+# Architecture
+
+This directory contains ASTER-WAY Core architecture documentation and Architecture Decision Records (ADRs).
+
+## Current decisions
+
+- [ADR-0001: Organisation portal authentication boundary](adr-0001-organisation-portal-authentication-boundary.md)
+- [ADR-0002: Online organisation portal hosting](adr-0002-online-organisation-portal-hosting.md)
+- [ADR-0003: Repository module boundaries](adr-0003-repository-module-boundaries.md)
+- [ADR-0004: Python-first toolchain](adr-0004-python-first-toolchain.md)
+- [ADR-0005: Phase 1 non-breaking normalization](adr-0005-phase1-non-breaking-normalization.md)
+
+## Architectural principles
+
+ASTER-WAY Core follows these principles:
+
+1. Protocol contracts and schemas remain language-independent.
+2. Core libraries remain independent of applications, deployment providers, and commercial platforms.
+3. Libraries, reference implementations, applications, and services have explicit boundaries.
+4. Independent services are introduced only for actual independently deployable requirements.
+5. Protocol versions, compatibility policies, ADRs, and contribution practices are documented.
+6. Existing prototypes and their behavior are preserved while the foundation is normalized.
+
+Phase 1 intentionally keeps the existing `prototypes/` and `docs/schemas/` paths unchanged. Source extraction and schema relocation require separate compatibility planning.

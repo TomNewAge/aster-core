@@ -1,0 +1,77 @@
+"""Small SQLite store for the ASTER-CORE FEP reference server."""
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+
+class RecordStore:
+    def __init__(self, database: str | Path):
+        self.database = str(database)
+        Path(self.database).parent.mkdir(parents=True, exist_ok=True)
+        with self.connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS records (
+                    record_key TEXT PRIMARY KEY,
+                    record_id TEXT NOT NULL UNIQUE,
+                    record_type TEXT NOT NULL,
+                    visibility TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    revision INTEGER NOT NULL DEFAULT 1,
+                    body TEXT NOT NULL
+                )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS idx_records_updated ON records(updated_at, record_key)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_records_type_visibility ON records(record_type, visibility)")
+
+    def connect(self):
+        db = sqlite3.connect(self.database, timeout=10)
+        db.row_factory = sqlite3.Row
+        return db
+
+    def put(self, record_key: str, record: dict[str, Any]) -> None:
+        with self.connect() as db:
+            db.execute("""
+                INSERT INTO records(record_key, record_id, record_type, visibility, updated_at, revision, body)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(record_key) DO UPDATE SET
+                    record_id=excluded.record_id,
+                    record_type=excluded.record_type,
+                    visibility=excluded.visibility,
+                    updated_at=excluded.updated_at,
+                    revision=excluded.revision,
+                    body=excluded.body
+            """, (
+                record_key, record["id"], record["type"], record["visibility"],
+                record["updated_at"], record.get("revision", 1),
+                json.dumps(record, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+            ))
+
+    def get(self, record_key: str):
+        with self.connect() as db:
+            row = db.execute("SELECT body FROM records WHERE record_key=?", (record_key,)).fetchone()
+        return json.loads(row["body"]) if row else None
+
+    def list_public(self, record_type=None, updated_since=None, limit=25, after_key=None):
+        clauses = ["visibility = 'public'"]
+        params: list[Any] = []
+        if record_type:
+            clauses.append("record_type = ?")
+            params.append(record_type)
+        if updated_since:
+            clauses.append("updated_at > ?")
+            params.append(updated_since)
+        if after_key:
+            clauses.append("record_key > ?")
+            params.append(after_key)
+        params.append(limit + 1)
+        query = (
+            "SELECT record_key, record_id, record_type, updated_at FROM records WHERE "
+            + " AND ".join(clauses)
+            + " ORDER BY record_key ASC LIMIT ?"
+        )
+        with self.connect() as db:
+            rows = db.execute(query, params).fetchall()
+        return [dict(row) for row in rows]
