@@ -9,7 +9,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from server import make_handler
+from server import encode_cursor, make_handler
 from store import RecordStore
 from validation import validate_record
 
@@ -165,6 +165,23 @@ class FEPTests(unittest.TestCase):
         cursor = json.loads(body)["next_cursor"]
         status, _, _ = self.get("/federation/v1/records?limit=1&cursor=" + cursor)
         self.assertEqual(status, 400)
+
+    def test_malformed_cursor_is_rejected(self):
+        status, _, body = self.get("/federation/v1/records?cursor=%%%")
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(body)["error"]["code"], "invalid_query")
+
+    def test_expired_cursor_is_rejected(self):
+        cursor = encode_cursor({
+            "after_key": "need-a",
+            "type": None,
+            "updated_since": None,
+            "limit": 25,
+            "expires_at": 1
+        })
+        status, _, body = self.get("/federation/v1/records?cursor=" + cursor)
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(body)["error"]["code"], "invalid_query")
 
     def test_updated_since_compares_instants_not_timestamp_strings(self):
         self.store.put("offset-record", record())
