@@ -126,6 +126,49 @@ class FEPTests(unittest.TestCase):
         self.assertIsNone(second_page["next_cursor"])
         self.assertNotEqual(first_page["items"][0]["key"], second_page["items"][0]["key"])
 
+
+    def test_if_modified_since_returns_not_modified(self):
+        self.store.put("public-need", record())
+        status, headers, _ = self.get("/federation/v1/records/public-need")
+        self.assertEqual(status, 200)
+        status, _, body = self.get("/federation/v1/records/public-need",
+                                   {"If-Modified-Since": headers["Last-Modified"]})
+        self.assertEqual(status, 304)
+        self.assertEqual(body, b"")
+
+    def test_if_none_match_supports_wildcard_and_weak_validator(self):
+        self.store.put("public-need", record())
+        status, headers, _ = self.get("/federation/v1/records/public-need")
+        self.assertEqual(status, 200)
+        etag = headers["ETag"]
+        for validator in ("*", "W/" + etag, '"other", ' + etag):
+            status, _, _ = self.get("/federation/v1/records/public-need",
+                                    {"If-None-Match": validator})
+            self.assertEqual(status, 304)
+
+    def test_cursor_is_bound_to_page_size(self):
+        for key, suffix in (("need-a", "a"), ("need-b", "b"), ("need-c", "c")):
+            self.store.put(key, record("need", "public", f"https://test.example/records/need/{suffix}"))
+        status, _, body = self.get("/federation/v1/records?limit=2")
+        cursor = json.loads(body)["next_cursor"]
+        status, _, _ = self.get("/federation/v1/records?limit=1&cursor=" + cursor)
+        self.assertEqual(status, 400)
+
+    def test_updated_since_compares_instants_not_timestamp_strings(self):
+        self.store.put("offset-record", record())
+        status, _, body = self.get("/federation/v1/records?updated_since=2026-12-01T19:00:00-05:00")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(json.loads(body)["items"]), 0)
+
+    def test_updated_since_requires_timezone(self):
+        status, _, _ = self.get("/federation/v1/records?updated_since=2026-12-02T00:00:00")
+        self.assertEqual(status, 400)
+
+    def test_record_key_over_120_characters_is_rejected(self):
+        key = "a" * 121
+        status, _, _ = self.get("/federation/v1/records/" + key)
+        self.assertEqual(status, 400)
+
     def test_unknown_record(self):
         status, _, body = self.get("/federation/v1/records/missing")
         self.assertEqual(status, 404)
