@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import binascii
 import hashlib
 import json
 import os
@@ -34,9 +35,12 @@ def encode_cursor(value: dict) -> str:
 def decode_cursor(value: str) -> dict:
     if len(value) > 2048:
         raise ValueError("Cursor is too long")
-    padded = value + "=" * (-len(value) % 4)
-    decoded = base64.urlsafe_b64decode(padded.encode())
-    parsed = json.loads(decoded)
+    try:
+        padded = value + "=" * (-len(value) % 4)
+        decoded = base64.b64decode(padded.encode(), altchars=b"-_", validate=True)
+        parsed = json.loads(decoded)
+    except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("Invalid cursor encoding") from error
     if not isinstance(parsed, dict) or set(parsed) != {"after_key", "type", "updated_since", "limit", "expires_at"}:
         raise ValueError("Invalid cursor")
     if not isinstance(parsed["after_key"], str) or not isinstance(parsed["limit"], int):
@@ -237,7 +241,7 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
                             or cursor["limit"] != limit):
                         raise ValueError("Cursor does not match the current query")
                     after_key = cursor["after_key"]
-            except (ValueError, TypeError, json.JSONDecodeError):
+            except (ValueError, TypeError, json.JSONDecodeError, binascii.Error):
                 return self.send_error_json(400, "invalid_query", "One or more query parameters are invalid.")
 
             rows = store.list_public(record_type, updated_since, limit, after_key)
