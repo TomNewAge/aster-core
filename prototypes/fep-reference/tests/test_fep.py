@@ -74,6 +74,18 @@ class FEPTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_record({"type": "unknown"})
 
+    def test_schema_rejects_invalid_uri_format(self):
+        invalid = record()
+        invalid["id"] = "not a URI"
+        with self.assertRaises(ValueError):
+            validate_record(invalid)
+
+    def test_schema_rejects_timestamp_without_timezone(self):
+        invalid = record()
+        invalid["updated_at"] = "2026-12-02T00:00:00"
+        with self.assertRaises(ValueError):
+            validate_record(invalid)
+
     def test_discovery_document(self):
         status, _, body = self.get("/.well-known/humanity-federation")
         self.assertEqual(status, 200)
