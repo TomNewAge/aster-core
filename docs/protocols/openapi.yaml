@@ -5,7 +5,9 @@ info:
   description: >
     Experimental read-and-discovery HTTP interface for exchanging Humanity
     Project records between independent participants. This description is
-    not a production security profile or an Internet standard.
+    not a production security profile or an Internet standard. The reference
+    server does not implement rate limiting or service-availability controls;
+    429 and 503 responses are deployment-layer responsibilities.
 servers:
   - url: https://exchange.example.org
     description: Illustrative participant origin
@@ -182,6 +184,9 @@ components:
             properties:
               key:
                 type: string
+                minLength: 1
+                maxLength: 120
+                pattern: "^[A-Za-z0-9._~-]+$"
               record_url:
                 type: string
                 format: uri
