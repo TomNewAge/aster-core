@@ -67,6 +67,12 @@ paths:
                 $ref: "#/components/schemas/RecordList"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "413":
+          description: Request body too large (publisher extension only)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -82,6 +88,7 @@ paths:
           schema:
             type: string
             minLength: 1
+            maxLength: 120
             pattern: "^[A-Za-z0-9._~-]+$"
         - name: If-None-Match
           in: header
@@ -171,7 +178,7 @@ components:
           type: array
           items:
             type: string
-            enum: [public, unlisted, restricted]
+            enum: [public, unlisted]
         capabilities:
           type: object
           additionalProperties:
