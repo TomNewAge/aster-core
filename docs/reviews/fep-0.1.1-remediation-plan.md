@@ -1,6 +1,6 @@
 # FEP 0.1.1 — Remediation Plan
 
-**Status:** Proposed corrective release plan  
+**Status:** Implementation in progress — CI passed for the current baseline; final review remains open  
 **Baseline:** `foundation/open-source-v1`  
 **Working branch:** `fix/fep-0.1.1-hardening`  
 **Scope:** Non-breaking hardening of the experimental FEP 0.1 reference implementation. No new business functionality, no major record-schema changes, no production-readiness claim, and no Kids & Sparks Hub integration.
@@ -26,8 +26,8 @@ For the corrective release:
 - bind the cursor to all result-shaping query parameters, including page size;
 - add a documented expiry;
 - reject malformed, expired, or query-mismatched cursors;
-- use an integrity-protected cursor if a server-side secret can be configured safely;
-- document that cursor opacity is an API contract, not an authorization boundary.
+- explicitly document that this implementation does not sign cursors: Base64 encoding is not tamper protection, authorization, or proof of integrity;
+- defer HMAC/signature protection until a safe server-side secret lifecycle is designed.
 
 ## 3. Test additions
 
@@ -36,7 +36,7 @@ Add regression tests for:
 2. UTC-normalized filtering across different RFC 3339 offsets;
 3. `If-Modified-Since` fallback and 304 response;
 4. ETag list, wildcard, and weak validator handling;
-5. cursor tampering, expiry, query mismatch, and page-size mismatch;
+5. malformed cursor encoding, expiry, query mismatch, and page-size mismatch; cursor integrity protection remains deferred and is not claimed;
 6. record keys over 120 characters;
 7. 413 for oversized publisher request bodies;
 8. withdrawn records not being presented as active by a consumer;
