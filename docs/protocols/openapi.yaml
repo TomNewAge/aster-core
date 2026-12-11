@@ -67,10 +67,6 @@ paths:
                 $ref: "#/components/schemas/RecordList"
         "400":
           $ref: "#/components/responses/BadRequest"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-        "503":
-          $ref: "#/components/responses/Unavailable"
   /federation/v1/records/{record_key}:
     get:
       operationId: getRecord
@@ -118,16 +114,6 @@ paths:
           description: Record has not changed; no response body.
         "404":
           $ref: "#/components/responses/NotFound"
-        "410":
-          description: Record permanently removed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorEnvelope"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-        "503":
-          $ref: "#/components/responses/Unavailable"
 components:
   schemas:
     DiscoveryDocument:
@@ -233,26 +219,6 @@ components:
             $ref: "#/components/schemas/ErrorEnvelope"
     NotFound:
       description: Endpoint or record not found
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorEnvelope"
-    RateLimited:
-      description: Rate limit exceeded
-      headers:
-        Retry-After:
-          schema:
-            type: string
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorEnvelope"
-    Unavailable:
-      description: Temporarily unavailable
-      headers:
-        Retry-After:
-          schema:
-            type: string
       content:
         application/json:
           schema:
