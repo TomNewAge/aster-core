@@ -67,12 +67,6 @@ paths:
                 $ref: "#/components/schemas/RecordList"
         "400":
           $ref: "#/components/responses/BadRequest"
-        "413":
-          description: Request body too large (publisher extension only)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorEnvelope"
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
