@@ -5,7 +5,9 @@ info:
   description: >
     Experimental read-and-discovery HTTP interface for exchanging Humanity
     Project records between independent participants. This description is
-    not a production security profile or an Internet standard.
+    not a production security profile or an Internet standard. The reference
+    server does not implement rate limiting or service-availability controls;
+    429 and 503 responses are deployment-layer responsibilities.
 servers:
   - url: https://exchange.example.org
     description: Illustrative participant origin
@@ -67,10 +69,6 @@ paths:
                 $ref: "#/components/schemas/RecordList"
         "400":
           $ref: "#/components/responses/BadRequest"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-        "503":
-          $ref: "#/components/responses/Unavailable"
   /federation/v1/records/{record_key}:
     get:
       operationId: getRecord
@@ -82,6 +80,7 @@ paths:
           schema:
             type: string
             minLength: 1
+            maxLength: 120
             pattern: "^[A-Za-z0-9._~-]+$"
         - name: If-None-Match
           in: header
@@ -117,16 +116,6 @@ paths:
           description: Record has not changed; no response body.
         "404":
           $ref: "#/components/responses/NotFound"
-        "410":
-          description: Record permanently removed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorEnvelope"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-        "503":
-          $ref: "#/components/responses/Unavailable"
 components:
   schemas:
     DiscoveryDocument:
@@ -171,7 +160,7 @@ components:
           type: array
           items:
             type: string
-            enum: [public, unlisted, restricted]
+            enum: [public, unlisted]
         capabilities:
           type: object
           additionalProperties:
@@ -195,6 +184,9 @@ components:
             properties:
               key:
                 type: string
+                minLength: 1
+                maxLength: 120
+                pattern: "^[A-Za-z0-9._~-]+$"
               record_url:
                 type: string
                 format: uri
@@ -232,26 +224,6 @@ components:
             $ref: "#/components/schemas/ErrorEnvelope"
     NotFound:
       description: Endpoint or record not found
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorEnvelope"
-    RateLimited:
-      description: Rate limit exceeded
-      headers:
-        Retry-After:
-          schema:
-            type: string
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorEnvelope"
-    Unavailable:
-      description: Temporarily unavailable
-      headers:
-        Retry-After:
-          schema:
-            type: string
       content:
         application/json:
           schema:

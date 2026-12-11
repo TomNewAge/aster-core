@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import binascii
 import hashlib
 import json
 import os
@@ -10,7 +11,7 @@ import re
 import secrets
 import sqlite3
 import uuid
-from email.utils import format_datetime
+from email.utils import format_datetime, parsedate_to_datetime
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -34,13 +35,20 @@ def encode_cursor(value: dict) -> str:
 def decode_cursor(value: str) -> dict:
     if len(value) > 2048:
         raise ValueError("Cursor is too long")
-    padded = value + "=" * (-len(value) % 4)
-    decoded = base64.urlsafe_b64decode(padded.encode())
-    parsed = json.loads(decoded)
-    if not isinstance(parsed, dict) or set(parsed) != {"after_key", "type", "updated_since"}:
+    try:
+        padded = value + "=" * (-len(value) % 4)
+        decoded = base64.b64decode(padded.encode(), altchars=b"-_", validate=True)
+        parsed = json.loads(decoded)
+    except (binascii.Error, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("Invalid cursor encoding") from error
+    if not isinstance(parsed, dict) or set(parsed) != {"after_key", "type", "updated_since", "limit", "expires_at"}:
         raise ValueError("Invalid cursor")
-    if not isinstance(parsed["after_key"], str):
-        raise ValueError("Invalid cursor key")
+    if not isinstance(parsed["after_key"], str) or not isinstance(parsed["limit"], int):
+        raise ValueError("Invalid cursor fields")
+    if parsed["limit"] < 1 or parsed["limit"] > 100:
+        raise ValueError("Invalid cursor limit")
+    if not isinstance(parsed["expires_at"], int) or parsed["expires_at"] < int(datetime.now(timezone.utc).timestamp()):
+        raise ValueError("Cursor has expired")
     return parsed
 
 
@@ -85,7 +93,10 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
                 return None
             try:
                 length = int(self.headers.get('Content-Length', '0'))
-                if not 1 <= length <= 262144:
+                if length > 262144:
+                    self.send_error_json(413, 'request_too_large', 'Request body exceeds 256 KiB.')
+                    return None
+                if length < 1:
                     raise ValueError('invalid body size')
                 body = json.loads(self.rfile.read(length).decode('utf-8'))
                 if not isinstance(body, dict):
@@ -215,8 +226,9 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
                     return self.send_error_json(400, "invalid_type", "Unsupported record type.")
                 updated_since = query.get("updated_since", [None])[0]
                 if updated_since:
-                    # Validate RFC3339-compatible input; normalise not required for lexical DB comparison.
-                    datetime.fromisoformat(updated_since.replace("Z", "+00:00"))
+                    parsed_since = datetime.fromisoformat(updated_since.replace("Z", "+00:00"))
+                    if parsed_since.tzinfo is None:
+                        raise ValueError("updated_since must include a timezone")
                 limit_text = query.get("limit", ["25"])[0]
                 limit = int(limit_text)
                 if not 1 <= limit <= 100:
@@ -225,10 +237,11 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
                 after_key = None
                 if cursor_text:
                     cursor = decode_cursor(cursor_text)
-                    if cursor["type"] != record_type or cursor["updated_since"] != updated_since:
+                    if (cursor["type"] != record_type or cursor["updated_since"] != updated_since
+                            or cursor["limit"] != limit):
                         raise ValueError("Cursor does not match the current query")
                     after_key = cursor["after_key"]
-            except (ValueError, TypeError, json.JSONDecodeError):
+            except (ValueError, TypeError, json.JSONDecodeError, binascii.Error):
                 return self.send_error_json(400, "invalid_query", "One or more query parameters are invalid.")
 
             rows = store.list_public(record_type, updated_since, limit, after_key)
@@ -246,7 +259,9 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
                 next_cursor = encode_cursor({
                     "after_key": rows[-1]["record_key"],
                     "type": record_type,
-                    "updated_since": updated_since
+                    "updated_since": updated_since,
+                    "limit": limit,
+                    "expires_at": int(datetime.now(timezone.utc).timestamp()) + 900
                 })
             self.send_json(200, {
                 "protocol": "aster-fep",
@@ -254,6 +269,34 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
                 "items": items,
                 "next_cursor": next_cursor
             }, {"Cache-Control": "public, max-age=30"})
+
+        def is_not_modified(self, etag: str, last_modified: str) -> bool:
+            supplied_etags = self.headers.get("If-None-Match")
+            if supplied_etags is not None:
+                if supplied_etags.strip() == "*":
+                    return True
+                current = etag.removeprefix("W/")
+                for candidate in supplied_etags.split(","):
+                    candidate = candidate.strip()
+                    if candidate == "*":
+                        return True
+                    if candidate.removeprefix("W/") == current:
+                        return True
+                return False
+
+            modified_since = self.headers.get("If-Modified-Since")
+            if modified_since:
+                try:
+                    since = parsedate_to_datetime(modified_since)
+                    modified = parsedate_to_datetime(last_modified)
+                    if since.tzinfo is None:
+                        since = since.replace(tzinfo=timezone.utc)
+                    if modified.tzinfo is None:
+                        modified = modified.replace(tzinfo=timezone.utc)
+                    return modified.replace(microsecond=0) <= since.replace(microsecond=0)
+                except (TypeError, ValueError, OverflowError):
+                    return False
+            return False
 
         def get_record(self, key):
             record = store.get(key)
@@ -277,7 +320,7 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
             except (TypeError, ValueError):
                 last_modified = format_datetime(datetime.now(timezone.utc), usegmt=True)
             headers = {"ETag": etag, "Last-Modified": last_modified, "Cache-Control": "public, max-age=0, must-revalidate"}
-            if self.headers.get("If-None-Match") == etag:
+            if self.is_not_modified(etag, last_modified):
                 self.send_response(304)
                 for name, value in headers.items():
                     self.send_header(name, value)
