@@ -210,7 +210,7 @@ class FEPTests(unittest.TestCase):
 
     def test_updated_since_rejects_non_rfc3339_timestamp(self):
         for timestamp in ("2026-12-02", "2026-12-02T00:00:00", "2026-12-02 00:00:00Z"):
-            status, _, _ = self.get("/federation/v1/records?updated_since=" + timestamp)
+            status, _, _ = self.get("/federation/v1/records?updated_since=" + timestamp.replace(" ", "%20"))
             self.assertEqual(status, 400)
 
     def test_cursor_rejects_invalid_internal_fields(self):
