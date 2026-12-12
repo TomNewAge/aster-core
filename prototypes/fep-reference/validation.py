@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,7 +31,7 @@ def validate_record(record: dict) -> None:
     registry = Registry().with_resource(
         common["$id"], Resource.from_contents(common)
     )
-    validator = Draft202012Validator(typed, registry=registry)
+    validator = Draft202012Validator(typed, registry=registry, format_checker=FormatChecker())
     errors = sorted(validator.iter_errors(record), key=lambda error: list(error.path))
     if errors:
         first = errors[0]

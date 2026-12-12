@@ -56,7 +56,8 @@
       "maxLength": 500
     },
     "description": {
-      "type": "string"
+      "type": "string",
+      "description": "Public-safe description only. Do not include personal, sensitive, safeguarding or identifying information."
     },
     "language": {
       "type": "string",
@@ -89,6 +90,7 @@
       ]
     },
     "location": {
+      "description": "Coarse organisational or project location only. Never include a child's precise location, home address or routine.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -105,6 +107,7 @@
       }
     },
     "contact": {
+      "description": "Use an organisation-controlled contact channel only. Never expose a child's or beneficiary's direct contact details.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -127,6 +130,7 @@
       ]
     },
     "links": {
+      "description": "Public links only. Do not link to private records, safeguarding material or files containing personal data.",
       "type": "array",
       "items": {
         "type": "object",

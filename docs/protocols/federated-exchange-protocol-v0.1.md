@@ -147,7 +147,7 @@ The record key is assigned by the origin and MUST be path-safe. The response bod
 - Unlisted records MUST be retrievable when the consumer already knows the record URL or key, but MUST NOT be listed. Unlisted is an anti-discovery convenience, not confidentiality or access control: anyone who obtains the URL may be able to retrieve the record.
 - Restricted records are outside the unauthenticated v0.1 profile. An origin MUST NOT return them without a separately specified authorization mechanism.
 
-The response SHOULD include an `ETag` and `Last-Modified` header.
+The response SHOULD include an `ETag` and `Last-Modified` header. The reference implementation rejects a serialized record response larger than 1 MiB with HTTP `413`; deployments MAY choose a lower limit, but MUST enforce a documented response-size limit.
 
 ### 6.3 Conditional retrieval
 
@@ -160,7 +160,10 @@ Consumers MAY use `If-Modified-Since` as a fallback. ETags are opaque validators
 - The default page size is 25; the maximum is 100.
 - A server MAY return fewer records than requested.
 - A server MUST return `next_cursor` when another page is available and `null` when the current result set is complete.
-- A cursor SHOULD be bound to the query parameters and expire after a documented period.
+- A cursor SHOULD be bound to all result-shaping query parameters, including `type`, `updated_since` and `limit`.
+- The reference implementation expires cursors after 15 minutes. Expired or query-mismatched cursors MUST be rejected.
+- Cursors are opaque navigation tokens, not authorization credentials or proof of integrity. Consumers MUST NOT construct or modify them.
+- Servers SHOULD compare RFC 3339 timestamps as instants, normalising them to UTC rather than relying on lexical comparison of differently offset timestamp strings.
 - Consumers SHOULD allow for clock skew when using `updated_since`.
 - Consumers SHOULD deduplicate by the record's stable `id` and compare `revision` and `updated_at`.
 - Consumers MUST NOT assume that a paginated listing is a permanent, complete archive.
@@ -221,7 +224,7 @@ Implementations MUST:
 
 - use HTTPS;
 - validate records against the correct JSON Schema;
-- enforce request and response size limits;
+- enforce request and response size limits; the reference implementation accepts publisher request bodies up to 256 KiB and limits serialized JSON responses to 1 MiB;
 - apply rate limits and abuse monitoring;
 - escape or sanitise untrusted text before rendering it in a user interface;
 - treat external URLs as untrusted input;

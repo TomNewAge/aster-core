@@ -67,6 +67,21 @@ class PublisherAPITests(unittest.TestCase):
         except urllib.error.HTTPError as error:
             return error.code, error.headers, error.read()
 
+
+    def test_oversized_request_returns_413(self):
+        payload = b"{" + b" " * (262144) + b"}"
+        req = urllib.request.Request(
+            self.base + "/publisher/v1/records",
+            data=payload,
+            headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(req, timeout=3)
+            self.fail("Expected HTTP 413")
+        except urllib.error.HTTPError as error:
+            self.assertEqual(error.code, 413)
+
     def test_publish_requires_authentication(self):
         status, _, _ = self.request("POST", "/publisher/v1/records", sample_record(), token=None)
         self.assertEqual(status, 401)

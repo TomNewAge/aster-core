@@ -3,8 +3,17 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+
+def _utc_timestamp(value: str) -> str:
+    """Return an RFC 3339 timestamp in a sortable UTC representation."""
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        raise ValueError("Timestamp must include a timezone")
+    return parsed.astimezone(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 class RecordStore:
@@ -32,6 +41,8 @@ class RecordStore:
         return db
 
     def put(self, record_key: str, record: dict[str, Any]) -> None:
+        record = dict(record)
+        record["updated_at"] = _utc_timestamp(record["updated_at"])
         with self.connect() as db:
             db.execute("""
                 INSERT INTO records(record_key, record_id, record_type, visibility, updated_at, revision, body)
@@ -62,7 +73,7 @@ class RecordStore:
             params.append(record_type)
         if updated_since:
             clauses.append("updated_at > ?")
-            params.append(updated_since)
+            params.append(_utc_timestamp(updated_since))
         if after_key:
             clauses.append("record_key > ?")
             params.append(after_key)
