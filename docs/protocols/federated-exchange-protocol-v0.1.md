@@ -147,7 +147,7 @@ The record key is assigned by the origin and MUST be path-safe. The response bod
 - Unlisted records MUST be retrievable when the consumer already knows the record URL or key, but MUST NOT be listed. Unlisted is an anti-discovery convenience, not confidentiality or access control: anyone who obtains the URL may be able to retrieve the record.
 - Restricted records are outside the unauthenticated v0.1 profile. An origin MUST NOT return them without a separately specified authorization mechanism.
 
-The response SHOULD include an `ETag` and `Last-Modified` header.
+The response SHOULD include an `ETag` and `Last-Modified` header. The reference implementation rejects a serialized record response larger than 1 MiB with HTTP `413`; deployments MAY choose a lower limit, but MUST enforce a documented response-size limit.
 
 ### 6.3 Conditional retrieval
 
@@ -224,7 +224,7 @@ Implementations MUST:
 
 - use HTTPS;
 - validate records against the correct JSON Schema;
-- enforce request and response size limits;
+- enforce request and response size limits; the reference implementation accepts publisher request bodies up to 256 KiB and limits serialized JSON responses to 1 MiB;
 - apply rate limits and abuse monitoring;
 - escape or sanitise untrusted text before rendering it in a user interface;
 - treat external URLs as untrusted input;

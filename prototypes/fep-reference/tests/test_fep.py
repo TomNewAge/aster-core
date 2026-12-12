@@ -208,5 +208,29 @@ class FEPTests(unittest.TestCase):
         self.assertEqual(status, 400)
 
 
+    def test_updated_since_rejects_non_rfc3339_timestamp(self):
+        for timestamp in ("2026-12-02", "2026-12-02T00:00:00", "2026-12-02 00:00:00Z"):
+            status, _, _ = self.get("/federation/v1/records?updated_since=" + timestamp.replace(" ", "%20"))
+            self.assertEqual(status, 400)
+
+    def test_cursor_rejects_invalid_internal_fields(self):
+        invalid_values = [
+            {"after_key": "../escape", "type": None, "updated_since": None, "limit": 25, "expires_at": 4102444800},
+            {"after_key": "record-a", "type": "person", "updated_since": None, "limit": 25, "expires_at": 4102444800},
+            {"after_key": "record-a", "type": None, "updated_since": None, "limit": True, "expires_at": 4102444800},
+        ]
+        for value in invalid_values:
+            cursor = encode_cursor(value)
+            status, _, _ = self.get("/federation/v1/records?cursor=" + cursor)
+            self.assertEqual(status, 400)
+
+    def test_record_response_over_one_mib_returns_413(self):
+        oversized = record()
+        oversized["description"] = "x" * (1024 * 1024)
+        self.store.put("oversized-record", oversized)
+        status, _, body = self.get("/federation/v1/records/oversized-record")
+        self.assertEqual(status, 413)
+        self.assertEqual(json.loads(body)["error"]["code"], "response_too_large")
+
 if __name__ == "__main__":
     unittest.main()
