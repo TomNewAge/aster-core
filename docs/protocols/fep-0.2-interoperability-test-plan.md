@@ -17,10 +17,11 @@
 | ID | Test | Expected result |
 |---|---|---|
 | FEP2-01 | Fetch v0.2 discovery metadata | Advertised versions and proof profile are structurally valid |
-| FEP2-02 | Fetch participant JWKS | Only public keys are returned; key metadata validates |
+| FEP2-02 | Fetch participant JWKS | Only public keys are returned; key metadata validates; private JWK members are rejected |
 | FEP2-03 | Fetch v0.1.1 discovery | Existing response remains compatible |
 | FEP2-04 | v0.1.1 client reads v1 endpoints | No v2-only requirement is introduced |
 | FEP2-05 | v0.2 client selects v2 | Client does not silently downgrade a required verification profile |
+| FEP2-06 | Key endpoint resolves cross-origin | Rejected by this profile |
 
 ## 3. Cryptographic proof verification
 
@@ -28,16 +29,17 @@
 |---|---|---|
 | FEP2-10 | Valid Ed25519 JWS and matching record digest | `valid` |
 | FEP2-11 | Record body modified after signing | `invalid` |
-| FEP2-12 | Publisher ID differs from signed issuer | `invalid` |
-| FEP2-13 | Record ID differs from signed subject | `invalid` |
-| FEP2-14 | Revision differs from signed revision | `invalid` |
-| FEP2-15 | Unknown key ID | `unknown_key` |
-| FEP2-16 | Key marked revoked | `revoked_key` |
-| FEP2-17 | Key outside validity interval | `expired_key` |
-| FEP2-18 | Unsupported algorithm or key type | Reject; never treat as valid |
-| FEP2-19 | Malformed JWS or invalid base64url | Reject safely |
-| FEP2-20 | Duplicate JSON member names | Reject before canonicalization |
-| FEP2-21 | JCS/SHA-256 deterministic test vector | Identical digest across implementations |
+| FEP2-12 | Signed issuer differs from participant ID in discovery | `invalid` |
+| FEP2-13 | Signed publisher ID differs from `record.publisher.id` | `invalid` |
+| FEP2-14 | Record ID differs from signed subject | `invalid` |
+| FEP2-15 | Revision differs from signed revision | `invalid` |
+| FEP2-16 | Unknown key ID | `unknown_key` |
+| FEP2-17 | Key marked revoked | `revoked_key` |
+| FEP2-18 | Key outside validity interval | `expired_key` |
+| FEP2-19 | Unsupported algorithm or key type | Reject; never treat as valid |
+| FEP2-20 | Malformed JWS or invalid base64url | Reject safely |
+| FEP2-21 | Duplicate JSON member names or non-I-JSON input | Reject before canonicalization |
+| FEP2-22 | JCS/SHA-256 deterministic test vector | Identical digest across implementations |
 
 ## 4. Key lifecycle
 
@@ -47,7 +49,10 @@
 | FEP2-31 | New signatures use the active key | New proof references the active `kid` |
 | FEP2-32 | Revocation is published | Consumers fail closed for revoked-key proofs |
 | FEP2-33 | Key is removed without revocation metadata | Consumer does not infer a safe revocation result |
-| FEP2-34 | Key-set unavailable | Result is `unavailable`, never `valid` |
+| FEP2-34 | Key-set unavailable before cache expiry | Cached key may be used only within its advertised freshness lifetime |
+| FEP2-35 | Key-set unavailable after cache expiry | Result is `unavailable`, never `valid` |
+| FEP2-36 | Key-set cache freshness exceeds 300 seconds | Consumer rejects the cache policy or treats the set as stale |
+| FEP2-37 | A `kid` is reused for different key material | Rejected |
 
 ## 5. API and visibility boundaries
 
