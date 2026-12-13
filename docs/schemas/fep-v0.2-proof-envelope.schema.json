@@ -9,7 +9,7 @@
   "properties": {
     "protocol": { "const": "aster-fep" },
     "protocol_version": { "const": "0.2" },
-    "record": { "$ref": "./humanity-record.schema.json" },
+    "record": { "$ref": "https://aster-way.org/schemas/humanity-record-0.1.json" },
     "proof": {
       "type": "object",
       "additionalProperties": false,
