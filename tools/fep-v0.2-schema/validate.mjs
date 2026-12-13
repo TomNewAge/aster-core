@@ -6,7 +6,7 @@ import YAML from "yaml";
 
 const root = process.cwd();
 const readJson = (p) => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
-const ajv = new Ajv2020({ allErrors: true, strict: true });
+const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false });
 addFormats(ajv);
 const recordSchema = readJson("docs/schemas/humanity-record.schema.json");
 const jwksSchema = readJson("docs/schemas/fep-v0.2-jwks.schema.json");
