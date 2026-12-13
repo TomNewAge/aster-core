@@ -60,6 +60,27 @@ assert.equal(claims.record_digest, digest);
 assert.equal(claims.protocol, 'aster-fep');
 assert.equal(claims.protocol_version, '0.2');
 
+const wrongKey = await importJWK({
+  kty: 'OKP',
+  crv: 'Ed25519',
+  use: 'sig',
+  alg: 'EdDSA',
+  kid: 'different-test-key',
+  x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo'
+}, 'EdDSA');
+await assert.rejects(
+  compactVerify(expectedJws, wrongKey, { algorithms: ['EdDSA'] }),
+  'a different public key must not verify the signature'
+);
+
+const [protectedPart, payloadPart, signaturePart] = expectedJws.split('.');
+const alteredPayload = Buffer.from(JSON.stringify({ ...claims, publisher_id: 'https://attacker.example' })).toString('base64url');
+const alteredToken = `${protectedPart}.${alteredPayload}.${signaturePart}`;
+await assert.rejects(
+  compactVerify(alteredToken, publicKey, { algorithms: ['EdDSA'] }),
+  'an altered JWS payload must fail signature verification'
+);
+
 const tampered = { ...record, summary: 'Modified after signing.' };
 const tamperedDigest = createHash('sha256')
   .update(Buffer.from(canonicalize(tampered), 'utf8'))
@@ -70,3 +91,5 @@ console.log('PASS: independent Node JCS digest matches the published vector');
 console.log('PASS: jose compactVerify accepts the Ed25519 JWS');
 console.log('PASS: issuer, publisher, subject, revision and digest bindings match');
 console.log('PASS: modified record content produces a different digest');
+console.log('PASS: a different public key is rejected');
+console.log('PASS: an altered JWS payload is rejected');
