@@ -1,0 +1,15 @@
+{
+  "keys": [
+    {
+      "kty": "OKP",
+      "crv": "Ed25519",
+      "use": "sig",
+      "alg": "EdDSA",
+      "kid": "participant-a-test-key-1",
+      "x": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+      "fep_status": "active",
+      "fep_not_before": "2026-11-01T00:00:00Z",
+      "fep_not_after": "2027-11-01T00:00:00Z"
+    }
+  ]
+}
