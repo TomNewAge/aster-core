@@ -1,0 +1,17 @@
+{
+  "created_at": "2026-12-01T00:00:00Z",
+  "id": "https://participant-a.example/records/initiative/001",
+  "language": "en",
+  "publisher": {
+    "id": "https://publisher.example/organisation",
+    "name": "Synthetic Publisher"
+  },
+  "revision": 1,
+  "schema_version": "0.1",
+  "status": "active",
+  "summary": "Synthetic FEP 0.2 interoperability fixture.",
+  "title": "Example initiative",
+  "type": "initiative",
+  "updated_at": "2026-12-02T00:00:00Z",
+  "visibility": "public"
+}

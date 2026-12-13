@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aster-way.org/schemas/fep-v0.2-proof-envelope.schema.json",
+  "title": "ASTER FEP 0.2 Signed Record Response Envelope",
+  "description": "Read-only response envelope carrying a Humanity Record and its detached-at-envelope-level JWS proof.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "protocol_version", "record", "proof"],
+  "properties": {
+    "protocol": { "const": "aster-fep" },
+    "protocol_version": { "const": "0.2" },
+    "record": { "$ref": "https://aster-way.org/schemas/humanity-record-0.1.json" },
+    "proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile", "jws"],
+      "properties": {
+        "profile": { "const": "fep-record-jws-0.2" },
+        "jws": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+          "description": "JWS Compact Serialization of the signed FEP proof claims."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,195 @@
+openapi: 3.1.0
+info:
+  title: ASTER-CORE Federated Exchange Protocol v0.2
+  version: 0.2.0-draft
+  description: >
+    Draft read-only API for signed Humanity Records. This document is a
+    proposal and does not describe a production-ready security protocol.
+servers:
+  - url: https://exchange.example.org
+    description: Illustrative participant origin
+paths:
+  /.well-known/humanity-federation:
+    get:
+      operationId: getFederationDiscovery
+      summary: Retrieve participant discovery metadata
+      responses:
+        "200":
+          description: Discovery document. v0.2 fields are additive to v0.1.1.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  protocol:
+                    const: aster-fep
+                  participant:
+                    type: object
+                    required: [id, name]
+                    properties:
+                      id:
+                        type: string
+                        format: uri
+                      name:
+                        type: string
+                  supported_protocol_versions:
+                    type: array
+                    items:
+                      type: string
+                      enum: ["0.1", "0.2"]
+                  proof_profiles:
+                    type: array
+                    items:
+                      type: string
+                      enum: ["fep-record-jws-0.2"]
+                  keys_endpoint:
+                    type: string
+                    format: uri
+                required: [protocol, participant]
+        "404":
+          description: Discovery document not found
+  /.well-known/aster-fep-jwks.json:
+    get:
+      operationId: getParticipantSigningKeys
+      summary: Retrieve public participant signing keys
+      description: >
+        The key set belongs to this participant origin. Private key material
+        MUST NOT be returned. Cache freshness MUST NOT exceed 300 seconds.
+      responses:
+        "200":
+          description: Participant public signing key set
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                description: Must specify max-age no greater than 300 seconds.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/fep-v0.2-jwks.schema.json"
+        "404":
+          description: Key set not published
+  /federation/v2/records:
+    get:
+      operationId: listSignedRecords
+      summary: List public record references
+      description: >
+        Only public records are listed. Unlisted records MUST NOT appear.
+        Restricted records are not exposed by this unauthenticated profile.
+      parameters:
+        - name: type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [initiative, need, offer, resource]
+        - name: updated_since
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Page of public record references
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [protocol, protocol_version, items, next_cursor]
+                properties:
+                  protocol:
+                    const: aster-fep
+                  protocol_version:
+                    const: "0.2"
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, record_url, id, type, revision, updated_at, proof_profile]
+                      properties:
+                        key:
+                          type: string
+                          minLength: 1
+                          maxLength: 120
+                          pattern: "^[A-Za-z0-9._~-]+$"
+                        record_url:
+                          type: string
+                          format: uri
+                        id:
+                          type: string
+                          format: uri
+                        type:
+                          type: string
+                          enum: [initiative, need, offer, resource]
+                        revision:
+                          type: integer
+                          minimum: 1
+                        updated_at:
+                          type: string
+                          format: date-time
+                        proof_profile:
+                          const: fep-record-jws-0.2
+                  next_cursor:
+                    type: [string, "null"]
+        "400":
+          description: Invalid query
+  /federation/v2/records/{record_key}:
+    get:
+      operationId: getSignedRecord
+      summary: Retrieve a record and its proof
+      parameters:
+        - name: record_key
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 120
+            pattern: "^[A-Za-z0-9._~-]+$"
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+        - name: If-Modified-Since
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Humanity Record with cryptographic proof
+          headers:
+            ETag:
+              schema:
+                type: string
+            Last-Modified:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/fep-v0.2-proof-envelope.schema.json"
+        "304":
+          description: Record and proof have not changed
+        "404":
+          description: Record not found or not retrievable under visibility rules
+        "400":
+          description: Invalid record key
+components:
+  securitySchemes: {}

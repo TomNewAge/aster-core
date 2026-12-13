@@ -1,0 +1,35 @@
+name: FEP 0.2 Schema and OpenAPI Validation
+
+on:
+  pull_request:
+    paths:
+      - "docs/schemas/**"
+      - "docs/protocols/openapi-v0.2-draft.yaml"
+      - "docs/protocols/examples/v0.2/**"
+      - "tools/fep-v0.2-schema/**"
+      - ".github/workflows/fep-v0.2-schema-validation.yml"
+  push:
+    branches: [foundation/open-source-v1, feature/fep-v0.2-design]
+    paths:
+      - "docs/schemas/**"
+      - "docs/protocols/openapi-v0.2-draft.yaml"
+      - "docs/protocols/examples/v0.2/**"
+      - "tools/fep-v0.2-schema/**"
+      - ".github/workflows/fep-v0.2-schema-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install pinned validators
+        working-directory: tools/fep-v0.2-schema
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund
+      - name: Validate schemas and OpenAPI draft
+        run: node tools/fep-v0.2-schema/validate.mjs

@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aster-way.org/schemas/fep-v0.2-jwks.schema.json",
+  "title": "ASTER FEP 0.2 Participant Signing Key Set",
+  "description": "Public Ed25519 signing keys for one FEP participant origin. FEP extension fields are explicitly namespaced. Private JWK members are excluded by additionalProperties=false.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "keys"
+  ],
+  "properties": {
+    "keys": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/participantSigningKey"
+      }
+    }
+  },
+  "$defs": {
+    "participantSigningKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kty",
+        "crv",
+        "use",
+        "alg",
+        "kid",
+        "x",
+        "fep_status",
+        "fep_not_before",
+        "fep_not_after"
+      ],
+      "properties": {
+        "kty": {
+          "const": "OKP"
+        },
+        "crv": {
+          "const": "Ed25519"
+        },
+        "use": {
+          "const": "sig"
+        },
+        "alg": {
+          "const": "EdDSA"
+        },
+        "kid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._~-]+$",
+          "description": "Stable and never reused within the participant key history."
+        },
+        "x": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$",
+          "description": "Base64url-encoded 32-byte Ed25519 public key."
+        },
+        "fep_status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "retired",
+            "revoked"
+          ]
+        },
+        "fep_not_before": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "fep_not_after": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "fep_revoked_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "fep_status": {
+                "const": "revoked"
+              }
+            },
+            "required": [
+              "fep_status"
+            ]
+          },
+          "then": {
+            "required": [
+              "fep_revoked_at"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}
