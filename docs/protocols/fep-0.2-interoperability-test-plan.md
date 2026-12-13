@@ -43,6 +43,10 @@
 | FEP2-23 | JCS serialization of protected header and claims | Identical JWS signing input across conforming signers |
 | FEP2-24 | JWS payload altered without resigning | Signature verification fails |
 
+### Deterministic fixture
+
+The positive record-digest and Ed25519 JWS fixture is documented in [FEP 0.2 deterministic cryptographic vector](./examples/v0.2/fep-0.2-deterministic-vector.md). It is a single-library-generated draft fixture; reproduction with a second independent JOSE/JCS implementation remains mandatory before interoperability exit criteria can pass.
+
 ## 4. Key lifecycle
 
 | ID | Test | Expected result |
