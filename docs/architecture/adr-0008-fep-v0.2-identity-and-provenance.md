@@ -22,8 +22,8 @@ Develop FEP 0.2 as an opt-in, read-only cryptographic provenance profile while p
 3. Use Ed25519 through the JOSE `EdDSA` profile for record proofs.
 4. Hash the complete record after RFC 8785 JSON Canonicalization Scheme processing, using SHA-256.
 5. Publish participant public signing keys through a JWKS-compatible well-known endpoint.
-6. Define key rotation, explicit revocation metadata and fail-closed verification outcomes.
-7. Separate cryptographic key control from independently verified legal identity, authority, truth, consent and trust.
+6. Bind the JWS issuer to the participant ID in that participant's discovery document, and carry the record's publisher ID in a separate signed claim. A participant may publish on behalf of multiple publishers; the signature does not prove publisher authorisation.
+7. Define key rotation, explicit revocation metadata, bounded key-set caching and fail-closed verification outcomes.
 8. Keep v2 read-only. Do not standardize or expose publisher write routes in this phase.
 9. Keep restricted-record authorization, end-to-end encryption, global directories, trust scores and automated decisions out of scope.
 10. Keep protocol contracts vendor-neutral and independent from Node.js, Python, MCP, OpenAI, Hostinger and any database.
@@ -40,7 +40,7 @@ Develop FEP 0.2 as an opt-in, read-only cryptographic provenance profile while p
 
 Positive:
 - Consumers can detect record-body changes after signing.
-- The proof binds publisher ID, record ID, revision and record digest.
+- The proof binds participant ID, publisher ID, record ID, revision and record digest.
 - Key rotation and revocation become explicit protocol concepts.
 - Cryptographic verification is not misrepresented as organisational trust.
 
@@ -48,7 +48,7 @@ Risks and limitations:
 - A key published by an HTTPS origin is still a self-asserted key unless independently anchored.
 - Origin compromise can affect both key publication and record publication.
 - A signer-asserted `iat` is not a trusted timestamp.
-- Revocation and historical verification require careful policy; v0.2 must fail closed for currently revoked keys.
+- Key-set caching bounds ordinary revocation visibility but cannot promise instantaneous global revocation.
 - Cryptographic correctness depends on maintained libraries and interoperable test vectors.
 
 ## Safeguarding and privacy
