@@ -1,0 +1,36 @@
+name: FEP 0.2 Independent Vector Verification
+
+on:
+  pull_request:
+    paths:
+      - 'docs/protocols/examples/v0.2/**'
+      - 'tools/fep-v0.2-vector/**'
+      - '.github/workflows/fep-v0.2-vector.yml'
+  push:
+    branches:
+      - foundation/open-source-v1
+      - feature/fep-v0.2-design
+    paths:
+      - 'docs/protocols/examples/v0.2/**'
+      - 'tools/fep-v0.2-vector/**'
+      - '.github/workflows/fep-v0.2-vector.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install pinned verification libraries
+        working-directory: tools/fep-v0.2-vector
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund
+      - name: Verify published FEP 0.2 vector
+        working-directory: tools/fep-v0.2-vector
+        run: npm run verify
