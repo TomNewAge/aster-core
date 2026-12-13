@@ -6,7 +6,7 @@
 **Compatibility baseline:** FEP 0.1.1  
 **Record schema baseline:** Humanity Record Schema 0.1 remains valid  
 **Primary change:** Optional cryptographic provenance for records, with explicit key discovery and lifecycle  
-**Normative language:** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY express requirements of this draft.
+**Normative language:** The words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY express requirements of this draft.
 
 ## 1. Purpose
 
@@ -85,11 +85,13 @@ The signed claims MUST contain:
 - `protocol`: `aster-fep`;
 - `protocol_version`: `0.2`.
 
+The JWS protected-header JSON and claims JSON MUST each be serialized as UTF-8 RFC 8785 JCS before base64url encoding. Duplicate JSON member names MUST be rejected in both. This makes the proof representation deterministic across conforming signers; verifiers still validate the JWS over the exact received compact-serialization bytes.
+
 The issuer MUST ensure `iss` equals its own advertised discovery `participant.id`; `publisher_id` equals `record.publisher.id`; `sub` equals `record.id`; and `revision` equals `record.revision`. Consumers MUST independently verify all four relationships and the digest. A valid signature over mismatched claims MUST fail verification.
 
 This distinction is intentional: one participant may publish records on behalf of more than one publisher. The signature proves that the participant controlling the key signed the record and asserted the publisher relationship. It does NOT prove that the publisher authorised the participant or that the publisher controls the signing key.
 
-The JWS is carried in a separate `proof.jws` property alongside the record in the response envelope. The JWS payload contains the record digest and binding claims, not the record body itself.
+The JWS is carried in a separate `proof.jws` property alongside the record in the response envelope. The JWS payload contains the record digest and binding claims, not the record body.
 
 ### 4.4 Verification result
 
