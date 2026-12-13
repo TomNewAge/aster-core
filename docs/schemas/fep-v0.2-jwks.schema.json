@@ -2,14 +2,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aster-way.org/schemas/fep-v0.2-jwks.schema.json",
   "title": "ASTER FEP 0.2 Participant Signing Key Set",
-  "description": "Public Ed25519 signing keys for one FEP participant origin. FEP extension fields are explicitly namespaced.",
+  "description": "Public Ed25519 signing keys for one FEP participant origin. FEP extension fields are explicitly namespaced. Private JWK members are excluded by additionalProperties=false.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["keys"],
+  "required": [
+    "keys"
+  ],
   "properties": {
     "keys": {
       "type": "array",
-      "items": { "$ref": "#/$defs/participantSigningKey" }
+      "items": {
+        "$ref": "#/$defs/participantSigningKey"
+      }
     }
   },
   "$defs": {
@@ -28,10 +32,18 @@
         "fep_not_after"
       ],
       "properties": {
-        "kty": { "const": "OKP" },
-        "crv": { "const": "Ed25519" },
-        "use": { "const": "sig" },
-        "alg": { "const": "EdDSA" },
+        "kty": {
+          "const": "OKP"
+        },
+        "crv": {
+          "const": "Ed25519"
+        },
+        "use": {
+          "const": "sig"
+        },
+        "alg": {
+          "const": "EdDSA"
+        },
         "kid": {
           "type": "string",
           "minLength": 1,
@@ -46,7 +58,11 @@
         },
         "fep_status": {
           "type": "string",
-          "enum": ["active", "retired", "revoked"]
+          "enum": [
+            "active",
+            "retired",
+            "revoked"
+          ]
         },
         "fep_not_before": {
           "type": "string",
@@ -64,23 +80,22 @@
       "allOf": [
         {
           "if": {
-            "properties": { "fep_status": { "const": "revoked" } },
-            "required": ["fep_status"]
+            "properties": {
+              "fep_status": {
+                "const": "revoked"
+              }
+            },
+            "required": [
+              "fep_status"
+            ]
           },
-          "then": { "required": ["fep_revoked_at"] }
+          "then": {
+            "required": [
+              "fep_revoked_at"
+            ]
+          }
         }
-      ],
-      "not": {
-        "anyOf": [
-          { "required": ["d"] },
-          { "required": ["p"] },
-          { "required": ["q"] },
-          { "required": ["dp"] },
-          { "required": ["dq"] },
-          { "required": ["qi"] },
-          { "required": ["oth"] }
-        ]
-      }
+      ]
     }
   }
 }
