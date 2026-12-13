@@ -10,6 +10,7 @@ This directory contains ASTER-WAY Core architecture documentation and Architectu
 - [ADR-0004: Python-first toolchain](adr-0004-python-first-toolchain.md)
 - [ADR-0005: Phase 1 non-breaking normalization](adr-0005-phase1-non-breaking-normalization.md)
 - [ADR-0006: ASTER AI integration architecture](adr-0006-aster-ai-integration.md)
+- [ADR-0007: FEP runtime and deployment boundary](adr-0007-fep-runtime-boundary.md)
 
 ## Architectural principles
 
