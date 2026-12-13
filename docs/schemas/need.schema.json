@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aster-way.org/schemas/humanity-need-0.1.json",
+  "title": "The Humanity Project — Need",
+  "description": "Type-specific validation for a need record. Avoid personal or sensitive data in public records.",
+  "allOf": [
+    {
+      "$ref": "https://aster-way.org/schemas/humanity-record-0.1.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "need"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "category": {
+              "type": "string",
+              "enum": [
+                "people",
+                "skills",
+                "materials",
+                "equipment",
+                "funding",
+                "space",
+                "transport",
+                "services",
+                "knowledge",
+                "other"
+              ]
+            },
+            "priority": {
+              "type": "string",
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "critical"
+              ]
+            },
+            "quantity": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "amount",
+                "unit"
+              ]
+            },
+            "needed_by": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "fulfillment_mode": {
+              "type": "string",
+              "enum": [
+                "donation",
+                "loan",
+                "volunteer",
+                "purchase",
+                "partnership",
+                "other"
+              ]
+            },
+            "constraints": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "accepts_partial_fulfillment": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "category",
+            "priority",
+            "fulfillment_mode"
+          ]
+        }
+      },
+      "required": [
+        "details"
+      ]
+    }
+  ]
+}

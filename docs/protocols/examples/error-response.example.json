@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "record_not_found",
+    "message": "The requested record was not found.",
+    "request_id": "req-7f3a"
+  }
+}

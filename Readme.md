@@ -252,6 +252,26 @@ A concrete initiative supporting children and communities through photography, s
 
 We see practical human initiatives, research, technology, creativity and cooperation as complementary dimensions of a shared vision.
 
+
+---
+
+## 🧭 Initial Project Decisions
+
+The first implementation direction is intentionally narrow and testable.
+
+- **Software license:** Apache License 2.0. The license file is included in this proposed foundation; rights and ownership of all material must be confirmed before this change is merged.
+- **First reference use case:** **The Humanity Project** — a proposed federated exchange of initiative, need, offer and resource records between independent organisations.
+- **Governance:** **Federated** — a provisional model involving a founding steward, maintainers and participating organisations/community, while preserving local autonomy.
+
+These decisions establish a direction, not a claim that a working federated system already exists.
+
+See:
+- [Project governance](GOVERNANCE.md)
+- [Contribution guide](CONTRIBUTING.md)
+- [Architecture principles](docs/architecture/README.md)
+- [The Humanity Project use case](docs/use-cases/humanity-project.md)
+
+
 ---
 
 ⚖️ Transparency and Limitations

@@ -1,0 +1,30 @@
+{
+  "schema_version": "0.1",
+  "id": "https://example.org/records/offer/mentor-hours",
+  "type": "offer",
+  "publisher": {
+    "id": "https://example.org/organisation",
+    "name": "Example Community Organisation",
+    "homepage": "https://example.org"
+  },
+  "title": "Volunteer mentoring hours",
+  "summary": "Offering volunteer mentoring support for community photography workshops.",
+  "language": "en",
+  "status": "active",
+  "visibility": "public",
+  "created_at": "2026-12-02T00:00:00Z",
+  "updated_at": "2026-12-02T00:00:00Z",
+  "revision": 1,
+  "details": {
+    "category": "skills",
+    "offer_mode": "volunteer",
+    "capacity": {
+      "amount": 8,
+      "unit": "hours per month"
+    },
+    "delivery_modes": [
+      "in_person",
+      "online"
+    ]
+  }
+}

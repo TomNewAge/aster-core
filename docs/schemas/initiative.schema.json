@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aster-way.org/schemas/humanity-initiative-0.1.json",
+  "title": "The Humanity Project — Initiative",
+  "description": "Type-specific validation for an initiative record.",
+  "allOf": [
+    {
+      "$ref": "https://aster-way.org/schemas/humanity-record-0.1.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "initiative"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "focus_areas": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "goals": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            "activities": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "delivery_mode": {
+              "type": "string",
+              "enum": [
+                "in_person",
+                "online",
+                "hybrid"
+              ]
+            },
+            "start_date": {
+              "type": "string",
+              "format": "date"
+            },
+            "end_date": {
+              "type": "string",
+              "format": "date"
+            },
+            "expected_outcomes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "focus_areas",
+            "goals",
+            "delivery_mode"
+          ]
+        }
+      },
+      "required": [
+        "details"
+      ]
+    }
+  ]
+}

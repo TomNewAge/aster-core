@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aster-way.org/schemas/humanity-offer-0.1.json",
+  "title": "The Humanity Project — Offer",
+  "description": "Type-specific validation for an offer record.",
+  "allOf": [
+    {
+      "$ref": "https://aster-way.org/schemas/humanity-record-0.1.json"
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "offer"
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "category": {
+              "type": "string",
+              "enum": [
+                "people",
+                "skills",
+                "materials",
+                "equipment",
+                "funding",
+                "space",
+                "transport",
+                "services",
+                "knowledge",
+                "other"
+              ]
+            },
+            "offer_mode": {
+              "type": "string",
+              "enum": [
+                "donation",
+                "loan",
+                "volunteer",
+                "paid",
+                "partnership",
+                "other"
+              ]
+            },
+            "capacity": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "amount": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "amount",
+                "unit"
+              ]
+            },
+            "available_from": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "available_until": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "delivery_modes": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "in_person",
+                  "online",
+                  "shipping",
+                  "hybrid"
+                ]
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "conditions": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "category",
+            "offer_mode"
+          ]
+        }
+      },
+      "required": [
+        "details"
+      ]
+    }
+  ]
+}

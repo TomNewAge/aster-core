@@ -1,0 +1,30 @@
+{
+  "protocol": "aster-fep",
+  "protocol_version": "0.1",
+  "participant": {
+    "id": "https://example.org/organisation",
+    "name": "Example Community Organisation"
+  },
+  "origin": "https://exchange.example.org",
+  "records_endpoint": "https://exchange.example.org/federation/v1/records",
+  "supported_record_types": [
+    "initiative",
+    "need",
+    "offer",
+    "resource"
+  ],
+  "supported_visibility": [
+    "public",
+    "unlisted"
+  ],
+  "capabilities": {
+    "list_records": true,
+    "retrieve_record": true,
+    "conditional_requests": true,
+    "cursor_pagination": true,
+    "restricted_records": false,
+    "write_api": false,
+    "signed_records": false
+  },
+  "updated_at": "2026-12-02T00:00:00Z"
+}

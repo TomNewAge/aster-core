@@ -1,0 +1,47 @@
+name: Phase 1 normalization validation
+
+on:
+  push:
+    branches:
+      - "phase1/**"
+  pull_request:
+    branches:
+      - main
+      - "foundation/**"
+
+jobs:
+  normalization:
+    name: Python 3.11 normalization checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install existing FEP dependencies
+        run: python -m pip install -r prototypes/fep-reference/requirements.txt
+
+      - name: Install pytest
+        run: python -m pip install "pytest>=8,<9"
+
+      - name: Compile Python prototypes
+        run: python -m compileall -q prototypes
+
+      - name: Run pytest
+        run: python -m pytest -q
+
+      - name: Run FEP reference tests
+        working-directory: prototypes/fep-reference
+        run: python -m unittest discover -s tests -v
+
+      - name: Run FEP demonstration
+        working-directory: prototypes/fep-reference
+        run: python demo.py
+
+      - name: Run matching-engine tests
+        working-directory: prototypes/matching-engine
+        run: python -m unittest discover -s tests -v
