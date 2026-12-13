@@ -1,21 +1,30 @@
 import { createServer } from "./app.mjs";
+import { parsePort } from "./config.mjs";
 
-const port = Number.parseInt(process.env.PORT ?? "3000", 10);
+const port = parsePort(process.env.PORT);
 const host = process.env.HOST ?? "0.0.0.0";
 
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  throw new Error("PORT must be a valid TCP port.");
-}
-
 const server = createServer();
-
 server.listen(port, host, () => {
   console.log(`ASTER-CORE API listening on ${host}:${port}`);
 });
 
+let shuttingDown = false;
+
 function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+
   console.log(`Received ${signal}; closing HTTP server.`);
+
+  const forceCloseTimer = setTimeout(() => {
+    console.error("Graceful shutdown timed out; closing remaining connections.");
+    server.closeAllConnections();
+  }, 10_000);
+  forceCloseTimer.unref();
+
   server.close((error) => {
+    clearTimeout(forceCloseTimer);
     if (error) {
       console.error("HTTP server shutdown failed.", error);
       process.exitCode = 1;
