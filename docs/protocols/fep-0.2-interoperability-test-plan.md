@@ -39,7 +39,9 @@
 | FEP2-19 | Unsupported algorithm or key type | Reject; never treat as valid |
 | FEP2-20 | Malformed JWS or invalid base64url | Reject safely |
 | FEP2-21 | Duplicate JSON member names or non-I-JSON input | Reject before canonicalization |
-| FEP2-22 | JCS/SHA-256 deterministic test vector | Identical digest across implementations |
+| FEP2-22 | JCS/SHA-256 deterministic record digest vector | Identical digest across implementations |
+| FEP2-23 | JCS serialization of protected header and claims | Identical JWS signing input across conforming signers |
+| FEP2-24 | JWS payload altered without resigning | Signature verification fails |
 
 ## 4. Key lifecycle
 
