@@ -117,4 +117,4 @@ Implementations should derive negative test cases from this fixture without chan
 
 The positive vector was generated using Python's maintained `cryptography` Ed25519 implementation and a deterministic test-only seed. The signature was verified locally with the corresponding public key.
 
-**Not yet independently validated:** a second JOSE/JCS implementation has not yet reproduced the exact digest and compact JWS. This remains an explicit interoperability exit criterion; this document does not claim cross-library conformance.
+**Independent validation:** the published digest and compact JWS have been reproduced and verified by a separate Node.js implementation using the pinned `canonicalize` JCS package and `jose` library. The CI verifier also rejects a modified record, a different public key and an altered JWS payload. Schema validation of the companion JSON fixtures is performed separately by the FEP 0.2 schema-validation workflow.
