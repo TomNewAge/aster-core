@@ -7,9 +7,10 @@
 ## Documents
 
 - [Federated Exchange Protocol 0.1](./federated-exchange-protocol-v0.1.md) — original discovery, read API, pagination, updates, errors, privacy, trust and conformance profile.
-- [FEP 0.2 draft proposal](./federated-exchange-protocol-v0.2-draft.md) — optional Ed25519/JWS record proofs, participant key discovery, key lifecycle and v2 read envelope. Design proposal only.
+- [FEP 0.2 draft proposal](./federated-exchange-protocol-v0.2-draft.md) — optional Ed25519/JWS record proofs, participant key discovery, key lifecycle and v2 read envelope.
+- [FEP 0.2 OpenAPI draft](./openapi-v0.2-draft.yaml) — proposed discovery, key-set, listing and signed-record read endpoints.
 - [FEP 0.2 interoperability test plan](./fep-0.2-interoperability-test-plan.md) — cryptographic, compatibility, key lifecycle, visibility and two-participant tests.
-- [OpenAPI description](./openapi.yaml) — machine-readable description of the experimental FEP 0.1 read interface; it does not yet describe the proposed v0.2 endpoints.
+- [OpenAPI 0.1 description](./openapi.yaml) — machine-readable description of the experimental FEP 0.1 read interface.
 - [FEP 0.1 interoperability test plan](./fep-0.1-interoperability-test-plan.md) — two-participant verification plan for the existing profile.
 - [Example messages](./examples/) — discovery, list and error response examples.
 
@@ -19,6 +20,8 @@ FEP 0.1.1 remains the compatibility baseline. FEP 0.2 is a draft proposal and is
 
 The existing v0.1.1 read profile remains unchanged. FEP 0.2 proposes an opt-in versioned read profile with signed record proofs. Protocol version and Humanity Record schema version remain distinct.
 
-Neither version establishes legal identity, truth, consent, safeguarding suitability or general trust. No implementation should claim independent federation until two genuinely independent organisations complete and document the applicable interoperability tests.
+The v0.2 proof and key-set schemas are indexed in [the schema directory](../schemas/README.md). Neither protocol version establishes legal identity, truth, consent, safeguarding suitability or general trust.
+
+No implementation should claim independent federation until two genuinely independent organisations complete and document the applicable interoperability tests.
 
 Publisher write routes, restricted-record authorization, end-to-end encryption, global identity directories and trust scores remain outside the initial v0.2 scope.
