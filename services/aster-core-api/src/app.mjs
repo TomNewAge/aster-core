@@ -1,3 +1,5 @@
+import { createServer as createHttpServer } from "node:http";
+
 const SERVICE_NAME = "ASTER-CORE";
 const API_VERSION = "0.1.0";
 
@@ -12,25 +14,14 @@ function sendJson(response, statusCode, payload) {
 }
 
 export function createServer() {
-  return (awaitlessCreateServer());
-}
-
-function awaitlessCreateServer() {
-  // Imported lazily through the built-in module; no third-party runtime dependency.
-  return newServer();
-}
-
-import { createServer as createHttpServer } from "node:http";
-
-function newServer() {
   return createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://localhost");
 
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      response.setHeader("allow", "GET, HEAD");
+    if (request.method !== "GET") {
+      response.setHeader("allow", "GET");
       return sendJson(response, 405, {
         error: "method_not_allowed",
-        message: "Only GET and HEAD are supported."
+        message: "Only GET requests are supported."
       });
     }
 
