@@ -88,5 +88,5 @@ test("HTTP server applies conservative connection and request limits", async () 
   assert.equal(server.keepAliveTimeout, 5_000);
   assert.equal(server.maxHeadersCount, 100);
   assert.equal(server.maxRequestsPerSocket, 100);
-  server.close();
+  // The server was never started; no sockets or handles are created.
 });
