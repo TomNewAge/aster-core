@@ -34,4 +34,13 @@ if (!spec.paths || Object.keys(spec.paths).length !== 4) throw new Error("Unexpe
 for (const [route, pathItem] of Object.entries(spec.paths)) {
   if (!pathItem.get?.responses || !pathItem.get.operationId) throw new Error(`Incomplete GET operation: ${route}`);
 }
+for (const ref of [
+  "../schemas/fep-v0.2-jwks.schema.json",
+  "../schemas/fep-v0.2-proof-envelope.schema.json"
+]) {
+  const target = path.resolve(root, path.dirname(openapiPath), ref);
+  if (!fs.existsSync(target)) throw new Error(`Unresolved OpenAPI reference: ${ref}`);
+  JSON.parse(fs.readFileSync(target, "utf8"));
+}
+console.log("PASS: OpenAPI external schema references resolve to valid JSON");
 console.log("PASS: OpenAPI YAML parses and required 3.1.0 GET operations are present");
