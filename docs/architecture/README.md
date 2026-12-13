@@ -9,6 +9,7 @@ This directory contains ASTER-WAY Core architecture documentation and Architectu
 - [ADR-0003: Repository module boundaries](adr-0003-repository-module-boundaries.md)
 - [ADR-0004: Python-first toolchain](adr-0004-python-first-toolchain.md)
 - [ADR-0005: Phase 1 non-breaking normalization](adr-0005-phase1-non-breaking-normalization.md)
+- [ADR-0006: ASTER AI integration architecture](adr-0006-aster-ai-integration.md)
 
 ## Architectural principles
 
@@ -20,5 +21,7 @@ ASTER-WAY Core follows these principles:
 4. Independent services are introduced only for actual independently deployable requirements.
 5. Protocol versions, compatibility policies, ADRs, and contribution practices are documented.
 6. Existing prototypes and their behavior are preserved while the foundation is normalized.
+7. AI integrations are adapters over stable services, not dependencies of the core protocol.
+8. Read-only access is the default; write capabilities require separate authorization and review.
 
 Phase 1 intentionally keeps the existing `prototypes/` and `docs/schemas/` paths unchanged. Source extraction and schema relocation require separate compatibility planning.
