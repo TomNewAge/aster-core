@@ -21,15 +21,16 @@ npm test
 npm start
 ```
 
-The service listens on `0.0.0.0` and uses the hosting platform's `PORT` environment variable (default `3000` for local development).
+The service listens on `0.0.0.0` and uses the hosting platform's `PORT` environment variable (default `3000` for local development). `PORT` must be a decimal integer between 1 and 65535.
+
+The process handles `SIGTERM` and `SIGINT`, attempts a graceful HTTP shutdown, and force-closes remaining connections after a 10-second grace period.
 
 ## Hostinger Web App settings
 
-Deploy this subdirectory as a Node.js application:
+Hostinger's read-only account assessment reported Node.js 20 as the currently stored runtime. Keep the deployment and CI aligned on Node.js 20 for this release; upgrade both together in a separately tested change.
 
 - Framework preset: Other
-- Runtime: Node.js
-- Node.js version: 22.x (or the latest supported LTS selected in hPanel)
+- Runtime: Node.js 20
 - Root directory: `services/aster-core-api`
 - Package manager: npm
 - Build command: none
