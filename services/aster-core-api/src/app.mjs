@@ -8,13 +8,15 @@ function sendJson(response, statusCode, payload) {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
-    "referrer-policy": "no-referrer"
+    "referrer-policy": "no-referrer",
+    "x-frame-options": "DENY",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
   });
   response.end(JSON.stringify(payload));
 }
 
 export function createServer() {
-  return createHttpServer((request, response) => {
+  const server = createHttpServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://localhost");
 
     if (request.method !== "GET") {
@@ -57,4 +59,13 @@ export function createServer() {
       message: "The requested ASTER-CORE endpoint does not exist."
     });
   });
+
+  // Conservative HTTP limits for a small, read-only JSON API.
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 30_000;
+  server.keepAliveTimeout = 5_000;
+  server.maxHeadersCount = 100;
+  server.maxRequestsPerSocket = 100;
+
+  return server;
 }
