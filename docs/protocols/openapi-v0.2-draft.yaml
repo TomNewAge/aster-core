@@ -45,7 +45,7 @@ paths:
                   keys_endpoint:
                     type: string
                     format: uri
-                required: [protocol, participant]
+                required: [protocol, participant, supported_protocol_versions, proof_profiles, keys_endpoint]
         "404":
           description: Discovery document not found
   /.well-known/aster-fep-jwks.json:
@@ -193,3 +193,66 @@ paths:
           description: Invalid record key
 components:
   securitySchemes: {}
+  schemas:
+    ErrorEnvelope:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, request_id]
+          properties:
+            code:
+              type: string
+              enum: [invalid_request, record_not_found, not_acceptable, record_gone, response_too_large, rate_limited, internal_error, temporarily_unavailable]
+            message:
+              type: string
+              minLength: 1
+            request_id:
+              type: string
+              minLength: 1
+    RecordReference:
+      type: object
+      additionalProperties: false
+      required: [key, record_url, id, type, revision, updated_at, proof_profile]
+      properties:
+        key:
+          type: string
+          minLength: 1
+          maxLength: 120
+          pattern: '^[A-Za-z0-9._~-]+
+
+        record_url:
+          type: string
+          format: uri
+        id:
+          type: string
+          format: uri
+        type:
+          type: string
+          enum: [initiative, need, offer, resource]
+        revision:
+          type: integer
+          minimum: 1
+        updated_at:
+          type: string
+          format: date-time
+        proof_profile:
+          const: fep-record-jws-0.2
+    RecordList:
+      type: object
+      additionalProperties: false
+      required: [protocol, protocol_version, items, next_cursor]
+      properties:
+        protocol:
+          const: aster-fep
+        protocol_version:
+          const: '0.2'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecordReference'
+        next_cursor:
+          type: [string, 'null']
