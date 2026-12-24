@@ -1,0 +1,61 @@
+# FEP 0.2 — Interoperability and Negative Test Plan
+
+**Status:** Required test plan; execution evidence is not implied by this document.
+
+## Release gates
+
+A release candidate is not conformant until all applicable cases below pass in two independently implemented verifiers and two independently operated participant origins.
+
+## Test matrix
+
+| ID | Area | Test | Expected result |
+|---|---|---|---|
+| REC-01 | Record | Valid record with integer revision | Schema accepted |
+| REC-02 | Record | Missing revision in signed v0.2 record | Rejected |
+| REC-03 | Record | Revision is zero, negative or non-integer | Rejected |
+| JSON-01 | Parsing | Duplicate member at root or nested level | Rejected before digest |
+| JSON-02 | Parsing | Invalid UTF-8, invalid Unicode or non-finite number | Rejected |
+| JCS-01 | Canonicalization | Published canonical record vector | Exact canonical bytes |
+| DIG-01 | Digest | Published record digest vector | Exact SHA-256/base64url match |
+| JWS-01 | Signature | Valid Ed25519 compact JWS | Signature verifies |
+| JWS-02 | Signature | One-byte mutation in record or JWS | Invalid |
+| JWS-03 | Signature | Wrong key, algorithm or malformed segment | Invalid |
+| JWS-04 | Header | Unknown protected header or jku, x5u, jwk, crit, b64 | Rejected |
+| JWS-05 | Claims | Unknown claim or missing required claim | Rejected |
+| BIND-01 | Binding | Wrong issuer, subject or publisher ID | Invalid |
+| BIND-02 | Binding | Wrong revision or record digest | Invalid |
+| KEY-01 | Lifecycle | Active key within validity interval | Eligible |
+| KEY-02 | Lifecycle | Retired key within validity interval | Verify only; never sign |
+| KEY-03 | Lifecycle | Revoked key, including cached key | Revoked; never valid |
+| KEY-04 | Lifecycle | Key before not-before or after not-after | Expired |
+| KEY-05 | Lifecycle | Unknown kid in fresh JWKS | Unknown key |
+| KEY-06 | Lifecycle | Expired JWKS cache and failed revalidation | Unavailable |
+| KEY-07 | JWKS | Private member d or unknown member | Schema/profile rejection |
+| API-01 | API | Public record list | Public references only |
+| API-02 | Visibility | Unlisted record | Absent from list |
+| API-03 | Visibility | Restricted record | Not exposed |
+| API-04 | API | Record retrieval with valid proof | Complete envelope |
+| API-05 | Cache | Proof changes but record body does not | ETag changes |
+| API-06 | Errors | Each documented error status | Required error envelope |
+| COMP-01 | Compatibility | Existing FEP 0.1.1 fixture/client | Unchanged behavior |
+| FED-01 | Federation | Participant A record verified by independent B | Valid |
+| FED-02 | Federation | Different implementation verifies same fixture | Same outcome |
+
+## Required evidence
+
+For every test, retain implementation name and version; fixture identifier and SHA-256 of fixture bytes; expected and actual outcome; test runner output and timestamp; environment and relevant dependency versions.
+
+Do not store private keys in the repository or test artifacts. Deterministic test keys MUST be clearly marked as non-production.
+
+## Independent interoperability procedure
+
+1. Participant A publishes discovery, JWKS and one public signed record.
+2. Participant B retrieves the record without shared code or private configuration.
+3. B validates JSON, schema, JCS digest, JWS signature, key lifecycle and all claim bindings.
+4. Repeat with A and B roles reversed.
+5. Repeat using a second independent JOSE/JCS implementation.
+6. Exchange negative fixtures and confirm identical rejection categories.
+
+## Status reporting
+
+A test is **planned** until it has execution evidence. A passing schema check alone does not establish cryptographic conformance, and one implementation's self-test does not establish interoperability.
