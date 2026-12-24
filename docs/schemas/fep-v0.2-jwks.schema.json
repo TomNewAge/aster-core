@@ -109,7 +109,8 @@
           "properties": {
             "x": {
               "minLength": 43,
-              "maxLength": 43
+              "maxLength": 43,
+              "type": "string"
             }
           }
         }
