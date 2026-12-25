@@ -164,7 +164,7 @@ function parseStrictJson(source) {
     while (index < source.length) {
       const ch = source[index++];
       if (ch === '"') return JSON.parse(source.slice(start, index));
-      if (ch === '\\\\') index++;
+      if (ch === '\\') index++;
       else if (ch.charCodeAt(0) < 0x20) throw new Error('invalid JSON string');
     }
     throw new Error('unterminated JSON string');
