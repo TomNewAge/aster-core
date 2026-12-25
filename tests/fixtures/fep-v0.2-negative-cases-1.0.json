@@ -1,17 +1,115 @@
 {
   "corpus_version": "1.0",
-  "description": "Shared negative-case definitions for the synthetic FEP 0.2 interoperability fixture.",
+  "description": "Shared negative-case definitions for the synthetic FEP 0.2 interoperability fixture. Includes cryptographically valid proofs with deliberately mismatched FEP claim bindings.",
   "cases": [
-    {"id":"NEG-001","operation":"alter_record_title","expected":"digest_mismatch","severity":"invalid"},
-    {"id":"NEG-002","operation":"alter_signature_byte","expected":"signature_invalid","severity":"invalid"},
-    {"id":"NEG-003","operation":"duplicate_payload_member","expected":"duplicate_json_member","severity":"invalid"},
-    {"id":"NEG-004","operation":"unsupported_algorithm_none","expected":"unsupported_algorithm","severity":"invalid"},
-    {"id":"NEG-005","operation":"wrong_jwk_curve_x25519","expected":"unsupported_jwk_profile","severity":"invalid"},
-    {"id":"NEG-006","operation":"malformed_compact_segment_count","expected":"malformed_compact_jws","severity":"invalid"},
-    {"id":"NEG-007","operation":"invalid_base64url_character","expected":"invalid_base64url","severity":"invalid"},
-    {"id":"NEG-008","operation":"wrong_jwk_type","expected":"unsupported_jwk_profile","severity":"invalid"},
-    {"id":"NEG-009","operation":"wrong_jwk_algorithm","expected":"unsupported_jwk_profile","severity":"invalid"},
-    {"id":"NEG-010","operation":"wrong_jwk_use","expected":"unsupported_jwk_profile","severity":"invalid"},
-    {"id":"NEG-011","operation":"missing_jwk_public_material","expected":"unsupported_jwk_profile","severity":"invalid"}
-  ]
+    {
+      "id": "NEG-001",
+      "operation": "alter_record_title",
+      "expected": "digest_mismatch",
+      "severity": "invalid"
+    },
+    {
+      "id": "NEG-002",
+      "operation": "alter_signature_byte",
+      "expected": "signature_invalid",
+      "severity": "invalid"
+    },
+    {
+      "id": "NEG-003",
+      "operation": "duplicate_payload_member",
+      "expected": "duplicate_json_member",
+      "severity": "invalid"
+    },
+    {
+      "id": "NEG-004",
+      "operation": "unsupported_algorithm_none",
+      "expected": "unsupported_algorithm",
+      "severity": "invalid"
+    },
+    {
+      "id": "NEG-005",
+      "operation": "wrong_jwk_curve_x25519",
+      "expected": "unsupported_jwk_profile",
+      "severity": "invalid"
+    },
+    {
+      "id": "NEG-006",
+      "operation": "malformed_compact_segment_count",
+      "expected": "malformed_compact_jws",
+      "severity": "invalid"
+    },
+    {
+      "id": "NEG-007",
+      "operation": "invalid_base64url_character",
+      "expected": "invalid_base64url",
+      "severity": "invalid"
+    },
+    {
+      "id": "NEG-008",
+      "operation": "wrong_jwk_type",
+      "expected": "unsupported_jwk_profile",
+      "severity": "invalid"
+    },
+    {
+      "id": "NEG-009",
+      "operation": "wrong_jwk_algorithm",
+      "expected": "unsupported_jwk_profile",
+      "severity": "invalid"
+    },
+    {
+      "id": "NEG-010",
+      "operation": "wrong_jwk_use",
+      "expected": "unsupported_jwk_profile",
+      "severity": "invalid"
+    },
+    {
+      "id": "NEG-011",
+      "operation": "missing_jwk_public_material",
+      "expected": "unsupported_jwk_profile",
+      "severity": "invalid"
+    },
+    {
+      "id": "NEG-012",
+      "operation": "wrong_issuer",
+      "expected": "issuer_mismatch",
+      "severity": "invalid",
+      "proof_jws": "eyJhbGciOiJFZERTQSIsImtpZCI6InBhcnRpY2lwYW50LWEtbmVnYXRpdmUtdGVzdC1rZXktMSIsInR5cCI6IkFTVEVSLUZFUC1SRUNPUkQtUFJPT0YifQ.eyJpYXQiOjE3OTYwODMyMDAsImlzcyI6Imh0dHBzOi8vYXR0YWNrZXIuZXhhbXBsZSIsInByb3RvY29sIjoiYXN0ZXItZmVwIiwicHJvdG9jb2xfdmVyc2lvbiI6IjAuMiIsInB1Ymxpc2hlcl9pZCI6Imh0dHBzOi8vcHVibGlzaGVyLmV4YW1wbGUvb3JnYW5pc2F0aW9uIiwicmVjb3JkX2RpZ2VzdCI6Ik5ia0NlSFF6cWpfaWVNMnZtTWhDZ2xGQlRTQzlnNll2Q2FUd0NaVWd2dVEiLCJyZXZpc2lvbiI6MSwic3ViIjoiaHR0cHM6Ly9wYXJ0aWNpcGFudC1hLmV4YW1wbGUvcmVjb3Jkcy9pbml0aWF0aXZlLzAwMSJ9.ApCVFk9gEDL2RZyTXmqHgLTgGk0DZV-crgoA4zal0QLXi8YN8Gz6Op10r7bl5F8ByEgEQtyH-32qt47JEOoiBg"
+    },
+    {
+      "id": "NEG-013",
+      "operation": "wrong_subject",
+      "expected": "subject_mismatch",
+      "severity": "invalid",
+      "proof_jws": "eyJhbGciOiJFZERTQSIsImtpZCI6InBhcnRpY2lwYW50LWEtbmVnYXRpdmUtdGVzdC1rZXktMSIsInR5cCI6IkFTVEVSLUZFUC1SRUNPUkQtUFJPT0YifQ.eyJpYXQiOjE3OTYwODMyMDAsImlzcyI6Imh0dHBzOi8vcGFydGljaXBhbnQtYS5leGFtcGxlIiwicHJvdG9jb2wiOiJhc3Rlci1mZXAiLCJwcm90b2NvbF92ZXJzaW9uIjoiMC4yIiwicHVibGlzaGVyX2lkIjoiaHR0cHM6Ly9wdWJsaXNoZXIuZXhhbXBsZS9vcmdhbmlzYXRpb24iLCJyZWNvcmRfZGlnZXN0IjoiTmJrQ2VIUXpxal9pZU0ydm1NaENnbEZCVFNDOWc2WXZDYVR3Q1pVZ3Z1USIsInJldmlzaW9uIjoxLCJzdWIiOiJodHRwczovL3BhcnRpY2lwYW50LWEuZXhhbXBsZS9yZWNvcmRzL290aGVyIn0.tZZQE91TKfjN8yEcNvqUvZzupCGaNZ0ywYDteP8vrvc8tRSa5zKUgI8NOg59QR1W_DRsy1V0Furg_Kk3VT4SAQ"
+    },
+    {
+      "id": "NEG-014",
+      "operation": "wrong_publisher",
+      "expected": "publisher_mismatch",
+      "severity": "invalid",
+      "proof_jws": "eyJhbGciOiJFZERTQSIsImtpZCI6InBhcnRpY2lwYW50LWEtbmVnYXRpdmUtdGVzdC1rZXktMSIsInR5cCI6IkFTVEVSLUZFUC1SRUNPUkQtUFJPT0YifQ.eyJpYXQiOjE3OTYwODMyMDAsImlzcyI6Imh0dHBzOi8vcGFydGljaXBhbnQtYS5leGFtcGxlIiwicHJvdG9jb2wiOiJhc3Rlci1mZXAiLCJwcm90b2NvbF92ZXJzaW9uIjoiMC4yIiwicHVibGlzaGVyX2lkIjoiaHR0cHM6Ly9hdHRhY2tlci5leGFtcGxlL29yZyIsInJlY29yZF9kaWdlc3QiOiJOYmtDZUhRenFqX2llTTJ2bU1oQ2dsRkJUU0M5ZzZZdkNhVHdDWlVndnVRIiwicmV2aXNpb24iOjEsInN1YiI6Imh0dHBzOi8vcGFydGljaXBhbnQtYS5leGFtcGxlL3JlY29yZHMvaW5pdGlhdGl2ZS8wMDEifQ.MtoEeG5lUy5yup8PLKB_b41ZQCX3gSBTxI-KGofc_gP-SzjKutuoDx9cJhfBiiGfzj8WjithDAOunPICxGAeBA"
+    },
+    {
+      "id": "NEG-015",
+      "operation": "wrong_revision",
+      "expected": "revision_mismatch",
+      "severity": "invalid",
+      "proof_jws": "eyJhbGciOiJFZERTQSIsImtpZCI6InBhcnRpY2lwYW50LWEtbmVnYXRpdmUtdGVzdC1rZXktMSIsInR5cCI6IkFTVEVSLUZFUC1SRUNPUkQtUFJPT0YifQ.eyJpYXQiOjE3OTYwODMyMDAsImlzcyI6Imh0dHBzOi8vcGFydGljaXBhbnQtYS5leGFtcGxlIiwicHJvdG9jb2wiOiJhc3Rlci1mZXAiLCJwcm90b2NvbF92ZXJzaW9uIjoiMC4yIiwicHVibGlzaGVyX2lkIjoiaHR0cHM6Ly9wdWJsaXNoZXIuZXhhbXBsZS9vcmdhbmlzYXRpb24iLCJyZWNvcmRfZGlnZXN0IjoiTmJrQ2VIUXpxal9pZU0ydm1NaENnbEZCVFNDOWc2WXZDYVR3Q1pVZ3Z1USIsInJldmlzaW9uIjoyLCJzdWIiOiJodHRwczovL3BhcnRpY2lwYW50LWEuZXhhbXBsZS9yZWNvcmRzL2luaXRpYXRpdmUvMDAxIn0.d9wU9zfRwtva6thnoDlHJYAnc6cejvZffADaZUKLWs8dcjbWBne6NljEGRgqg3nz_zO7HkiY-cduQXlEnVX9Cg"
+    },
+    {
+      "id": "NEG-016",
+      "operation": "wrong_record_digest",
+      "expected": "digest_mismatch",
+      "severity": "invalid",
+      "proof_jws": "eyJhbGciOiJFZERTQSIsImtpZCI6InBhcnRpY2lwYW50LWEtbmVnYXRpdmUtdGVzdC1rZXktMSIsInR5cCI6IkFTVEVSLUZFUC1SRUNPUkQtUFJPT0YifQ.eyJpYXQiOjE3OTYwODMyMDAsImlzcyI6Imh0dHBzOi8vcGFydGljaXBhbnQtYS5leGFtcGxlIiwicHJvdG9jb2wiOiJhc3Rlci1mZXAiLCJwcm90b2NvbF92ZXJzaW9uIjoiMC4yIiwicHVibGlzaGVyX2lkIjoiaHR0cHM6Ly9wdWJsaXNoZXIuZXhhbXBsZS9vcmdhbmlzYXRpb24iLCJyZWNvcmRfZGlnZXN0IjoiQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQSIsInJldmlzaW9uIjoxLCJzdWIiOiJodHRwczovL3BhcnRpY2lwYW50LWEuZXhhbXBsZS9yZWNvcmRzL2luaXRpYXRpdmUvMDAxIn0.03Ml9R8LTFQ4YE170NPQdrqAxmoQroCf-l6_KbJFDmJUFM2Ks4SdAWc-uCmeUs6bCOllgSdT8yUHTayoWpPXAQ"
+    }
+  ],
+  "claim_binding_jwk": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "use": "sig",
+    "alg": "EdDSA",
+    "kid": "participant-a-negative-test-key-1",
+    "x": "8JzxC9_0Bn1G2-DCUe0Z7RDXtvJ-wESJQQvE6yTapFM"
+  }
 }
