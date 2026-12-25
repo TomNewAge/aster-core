@@ -5,7 +5,7 @@ import { importJWK, compactVerify } from 'jose';
 
 import { readFileSync } from 'node:fs';
 
-const fixture = JSON.parse(readFileSync('tests/fixtures/fep-v0.2-interoperability-vector-1.0.json', 'utf8'));
+const fixture = JSON.parse(readFileSync('../../tests/fixtures/fep-v0.2-interoperability-vector-1.0.json', 'utf8'));
 const record = fixture.record;
 const expectedDigest = fixture.expected_digest;
 const expectedJws = fixture.proof_jws;
