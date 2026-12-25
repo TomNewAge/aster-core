@@ -209,6 +209,13 @@ func parseStrictJSON(source string) error {
 			if err != nil || end != json.Delim(']') { return errors.New("unterminated JSON array") }
 		case ok:
 			return errors.New("unexpected JSON delimiter")
+		default:
+			if number, isNumber := token.(json.Number); isNumber {
+				parsed, parseErr := strconv.ParseFloat(number.String(), 64)
+				if parseErr != nil || math.IsInf(parsed, 0) || math.IsNaN(parsed) {
+					return errors.New("non-finite or out-of-range JSON number")
+				}
+			}
 		}
 		return nil
 	}
