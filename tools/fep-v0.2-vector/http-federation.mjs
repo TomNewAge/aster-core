@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign, verify, createPublicKey } from 'node:crypto';
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+
+const repoRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 import canonicalize from 'canonicalize';
 
 const b64 = (bytes) => Buffer.from(bytes).toString('base64url');
@@ -166,7 +170,7 @@ async function retrieveAndVerify(peer, label) {
 
   const python = spawnSync('python', ['tools/fep-v0.2-python-vector/cross_verify.py'], {
     input: JSON.stringify({ origin, jwk, record: envelope.record, token: envelope.proof.jws }),
-    encoding: 'utf8'
+    cwd: repoRoot, encoding: 'utf8'
   });
   assert.equal(python.status, 0, python.stderr || 'independent Python verifier rejected HTTP-fetched proof');
   console.log('PASS: ' + label + ' discovery, same-origin JWKS, public list and signed record retrieved over HTTP');
