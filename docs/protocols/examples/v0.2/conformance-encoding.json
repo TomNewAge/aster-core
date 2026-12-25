@@ -78,6 +78,18 @@
       "kind": "json",
       "value": "{\"publisher\":{\"id\":\"a\"},\"revision\":1}",
       "expected": "valid"
+    },
+    {
+      "id": "JSON-DUP-ESCAPED",
+      "kind": "json",
+      "value": "{\"a\":1,\"\\u0061\":2}",
+      "expected": "invalid"
+    },
+    {
+      "id": "JSON-UNICODE-VALID",
+      "kind": "json",
+      "value": "{\"text\":\"é\"}",
+      "expected": "valid"
     }
   ]
 }
