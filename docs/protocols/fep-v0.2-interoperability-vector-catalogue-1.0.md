@@ -68,7 +68,7 @@ A second fixture, `tests/fixtures/fep-v0.2-negative-cases-1.0.json`, now defines
 | NEG-015 | Signed wrong revision | Revision mismatch |
 | NEG-016 | Signed wrong record digest | Digest mismatch |
 
-The 16-case corpus passed in Node.js workflow [51838069066](https://github.com/TomNewAge/aster-core/actions/runs/51838069066), run #236, on commit `0af5484ac49427a5be3b79073edb9b747d1a8dc2`. The Python implementation passed the same 16-case corpus in workflow [51838077773](https://github.com/TomNewAge/aster-core/actions/runs/51838077773), run #21, on commit `0861f9895dfcf659f84878719e5c4cf575974662`. A subsequent Python run #22, which adds explicit uniqueness assertions for case IDs and operation names, is queued separately and must be checked before recording that additional assertion as passed.
+The 16-case corpus passed in Node.js workflow [51838069066](https://github.com/TomNewAge/aster-core/actions/runs/51838069066), run #236, on commit `0af5484ac49427a5be3b79073edb9b747d1a8dc2`. The Python implementation passed the same 16-case corpus in workflow [51838077773](https://github.com/TomNewAge/aster-core/actions/runs/51838077773), run #21, on commit `0861f9895dfcf659f84878719e5c4cf575974662`. Python run [51838124810](https://github.com/TomNewAge/aster-core/actions/runs/51838124810), run #22, passed on commit `9c823d50383e0c59d38b47fae403de9562a7e3c7`; it additionally asserts that case IDs and operation names are unique.
 
 The corpus is shared at the definition level, but some language-specific assertion mechanisms differ. Future increments should align exact rejection categories and error semantics, not only test names.
 
