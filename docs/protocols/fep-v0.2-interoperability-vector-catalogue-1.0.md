@@ -47,7 +47,7 @@ PASS means the corresponding check passed in that implementation's current workf
 
 ## 4. Shared negative corpus 1.0
 
-A second fixture, `tests/fixtures/fep-v0.2-negative-cases-1.0.json`, defines 11 stable negative-case IDs and operation names. Both verifier test suites load this file and dispatch the same operation identifiers:
+A second fixture, `tests/fixtures/fep-v0.2-negative-cases-1.0.json`, now defines 16 stable negative-case IDs and operation names. Both verifier test suites load this file, validate the expected rejection category and severity, and dispatch the same operation identifiers. Five additional cases carry cryptographically valid Ed25519 proofs whose claims deliberately mismatch the record context:
 
 | ID | Shared operation | Expected rejection |
 |---|---|---|
@@ -62,8 +62,13 @@ A second fixture, `tests/fixtures/fep-v0.2-negative-cases-1.0.json`, defines 11 
 | NEG-009 | Wrong JWK algorithm | Unsupported JWK profile |
 | NEG-010 | Wrong JWK use | Unsupported JWK profile |
 | NEG-011 | Missing JWK public material | Unsupported JWK profile |
+| NEG-012 | Signed wrong issuer | Issuer mismatch |
+| NEG-013 | Signed wrong subject | Subject mismatch |
+| NEG-014 | Signed wrong publisher | Publisher mismatch |
+| NEG-015 | Signed wrong revision | Revision mismatch |
+| NEG-016 | Signed wrong record digest | Digest mismatch |
 
-Python CI run [51833307573](https://github.com/TomNewAge/aster-core/actions/runs/51833307573) passed after the shared corpus was added. Node CI run [51833332966](https://github.com/TomNewAge/aster-core/actions/runs/51833332966) was queued at the time of this documentation update; its result must be checked before claiming both implementations passed the new corpus.
+The 16-case corpus passed in Node.js workflow [51838069066](https://github.com/TomNewAge/aster-core/actions/runs/51838069066), run #236, on commit `0af5484ac49427a5be3b79073edb9b747d1a8dc2`. The Python implementation passed the same 16-case corpus in workflow [51838077773](https://github.com/TomNewAge/aster-core/actions/runs/51838077773), run #21, on commit `0861f9895dfcf659f84878719e5c4cf575974662`. A subsequent Python run #22, which adds explicit uniqueness assertions for case IDs and operation names, is queued separately and must be checked before recording that additional assertion as passed.
 
 The corpus is shared at the definition level, but some language-specific assertion mechanisms differ. Future increments should align exact rejection categories and error semantics, not only test names.
 
@@ -81,12 +86,10 @@ The `iat` claim remains a signer assertion, not an independently trusted timesta
 
 ## 6. Next catalogue increments
 
-1. Convert negative-case names into explicit shared test-case objects with stable IDs, input mutation instructions and expected error categories.
-2. Make both implementations consume the same negative-case definitions rather than maintaining parallel hard-coded test lists.
-3. Align malformed base64url, compact JWS, JWK profile and duplicate-member cases across Node.js and Python.
-4. Add vectors for issuer, subject, publisher and revision mismatches.
-5. Add key lifecycle and resolver vectors only when their semantics can be tested independently of network-dependent behavior.
-6. Record exact implementation commit, fixture version and CI run for every catalogue update.
+1. Add independently testable JWKS lifecycle vectors for active, retired, revoked, unknown and stale key states.
+2. Add resolver failure vectors for unavailable endpoints, invalid content types, redirects, oversized responses and same-origin violations.
+3. Extend the shared corpus to strict JSON edge cases and malformed JWK encodings where both implementations can express the same contract.
+4. Record exact implementation commit, fixture version and CI run for every catalogue update.
 
 ## 7. Interoperability exit rule
 
