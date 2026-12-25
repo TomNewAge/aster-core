@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, createHash } from "node:crypto";
 import canonicalize from "canonicalize";
-import { SignJWT, importJWK } from "jose";
+import { SignJWT } from "jose";
 import { ed25519JwkFingerprint, evaluateParticipantTrust } from "../fep-v0.2-trust-bootstrap/bootstrap.mjs";
 
 const originA = "https://node-a.example";
@@ -38,7 +38,7 @@ async function publishProof(participant, record) {
     .sign(participant.privateKey);
 }
 
-function trust(receiver, sender) {
+function trust(sender) {
   const anchor = {
     participant_id: sender.id,
     origin: sender.origin,
@@ -66,8 +66,8 @@ const proofA = await publishProof(A, recordA);
 const proofB = await publishProof(B, recordB);
 
 // A and B independently approve only the other participant's public key.
-assert.equal(trust(A, B).outcome, "trusted");
-assert.equal(trust(B, A).outcome, "trusted");
+assert.equal(trust(B).outcome, "trusted");
+assert.equal(trust(A).outcome, "trusted");
 
 // Demonstrate one-way trust: A's local store contains B, while B has no anchor for A.
 const oneWay = evaluateParticipantTrust({
@@ -86,9 +86,9 @@ assert.equal(oneWay.outcome, "unknown_participant");
 const { verifyFepProof } = await import("../fep-v0.2-verification/verify.mjs");
 const { createKeyResolver } = await import("../fep-v0.2-key-resolver/resolver.mjs");
 
-function resolverFor(participant) {
+function resolverFor(participant, localTrustAnchors) {
   const document = { keys: [participant.jwk] };
-  return createKeyResolver({
+  const baseResolver = createKeyResolver({
     now: () => Date.now(),
     fetchImpl: async (url, options) => ({
       ok: true,
@@ -104,25 +104,43 @@ function resolverFor(participant) {
       async text() { return JSON.stringify(document); }
     })
   });
+  return { async resolve(input) {
+    const resolved = await baseResolver.resolve(input);
+    if (resolved.outcome !== "found") return resolved;
+    const decision = evaluateParticipantTrust({ trustAnchors: localTrustAnchors, participantId: participant.id, participantOrigin: input.participantOrigin, jwksUri: input.jwksUrl, jwk: resolved.key });
+    return decision.outcome === "trusted" ? resolved : { outcome: decision.outcome, reason: decision.reason };
+  }};
 }
+
+const anchorFor = (p) => ({ participant_id: p.id, origin: p.origin, jwks_uri: p.jwksUri, key_fingerprint: p.fingerprint, fingerprint_algorithm: "sha-256", status: "active" });
 
 const verifyBAtA = await verifyFepProof({
   record: recordB, proofJws: proofB, participantOrigin: B.origin,
-  jwksUrl: B.jwksUri, resolver: resolverFor(B)
+  jwksUrl: B.jwksUri, resolver: resolverFor(B, [anchorFor(B)])
 });
 const verifyAAtB = await verifyFepProof({
   record: recordA, proofJws: proofA, participantOrigin: A.origin,
-  jwksUrl: A.jwksUri, resolver: resolverFor(A)
+  jwksUrl: A.jwksUri, resolver: resolverFor(A, [anchorFor(A)])
 });
 
 assert.equal(verifyBAtA.outcome, "valid");
 assert.equal(verifyAAtB.outcome, "valid");
+
+const tampered = { ...recordB, title: "Modified after signing" };
+const tamperedResult = await verifyFepProof({ record: tampered, proofJws: proofB, participantOrigin: B.origin, jwksUrl: B.jwksUri, resolver: resolverFor(B, [anchorFor(B)]) });
+assert.equal(tamperedResult.outcome, "invalid");
+assert.equal(tamperedResult.reason, "claim_binding_mismatch:record_digest");
+
+const unknownTrustResult = await verifyFepProof({ record: recordB, proofJws: proofB, participantOrigin: B.origin, jwksUrl: B.jwksUri, resolver: resolverFor(B, []) });
+assert.equal(unknownTrustResult.outcome, "unknown_participant");
 
 console.log(JSON.stringify({
   demo: "FEP 0.2 isolated two-node federation",
   participants: [A.id, B.id],
   mutualTrust: "trusted",
   oneWayTrustCheck: oneWay.outcome,
+  tampering: tamperedResult.outcome,
+  missingLocalAnchor: unknownTrustResult.outcome,
   crossVerification: { A_verifies_B: verifyBAtA.outcome, B_verifies_A: verifyAAtB.outcome },
   data: "synthetic only",
   network: "in-memory mock JWKS; no live network"
