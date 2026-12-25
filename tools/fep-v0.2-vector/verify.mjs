@@ -143,7 +143,7 @@ await assert.rejects(
 
 const alteredHeader = Buffer.from(JSON.stringify({ ...rawHeader, kid: 'attacker-key' })).toString('base64url');
 await assert.rejects(compactVerify(alteredHeader + '.' + payloadPart + '.' + signaturePart, publicKey, { algorithms: ['EdDSA'] }));
-const alteredSignature = signaturePart.slice(0, -1) + (signaturePart.endsWith('A') ? 'B' : 'A');
+const alteredSignature = (signaturePart.startsWith('A') ? 'B' : 'A') + signaturePart.slice(1);
 await assert.rejects(compactVerify(protectedPart + '.' + payloadPart + '.' + alteredSignature, publicKey, { algorithms: ['EdDSA'] }));
 const unsupportedHeader = Buffer.from(JSON.stringify({ ...rawHeader, alg: 'none' })).toString('base64url');
 await assert.rejects(compactVerify(unsupportedHeader + '.' + payloadPart + '.' + signaturePart, publicKey, { algorithms: ['EdDSA'] }));
