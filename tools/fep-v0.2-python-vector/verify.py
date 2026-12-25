@@ -71,6 +71,30 @@ def key_can_sign(jwk: dict, at: datetime) -> bool:
     return jwk.get("fep_status") == "active" and key_eligibility(jwk, at) == "eligible"
 
 
+def assert_bindings(header: dict, claims: dict, jwk: dict, record: dict, digest: str):
+    expected_header = {
+        "alg": "EdDSA",
+        "kid": jwk["kid"],
+        "typ": "ASTER-FEP-RECORD-PROOF",
+    }
+    expected_claims = {
+        "iat": claims.get("iat"),
+        "iss": "https://participant-a.example",
+        "protocol": "aster-fep",
+        "protocol_version": "0.2",
+        "publisher_id": record["publisher"]["id"],
+        "record_digest": digest,
+        "revision": record["revision"],
+        "sub": record["id"],
+    }
+    if header != expected_header:
+        raise ValueError("protected header members or key binding mismatch")
+    if claims != expected_claims:
+        raise ValueError("claim set or record identity binding mismatch")
+    if not isinstance(claims.get("iat"), int) or isinstance(claims.get("iat"), bool):
+        raise ValueError("iat must be a JSON integer")
+
+
 def verify_signature(token: str, public_key: Ed25519PublicKey):
     parts = token.split(".")
     if len(parts) != 3 or any(not part for part in parts):
@@ -131,8 +155,40 @@ def main():
         "sub": record["id"],
     }
     assert claims == expected_claims
+    assert_bindings(header, claims, jwk, record, digest)
     assert header["kid"] == jwk["kid"]
     assert isinstance(claims["iat"], int) and not isinstance(claims["iat"], bool)
+
+    # Identity and protected-header negative cases must fail closed.
+    negative_claims = [
+        dict(claims, iss="https://attacker.example"),
+        dict(claims, sub="https://attacker.example/record"),
+        dict(claims, publisher_id="https://attacker.example/publisher"),
+        dict(claims, revision=2),
+        dict(claims, record_digest="wrong-digest"),
+        dict(claims, unknown_claim="not-allowed"),
+    ]
+    for candidate in negative_claims:
+        try:
+            assert_bindings(header, candidate, jwk, record, digest)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid identity or claim binding was accepted")
+
+    try:
+        assert_bindings(dict(header, extra="not-allowed"), claims, jwk, record, digest)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unknown protected-header member was accepted")
+
+    try:
+        assert_bindings(header, claims, dict(jwk, kid="unknown-key"), record, digest)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unknown kid binding was accepted")
     # iat is signer-asserted, not a trusted timestamp; do not use it as proof
     # that a signature was created while the key was valid.
     issued_at = datetime.fromtimestamp(claims["iat"], tz=timezone.utc)
@@ -211,6 +267,8 @@ def main():
     print("PASS: keys outside their validity interval are rejected as expired")
     print("PASS: signer-asserted iat is not treated as a trusted timestamp")
     print("PASS: kid, issuer, subject, publisher, revision and digest bindings match")
+    print("PASS: wrong issuer, subject, publisher, revision, digest and unknown claims are rejected")
+    print("PASS: unexpected protected-header members and unknown kid are rejected")
     print("PASS: a different public key is rejected")
     print("PASS: an altered JWS payload is rejected")
     print("PASS: modified record content changes the digest")
