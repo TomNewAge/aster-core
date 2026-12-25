@@ -77,7 +77,7 @@ function classifyKeyOutcome(jwk, fresh = true, now = Date.now()) {
 }
 
 function verifyOutcomeMatrix() {
-  const corpus = JSON.parse(readFileSync('docs/protocols/examples/v0.2/conformance-key-outcomes.json', 'utf8'));
+  const corpus = JSON.parse(readFileSync(new URL('../../docs/protocols/examples/v0.2/conformance-key-outcomes.json', import.meta.url), 'utf8'));
   assert.equal(corpus.profile, 'fep-record-jws-0.2');
   const now = Date.parse(corpus.evaluation_time);
   for (const testCase of corpus.cases) {
