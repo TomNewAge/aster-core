@@ -79,9 +79,13 @@ const assertBindings = (candidate, header = protectedHeader) => {
 };
 assertBindings(claims);
 
+assert.throws(() => assertBindings({ ...claims, iss: 'https://attacker.example' }), /issuer binding mismatch/);
+assert.throws(() => assertBindings({ ...claims, sub: 'https://attacker.example/record' }), /subject binding mismatch/);
+assert.throws(() => assertBindings({ ...claims, publisher_id: 'https://attacker.example/publisher' }), /publisher binding mismatch/);
 assert.throws(() => assertBindings({ ...claims, revision: 2 }), /revision binding mismatch/);
 assert.throws(() => assertBindings({ ...claims, record_digest: 'wrong-digest' }), /record digest binding mismatch/);
 assert.throws(() => assertBindings(claims, { ...protectedHeader, kid: 'unknown-key' }), /kid must select/);
+assert.throws(() => assertBindings(claims, { ...protectedHeader, extra: 'not-allowed' }), /deepEqual|AssertionError/);
 
 const wrongKey = await importJWK({
   kty: 'OKP',
@@ -117,7 +121,8 @@ console.log('PASS: independent Node JCS digest matches the published vector');
 console.log('PASS: jose compactVerify accepts the Ed25519 JWS');
 console.log('PASS: JWS claims are canonical and contain exactly the required members');
 console.log('PASS: issuer, publisher, subject, revision and digest bindings match');
-console.log('PASS: wrong kid, revision and digest bindings are rejected');
+console.log('PASS: wrong issuer, subject, publisher, revision, digest and kid bindings are rejected');
+console.log('PASS: unexpected protected-header members are rejected');
 console.log('PASS: modified record content produces a different digest');
 console.log('PASS: a different public key is rejected');
 console.log('PASS: an altered JWS payload is rejected');
