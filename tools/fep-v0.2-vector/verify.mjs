@@ -105,7 +105,7 @@ const { payload, protectedHeader } = await compactVerify(expectedJws, publicKey,
   algorithms: ['EdDSA']
 });
 
-assert.deepEqual(protectedHeader, rawHeader);
+assert.deepEqual(protectedHeader, { ...rawHeader });
 assert.deepEqual(protectedHeader, {
   alg: 'EdDSA',
   kid: 'participant-a-test-key-1',
