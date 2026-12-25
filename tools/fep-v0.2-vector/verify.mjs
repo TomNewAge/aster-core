@@ -101,6 +101,21 @@ const rawHeader = decodeBase64UrlJson(protectedPart, 'protected header');
 const claims = decodeBase64UrlJson(payloadPart, 'payload');
 
 const publicKey = await importJWK(jwk, 'EdDSA');
+
+// Key-shape negative cases: the verifier must not import keys outside the
+// Ed25519 / OKP / EdDSA signing profile used by this deterministic vector.
+for (const [label, invalidJwk] of [
+  ['wrong key type', { ...jwk, kty: 'EC', crv: 'P-256' }],
+  ['wrong curve', { ...jwk, crv: 'X25519' }],
+  ['wrong algorithm', { ...jwk, alg: 'ES256' }],
+  ['wrong use', { ...jwk, use: 'enc' }],
+  ['missing key material', { ...jwk, x: undefined }]
+]) {
+  await assert.rejects(
+    importJWK(invalidJwk, 'EdDSA'),
+    label + ' must not be imported as an EdDSA verification key'
+  );
+}
 const { payload, protectedHeader } = await compactVerify(expectedJws, publicKey, {
   algorithms: ['EdDSA']
 });
@@ -165,6 +180,7 @@ console.log('PASS: jose compactVerify accepts the Ed25519 JWS');
 console.log('PASS: issuer, publisher, subject, revision and digest bindings match');
 console.log('PASS: modified record content produces a different digest');
 console.log('PASS: a different public key is rejected');
+console.log('PASS: wrong key type, curve, algorithm, use and missing key material are rejected');
 console.log('PASS: an altered JWS payload is rejected');
 console.log('PASS: altered header and signature are rejected');
 console.log('PASS: malformed compact JWS and unsupported algorithm are rejected');
