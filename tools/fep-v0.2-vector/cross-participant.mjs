@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign, verify, createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import canonicalize from 'canonicalize';
+import { readFileSync } from 'node:fs';
 
 const b64 = (bytes) => Buffer.from(bytes).toString('base64url');
 const digestOf = (record) => b64(createHash('sha256').update(canonicalize(record), 'utf8').digest());
@@ -76,25 +77,17 @@ function classifyKeyOutcome(jwk, fresh = true, now = Date.now()) {
 }
 
 function verifyOutcomeMatrix() {
-  const now = Date.parse('2026-12-25T00:00:00Z');
-  const base = {
-    kty: 'OKP', crv: 'Ed25519', use: 'sig', alg: 'EdDSA',
-    kid: 'outcome-key-1', x: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-    fep_status: 'active', fep_not_before: '2026-01-01T00:00:00Z',
-    fep_not_after: '2027-12-31T23:59:59Z'
-  };
-  const cases = [
-    ['valid', base, true, 'valid'],
-    ['unknown', null, true, 'unknown_key'],
-    ['revoked', { ...base, fep_status: 'revoked', fep_revoked_at: '2026-12-24T00:00:00Z' }, true, 'revoked_key'],
-    ['expired', { ...base, fep_not_after: '2026-01-01T00:00:00Z' }, true, 'expired_key'],
-    ['unavailable', base, false, 'unavailable'],
-    ['invalid-state', { ...base, fep_status: 'suspended' }, true, 'invalid']
-  ];
-  for (const [name, jwk, fresh, expected] of cases) {
-    assert.equal(classifyKeyOutcome(jwk, fresh, now), expected, name + ' outcome mismatch');
+  const corpus = JSON.parse(readFileSync('docs/protocols/examples/v0.2/conformance-key-outcomes.json', 'utf8'));
+  assert.equal(corpus.profile, 'fep-record-jws-0.2');
+  const now = Date.parse(corpus.evaluation_time);
+  for (const testCase of corpus.cases) {
+    assert.equal(
+      classifyKeyOutcome(testCase.jwk, testCase.fresh, now),
+      testCase.expected,
+      testCase.id + ' outcome mismatch'
+    );
   }
-  console.log('PASS: Node outcome matrix matches valid/unknown/revoked/expired/unavailable/invalid');
+  console.log('PASS: Node matched all ' + corpus.cases.length + ' shared key-outcome conformance cases');
 }
 
 verifyOutcomeMatrix();
