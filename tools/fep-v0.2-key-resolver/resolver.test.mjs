@@ -142,3 +142,30 @@ test("revocation becomes visible after fresh JWKS revalidation", async () => {
   assert.equal(result.outcome, "found");
   assert.equal(result.key.fep_status, "revoked");
 });
+
+test("does not serve an expired JWKS from cache when revalidation is unavailable", async () => {
+  let time = Date.parse("2026-12-26T12:00:00Z");
+  let online = true;
+  let calls = 0;
+  const resolver = createKeyResolver({
+    now: () => time,
+    fetchImpl: async () => {
+      calls++;
+      if (!online) throw new Error("simulated network outage");
+      return response({
+        values: { "content-type": "application/jwk-set+json", "cache-control": "max-age=300", etag: '"v1"' }
+      });
+    }
+  });
+
+  const initial = await resolver.resolve(args);
+  assert.equal(initial.outcome, "found");
+  assert.equal(initial.source, "network");
+
+  online = false;
+  time += 300001;
+  const afterExpiry = await resolver.resolve(args);
+  assert.equal(afterExpiry.outcome, "unavailable");
+  assert.equal(afterExpiry.reason, "jwks_fetch_failed");
+  assert.equal(calls, 2);
+});
