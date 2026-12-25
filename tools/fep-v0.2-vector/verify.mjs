@@ -157,7 +157,7 @@ console.log('PASS: an altered JWS payload is rejected');
 
 function parseStrictJson(source) {
   let index = 0;
-  const whitespace = () => { while (/\s/.test(source[index] ?? '') && index < source.length) index++; };
+  const whitespace = () => { while (index < source.length && /\s/.test(source[index])) index++; };
   function stringToken() {
     const start = index;
     if (source[index++] !== '"') throw new Error('expected JSON string');
@@ -175,7 +175,7 @@ function parseStrictJson(source) {
     if (ch === '{') {
       index++; whitespace();
       const keys = new Set();
-      if (source[index] === '}') { index++; return {}; }
+      if (source[index] === '}') { index++; return; }
       while (true) {
         whitespace();
         const key = stringToken();
@@ -184,30 +184,28 @@ function parseStrictJson(source) {
         if (source[index++] !== ':') throw new Error('expected colon');
         value(); whitespace();
         const sep = source[index++];
-        if (sep === '}') return {};
+        if (sep === '}') return;
         if (sep !== ',') throw new Error('expected object separator');
       }
     }
     if (ch === '[') {
       index++; whitespace();
-      if (source[index] === ']') { index++; return []; }
+      if (source[index] === ']') { index++; return; }
       while (true) {
         value(); whitespace();
         const sep = source[index++];
-        if (sep === ']') return [];
+        if (sep === ']') return;
         if (sep !== ',') throw new Error('expected array separator');
       }
     }
-    if (ch === '"') return stringToken();
-    const rest = source.slice(index);
-    const match = /^(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\\d+)?)/.exec(rest);
+    if (ch === '"') { stringToken(); return; }
+    const match = /^(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/.exec(source.slice(index));
     if (!match) throw new Error('invalid JSON value');
     index += match[0].length;
-    return match[0];
   }
-  const parsed = value(); whitespace();
+  value(); whitespace();
   if (index !== source.length) throw new Error('trailing JSON data');
-  return parsed;
+  JSON.parse(source);
 }
 
 const encodingCorpus = JSON.parse(readFileSync(new URL('../../docs/protocols/examples/v0.2/conformance-encoding.json', import.meta.url), 'utf8'));
