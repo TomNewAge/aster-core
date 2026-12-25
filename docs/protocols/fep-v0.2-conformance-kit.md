@@ -19,6 +19,7 @@ The minimum portable fixture bundle is:
 - `examples/v0.2/proof-envelope.json` — published compact-JWS proof.
 - `examples/v0.2/conformance-key-outcomes.json` — key lifecycle outcome cases and fixed evaluation instant.
 - `examples/v0.2/conformance-proof-bindings.json` — negative identity, claim and protected-header mutations.\n- `examples/v0.2/conformance-encoding.json` — shared Base64URL, UTF-8 and malformed JSON cases.
+- `examples/v0.2/conformance-jcs.json` — shared RFC 8785 canonicalization vectors for number formatting, key ordering and string escaping.
 - `examples/v0.2/conformance-report.schema.json` — machine-readable report schema.
 
 The fixtures contain public test material only. They are not production credentials.
@@ -56,13 +57,13 @@ npm --prefix tools/fep-v0.2-vector run verify-http-federation
 node tools/fep-v0.2-vector/conformance-runner.mjs fep-v0.2-conformance-report.json
 ```
 
-The runner invokes the Node vector, Python vector, Go vector, shared encoding corpus, bidirectional Node/Python participant exchange and localhost HTTP federation suite. It exits non-zero if any suite fails. The report is suite-level evidence; it does not claim per-case execution results unless those are separately emitted by a verifier.
+The runner invokes the Node vector, Python vector, Go vector, shared encoding and JCS corpora, bidirectional Node/Python participant exchange and localhost HTTP federation suite. It exits non-zero if any suite fails. The report is suite-level evidence; it does not claim per-case execution results unless those are separately emitted by a verifier.
 
 ## Independent implementation procedure
 
 An external team should:
 
-1. Copy the seven fixture files and this guide into its own test project.
+1. Copy the eight fixture files and this guide into its own test project.
 2. Verify fixture hashes against the values published in its chosen immutable source revision.
 3. Implement the minimum verifier requirements without importing ASTER-CORE verifier code.
 4. Run all positive and negative fixtures.
@@ -92,6 +93,6 @@ A future certification programme would require governance, versioned test vector
 ## Known limitations
 
 - The Go verifier uses Go's standard-library JSON encoder for the published fixture's limited data model. It is not a general RFC 8785 implementation and MUST NOT be used as evidence for JCS edge-case coverage.
-- The shared encoding corpus now includes root-level and nested duplicate JSON member cases, plus a valid nested-object control. Node, Python and Go reject the duplicate cases before accepting the JSON input. This is targeted corpus coverage, not a general claim that every possible parser differential has been eliminated.\n- The current shared proof-binding corpus applies mutations to parsed claims/header objects and checks binding validators. It does not independently generate a freshly signed JWS for every mutated claim/header case.
+- The shared encoding corpus includes root-level and nested duplicate JSON member cases, escaped-equivalent property names, a valid nested-object control and a valid non-ASCII string. Node, Python and Go reject duplicate cases and accept valid controls. The separate JCS corpus exercises number formatting, Unicode key ordering and string escaping in the RFC 8785 implementations (Node and Python). These are targeted vectors, not a general claim that every parser or canonicalization differential has been eliminated.\n- The current shared proof-binding corpus applies mutations to parsed claims/header objects and checks binding validators. It does not independently generate a freshly signed JWS for every mutated claim/header case.
 - The Node/Python cross-participant harness uses ephemeral keys and a subprocess boundary. The HTTP harness uses localhost origins. Neither is a test of independently operated production services.
 - Passing these tests does not establish resistance to all SSRF, DNS rebinding, JOSE parser differential, cache intermediary or deployment threats. Deployment-specific security review remains required.
