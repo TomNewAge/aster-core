@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { evaluateKeyPolicy } from "./evaluate.mjs";
@@ -52,4 +53,38 @@ test("unknown states, duplicate kids and malformed intervals fail closed", () =>
 test("invalid operation and future fetch timestamp are rejected", () => {
   assert.equal(evaluate({ operation: "delete" }).outcome, "unsupported");
   assert.equal(evaluate({ fetchedAt: "2026-12-26T12:01:00Z" }).outcome, "invalid");
+});
+
+
+test("shared key lifecycle corpus 1.0 matches policy outcomes and reasons", () => {
+  const corpus = JSON.parse(readFileSync("../../tests/fixtures/fep-v0.2-key-lifecycle-cases-1.0.json", "utf8"));
+  assert.equal(corpus.corpus_version, "1.0");
+  const baseKey = {
+    kid: "shared-test-key",
+    kty: "OKP",
+    crv: "Ed25519",
+    use: "sig",
+    alg: "EdDSA",
+    fep_status: "active",
+    fep_not_before: "2026-12-01T00:00:00Z",
+    fep_not_after: "2027-01-01T00:00:00Z"
+  };
+  for (const item of corpus.cases) {
+    const key = item.key_state === "unknown" ? null :
+      item.key_state === "retired" ? { ...baseKey, fep_status: "retired" } :
+      item.key_state === "revoked" ? { ...baseKey, fep_status: "revoked", fep_revoked_at: "2026-12-26T11:59:00Z" } :
+      item.key_state === "invalid_interval" ? { ...baseKey, fep_not_before: baseKey.fep_not_after } :
+      baseKey;
+    const keys = item.key_state === "duplicate" ? [baseKey, { ...baseKey }] : key ? [key] : [];
+    const result = evaluateKeyPolicy({
+      jwks: { keys },
+      kid: "shared-test-key",
+      operation: item.operation,
+      now: item.now ?? corpus.defaults.now,
+      fetchedAt: item.fetched_at ?? corpus.defaults.fetched_at,
+      maxAgeSeconds: corpus.defaults.max_age_seconds
+    });
+    assert.equal(result.outcome, item.expected_outcome, item.id + " outcome");
+    assert.equal(result.reason, item.expected_reason, item.id + " reason");
+  }
 });
