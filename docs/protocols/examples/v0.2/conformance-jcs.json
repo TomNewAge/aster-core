@@ -57,7 +57,7 @@
     },
     {
       "id": "JCS-NUMBER-UPPER-BOUND",
-      "input": "{\"n\":100000000000000000000}",
+      "input": "{\"n\":1e20}",
       "canonical": "{\"n\":100000000000000000000}",
       "expected": "valid"
     },
