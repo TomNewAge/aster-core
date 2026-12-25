@@ -167,6 +167,7 @@ def main():
         dict(claims, revision=2),
         dict(claims, record_digest="wrong-digest"),
         dict(claims, unknown_claim="not-allowed"),
+        {key: value for key, value in claims.items() if key != "publisher_id"},
     ]
     for candidate in negative_claims:
         try:
