@@ -1,0 +1,15 @@
+{
+  "profile": "fep-record-jws-0.2",
+  "cases": [
+    {"id":"B64-VALID","kind":"base64url","value":"AQID","expected":"valid"},
+    {"id":"B64-PADDING","kind":"base64url","value":"AQID=","expected":"invalid"},
+    {"id":"B64-ALPHABET","kind":"base64url","value":"AQ+/","expected":"invalid"},
+    {"id":"B64-LENGTH","kind":"base64url","value":"A","expected":"invalid"},
+    {"id":"B64-NONCANONICAL","kind":"base64url","value":"AB","expected":"invalid"},
+    {"id":"UTF8-VALID","kind":"utf8","value":"w6k","expected":"valid"},
+    {"id":"UTF8-INVALID","kind":"utf8","value":"_w","expected":"invalid"},
+    {"id":"JSON-NAN","kind":"json","value":"NaN","expected":"invalid"},
+    {"id":"JSON-INFINITY","kind":"json","value":"Infinity","expected":"invalid"},
+    {"id":"JSON-TRAILING","kind":"json","value":"{}{}","expected":"invalid"}
+  ]
+}
