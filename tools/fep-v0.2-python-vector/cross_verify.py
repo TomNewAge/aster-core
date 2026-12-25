@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import sys
+from datetime import datetime, timezone
 
 import rfc8785
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
@@ -74,7 +75,55 @@ def create_participant(origin: str, publisher: str, kid: str) -> dict:
     return {"origin": origin, "jwk": jwk, "record": record, "token": protected + "." + payload + "." + b64e(signature)}
 
 
+
+def classify_key_outcome(jwk: dict | None, key_set_fresh: bool = True) -> str:
+    if not key_set_fresh:
+        return "unavailable"
+    if jwk is None:
+        return "unknown_key"
+    if jwk.get("fep_status") == "revoked" or "fep_revoked_at" in jwk:
+        return "revoked_key"
+    if jwk.get("fep_status") not in {"active", "retired"}:
+        return "invalid"
+    try:
+        not_before = datetime.fromisoformat(jwk["fep_not_before"].replace("Z", "+00:00"))
+        not_after = datetime.fromisoformat(jwk["fep_not_after"].replace("Z", "+00:00"))
+    except (KeyError, ValueError, TypeError):
+        return "invalid"
+    now = datetime.now(timezone.utc)
+    if not_before >= not_after:
+        return "invalid"
+    if now < not_before or now > not_after:
+        return "expired_key"
+    return "valid"
+
+
+def verify_expected_outcomes() -> None:
+    base = {
+        "kty": "OKP", "crv": "Ed25519", "use": "sig", "alg": "EdDSA",
+        "kid": "outcome-key-1", "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "fep_status": "active", "fep_not_before": "2026-01-01T00:00:00Z",
+        "fep_not_after": "2027-12-31T23:59:59Z",
+    }
+    cases = [
+        ("valid", base, True, "valid"),
+        ("unknown", None, True, "unknown_key"),
+        ("revoked", {**base, "fep_status": "revoked", "fep_revoked_at": "2026-12-24T00:00:00Z"}, True, "revoked_key"),
+        ("expired", {**base, "fep_not_after": "2026-01-01T00:00:00Z"}, True, "expired_key"),
+        ("unavailable", base, False, "unavailable"),
+        ("invalid-state", {**base, "fep_status": "suspended"}, True, "invalid"),
+    ]
+    for name, jwk, fresh, expected in cases:
+        actual = classify_key_outcome(jwk, fresh)
+        if actual != expected:
+            raise AssertionError(f"{name}: expected {expected}, got {actual}")
+    print("PASS: Python outcome matrix matches valid/unknown/revoked/expired/unavailable/invalid")
+
+
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == '--outcomes':
+        verify_expected_outcomes()
+        return
     participant_a = json.load(sys.stdin)
     verify_participant(participant_a)
     participant_b = create_participant(
