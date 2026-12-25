@@ -183,7 +183,7 @@ function createJwksCache() {
         const response = await fetchJwks();
         if (!response.ok) throw new Error('JWKS revalidation failed');
         const cacheControl = response.headers.get('cache-control') || '';
-        const match = cacheControl.match(/(?:^|,)\\s*max-age=(\\d+)(?:\\s*,|$)/i);
+        const match = cacheControl.match(/(?:^|,)\s*max-age=(\d+)(?:\\s*,|$)/i);
         if (!match) throw new Error('missing max-age');
         const maxAge = Number(match[1]);
         if (maxAge > 300) throw new Error('max-age exceeds 300 seconds');
