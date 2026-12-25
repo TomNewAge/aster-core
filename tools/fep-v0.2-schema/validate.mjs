@@ -106,14 +106,58 @@ if (!spec.paths || Object.keys(spec.paths).length !== 4) throw new Error("Unexpe
 for (const [route, pathItem] of Object.entries(spec.paths)) {
   if (!pathItem.get?.responses || !pathItem.get.operationId) throw new Error(`Incomplete GET operation: ${route}`);
 }
-for (const ref of [
-  "../schemas/fep-v0.2-jwks.schema.json",
-  "../schemas/fep-v0.2-humanity-record.schema.json",
-  "../schemas/fep-v0.2-proof-envelope.schema.json"
-]) {
-  const target = path.resolve(root, path.dirname(openapiPath), ref);
-  if (!fs.existsSync(target)) throw new Error(`Unresolved OpenAPI reference: ${ref}`);
-  JSON.parse(fs.readFileSync(target, "utf8"));
+const externalDocuments = new Map();
+function resolveOpenApiRef(ref) {
+  if (ref.startsWith("#/")) {
+    let value = spec;
+    for (const token of ref.slice(2).split("/").map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"))) {
+      if (value === null || typeof value !== "object" || !Object.hasOwn(value, token)) {
+        throw new Error(`Unresolved OpenAPI local reference: ${ref}`);
+      }
+      value = value[token];
+    }
+    return value;
+  }
+  const [fileRef, fragment] = ref.split("#", 2);
+  const target = path.resolve(root, path.dirname(openapiPath), fileRef);
+  if (!fs.existsSync(target)) throw new Error(`Unresolved OpenAPI external reference: ${ref}`);
+  if (!externalDocuments.has(target)) {
+    externalDocuments.set(target, JSON.parse(fs.readFileSync(target, "utf8")));
+  }
+  let value = externalDocuments.get(target);
+  if (fragment) {
+    if (!fragment.startsWith("/")) throw new Error(`Unsupported OpenAPI reference fragment: ${ref}`);
+    for (const token of fragment.slice(1).split("/").map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"))) {
+      if (value === null || typeof value !== "object" || !Object.hasOwn(value, token)) {
+        throw new Error(`Unresolved OpenAPI external fragment: ${ref}`);
+      }
+      value = value[token];
+    }
+  }
+  return value;
 }
-console.log("PASS: OpenAPI external schema references resolve to valid JSON");
+
+function walkRefs(value, location = "root") {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => walkRefs(item, `${location}[${index}]`));
+  } else if (value && typeof value === "object") {
+    if (typeof value.$ref === "string") resolveOpenApiRef(value.$ref);
+    for (const [key, child] of Object.entries(value)) walkRefs(child, `${location}.${key}`);
+  }
+}
+walkRefs(spec);
+
+const requiredRecordErrors = ["400", "404", "406", "410", "413", "429", "500", "503"];
+for (const route of ["/federation/v2/records", "/federation/v2/records/{record_key}"]) {
+  const responses = spec.paths[route]?.get?.responses ?? {};
+  for (const status of requiredRecordErrors) {
+    if (!responses[status]) throw new Error(`Missing normative HTTP ${status} response for ${route}`);
+    const schemaRef = responses[status].content?.["application/json"]?.schema?.$ref;
+    if (schemaRef !== "#/components/schemas/ErrorEnvelope") {
+      throw new Error(`HTTP ${status} for ${route} must reference ErrorEnvelope`);
+    }
+  }
+}
+console.log("PASS: all OpenAPI local and external schema references resolve");
+console.log("PASS: record endpoints document every normative error status with ErrorEnvelope");
 console.log("PASS: OpenAPI YAML parses and required 3.1.0 GET operations are present");
