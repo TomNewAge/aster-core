@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import unittest
+from datetime import datetime
 
 import rfc8785
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -75,6 +76,45 @@ def verify_vector(record=RECORD, token=EXPECTED_JWS, jwk=JWK):
         raise ValueError("invalid_iat")
     return {"digest": digest, "claims": claims, "header": header}
 
+
+
+def evaluate_key_policy(jwks, kid, operation, now, fetched_at, max_age_seconds=300):
+    def parse_time(value):
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except (AttributeError, ValueError):
+            return None
+
+    if operation not in ("verify", "sign"):
+        return {"outcome": "unsupported", "reason": "unsupported_operation"}
+    now_dt = parse_time(now)
+    fetched_dt = parse_time(fetched_at)
+    if now_dt is None or fetched_dt is None or fetched_dt > now_dt:
+        return {"outcome": "invalid", "reason": "invalid_evaluation_time"}
+    if (now_dt - fetched_dt).total_seconds() > max_age_seconds:
+        return {"outcome": "unavailable", "reason": "key_set_stale"}
+    if not isinstance(jwks, dict) or not isinstance(jwks.get("keys"), list) or not isinstance(kid, str) or not kid:
+        return {"outcome": "invalid", "reason": "invalid_key_set_or_kid"}
+    matches = [key for key in jwks["keys"] if isinstance(key, dict) and key.get("kid") == kid]
+    if len(matches) > 1:
+        return {"outcome": "invalid", "reason": "duplicate_kid"}
+    if not matches:
+        return {"outcome": "unknown_key", "reason": "kid_not_published"}
+    key = matches[0]
+    if key.get("fep_status") == "revoked":
+        return {"outcome": "revoked_key", "reason": "key_revoked"}
+    if key.get("fep_status") not in ("active", "retired"):
+        return {"outcome": "unsupported", "reason": "unknown_key_state"}
+    before = parse_time(key.get("fep_not_before"))
+    after = parse_time(key.get("fep_not_after"))
+    if before is None or after is None or before >= after:
+        return {"outcome": "invalid", "reason": "invalid_key_validity_interval"}
+    if now_dt < before or now_dt >= after:
+        return {"outcome": "expired_key", "reason": "outside_key_validity_interval"}
+    if operation == "sign" and key.get("fep_status") != "active":
+        return {"outcome": "invalid", "reason": "retired_key_cannot_sign"}
+    return {"outcome": "valid", "reason": "retired_key_historical_verification" if key.get("fep_status") == "retired" else "active_key"}
+
 class InteroperabilityTests(unittest.TestCase):
     def test_jcs_sha256_matches_published_vector(self):
         digest = base64.urlsafe_b64encode(hashlib.sha256(rfc8785.dumps(RECORD)).digest()).decode().rstrip("=")
@@ -114,6 +154,41 @@ class InteroperabilityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unsupported_jwk_profile"):
             verify_vector(jwk=dict(JWK, crv="X25519"))
 
+
+
+    def test_shared_key_lifecycle_corpus(self):
+        corpus_path = FIXTURE_PATH.parent / "fep-v0.2-key-lifecycle-cases-1.0.json"
+        corpus = json.loads(corpus_path.read_text(encoding="utf-8"))
+        self.assertEqual(corpus["corpus_version"], "1.0")
+        base_key = {
+            "kid": "shared-test-key", "kty": "OKP", "crv": "Ed25519",
+            "use": "sig", "alg": "EdDSA", "fep_status": "active",
+            "fep_not_before": "2026-12-01T00:00:00Z",
+            "fep_not_after": "2027-01-01T00:00:00Z"
+        }
+        for case in corpus["cases"]:
+            with self.subTest(case_id=case["id"]):
+                state = case["key_state"]
+                if state == "unknown":
+                    keys = []
+                elif state == "retired":
+                    keys = [dict(base_key, fep_status="retired")]
+                elif state == "revoked":
+                    keys = [dict(base_key, fep_status="revoked", fep_revoked_at="2026-12-26T11:59:00Z")]
+                elif state == "invalid_interval":
+                    keys = [dict(base_key, fep_not_before=base_key["fep_not_after"])]
+                elif state == "duplicate":
+                    keys = [base_key, dict(base_key)]
+                else:
+                    keys = [base_key]
+                result = evaluate_key_policy(
+                    {"keys": keys}, "shared-test-key", case["operation"],
+                    case.get("now", corpus["defaults"]["now"]),
+                    case.get("fetched_at", corpus["defaults"]["fetched_at"]),
+                    corpus["defaults"]["max_age_seconds"]
+                )
+                self.assertEqual(result["outcome"], case["expected_outcome"])
+                self.assertEqual(result["reason"], case["expected_reason"])
 
     def test_shared_negative_corpus(self):
         corpus_path = FIXTURE_PATH.parent / "fep-v0.2-negative-cases-1.0.json"
