@@ -69,6 +69,11 @@ assert.equal(claims.protocol_version, '0.2');
 
 const assertBindings = (candidate, header = protectedHeader) => {
   assert.equal(header.kid, jwk.kid, 'kid must select the expected participant key');
+  assert.deepEqual(header, {
+    alg: 'EdDSA',
+    kid: jwk.kid,
+    typ: 'ASTER-FEP-RECORD-PROOF'
+  }, 'protected header must contain exactly the permitted members');
   assert.equal(candidate.iss, 'https://participant-a.example', 'issuer binding mismatch');
   assert.equal(candidate.sub, record.id, 'subject binding mismatch');
   assert.equal(candidate.publisher_id, record.publisher.id, 'publisher binding mismatch');
@@ -85,7 +90,7 @@ assert.throws(() => assertBindings({ ...claims, publisher_id: 'https://attacker.
 assert.throws(() => assertBindings({ ...claims, revision: 2 }), /revision binding mismatch/);
 assert.throws(() => assertBindings({ ...claims, record_digest: 'wrong-digest' }), /record digest binding mismatch/);
 assert.throws(() => assertBindings(claims, { ...protectedHeader, kid: 'unknown-key' }), /kid must select/);
-assert.throws(() => assertBindings(claims, { ...protectedHeader, extra: 'not-allowed' }), /deepEqual|AssertionError/);
+assert.throws(() => assertBindings(claims, { ...protectedHeader, extra: 'not-allowed' }), /deep-equal/);
 
 const wrongKey = await importJWK({
   kty: 'OKP',
