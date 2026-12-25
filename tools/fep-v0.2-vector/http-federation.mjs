@@ -126,7 +126,9 @@ async function retrieveAndVerify(peer, label) {
   assert.equal(recordResponse.status, 200);
   const envelope = await recordResponse.json();
   const origin = discovery.participant.id;
-  const jwk = jwks.keys.find((key) => key.kid === envelope.proof.jws.split('.')[0] ? false : key.kid === JSON.parse(Buffer.from(envelope.proof.jws.split('.')[0], 'base64url')).kid);
+  const protectedPart = envelope.proof.jws.split('.')[0];
+  const proofKid = JSON.parse(Buffer.from(protectedPart, 'base64url').toString('utf8')).kid;
+  const jwk = jwks.keys.find((key) => key.kid === proofKid);
   assert(jwk, 'proof kid must resolve in freshly retrieved JWKS');
   verifyProof(origin, jwk, envelope);
   const python = spawnSync('python', ['tools/fep-v0.2-python-vector/cross_verify.py'], {
