@@ -73,6 +73,7 @@ function classifyKeyOutcome(jwk, fresh = true, now = Date.now()) {
   if (jwk === null || jwk === undefined) return 'unknown_key';
   if (jwk.fep_status === 'revoked' || Object.hasOwn(jwk, 'fep_revoked_at')) return 'revoked_key';
   if (!['active', 'retired'].includes(jwk.fep_status)) return 'invalid';
+  if (typeof jwk.fep_not_before !== 'string' || typeof jwk.fep_not_after !== 'string' || !jwk.fep_not_before.endsWith('Z') || !jwk.fep_not_after.endsWith('Z')) return 'invalid';
   const notBefore = Date.parse(jwk.fep_not_before);
   const notAfter = Date.parse(jwk.fep_not_after);
   if (!Number.isFinite(notBefore) || !Number.isFinite(notAfter) || notBefore >= notAfter) return 'invalid';
