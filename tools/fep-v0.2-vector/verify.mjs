@@ -218,7 +218,13 @@ function parseStrictJson(source) {
   }
   value(); whitespace();
   if (index !== source.length) throw new Error('trailing JSON data');
-  JSON.parse(source);
+  const parsed = JSON.parse(source);
+  const assertFiniteNumbers = (value) => {
+    if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('non-finite JSON number');
+    if (Array.isArray(value)) value.forEach(assertFiniteNumbers);
+    else if (value && typeof value === 'object') Object.values(value).forEach(assertFiniteNumbers);
+  };
+  assertFiniteNumbers(parsed);
 }
 
 const encodingCorpus = JSON.parse(readFileSync(new URL('../../docs/protocols/examples/v0.2/conformance-encoding.json', import.meta.url), 'utf8'));
