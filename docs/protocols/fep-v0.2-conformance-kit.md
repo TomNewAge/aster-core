@@ -19,7 +19,7 @@ The minimum portable fixture bundle is:
 - `examples/v0.2/proof-envelope.json` — published compact-JWS proof.
 - `examples/v0.2/conformance-key-outcomes.json` — key lifecycle outcome cases and fixed evaluation instant.
 - `examples/v0.2/conformance-proof-bindings.json` — negative identity, claim and protected-header mutations.\n- `examples/v0.2/conformance-encoding.json` — shared Base64URL, UTF-8 and malformed JSON cases.
-- `examples/v0.2/conformance-jcs.json` — shared RFC 8785 canonicalization vectors for number formatting, key ordering and string escaping.
+- `examples/v0.2/conformance-jcs.json` — shared RFC 8785 canonicalization vectors for number formatting, IEEE 754 boundaries, overflow rejection, key ordering and string escaping.
 - `examples/v0.2/conformance-report.schema.json` — machine-readable report schema.
 
 The fixtures contain public test material only. They are not production credentials.
