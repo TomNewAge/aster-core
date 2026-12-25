@@ -153,3 +153,29 @@ console.log('PASS: unexpected protected-header members are rejected');
 console.log('PASS: modified record content produces a different digest');
 console.log('PASS: a different public key is rejected');
 console.log('PASS: an altered JWS payload is rejected');
+
+const encodingCorpus = JSON.parse(readFileSync(new URL('../../docs/protocols/examples/v0.2/conformance-encoding.json', import.meta.url), 'utf8'));
+assert.equal(encodingCorpus.profile, 'fep-record-jws-0.2');
+function classifyEncodingCase(testCase) {
+  try {
+    if (testCase.kind === 'base64url') {
+      if (!/^[A-Za-z0-9_-]+$/.test(testCase.value) || testCase.value.length % 4 === 1) throw new Error('invalid base64url');
+      const decoded = Buffer.from(testCase.value, 'base64url');
+      if (decoded.toString('base64url') !== testCase.value) throw new Error('non-canonical base64url');
+    } else if (testCase.kind === 'utf8') {
+      const bytes = Buffer.from(testCase.value, 'base64url');
+      new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } else if (testCase.kind === 'json') {
+      JSON.parse(testCase.value);
+    } else {
+      throw new Error('unknown encoding case kind');
+    }
+    return 'valid';
+  } catch {
+    return 'invalid';
+  }
+}
+for (const testCase of encodingCorpus.cases) {
+  assert.equal(classifyEncodingCase(testCase), testCase.expected, testCase.id + ' encoding outcome mismatch');
+}
+console.log('PASS: Node matched all ' + encodingCorpus.cases.length + ' shared encoding and JSON edge cases');
