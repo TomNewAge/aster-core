@@ -34,6 +34,8 @@ const jwk = {
   x: 'A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg'
 };
 
+assert.equal(Number.isSafeInteger(record.revision) && record.revision > 0, true, 'revision must be a positive safe integer');
+
 const canonicalRecord = canonicalize(record);
 assert.equal(typeof canonicalRecord, 'string');
 const digest = createHash('sha256')
@@ -80,6 +82,7 @@ const assertBindings = (candidate, header = protectedHeader) => {
   assert.equal(candidate.iss, 'https://participant-a.example', 'issuer binding mismatch');
   assert.equal(candidate.sub, record.id, 'subject binding mismatch');
   assert.equal(candidate.publisher_id, record.publisher.id, 'publisher binding mismatch');
+  assert.equal(Number.isSafeInteger(candidate.revision) && candidate.revision > 0, true, 'revision must be a positive safe integer');
   assert.equal(candidate.revision, record.revision, 'revision binding mismatch');
   assert.equal(candidate.record_digest, digest, 'record digest binding mismatch');
   assert.equal(candidate.protocol, 'aster-fep');
@@ -108,6 +111,7 @@ assert.throws(() => assertBindings({ ...claims, iss: 'https://attacker.example' 
 assert.throws(() => assertBindings({ ...claims, sub: 'https://attacker.example/record' }), /subject binding mismatch/);
 assert.throws(() => assertBindings({ ...claims, publisher_id: 'https://attacker.example/publisher' }), /publisher binding mismatch/);
 assert.throws(() => assertBindings({ ...claims, revision: 2 }), /revision binding mismatch/);
+assert.throws(() => assertBindings({ ...claims, revision: 2 ** 53 }), /revision must be a positive safe integer/);
 assert.throws(() => assertBindings({ ...claims, record_digest: 'wrong-digest' }), /record digest binding mismatch/);
 assert.throws(() => assertBindings({ ...claims, unknown_claim: 'not-allowed' }), /claims must contain exactly/);
 assert.throws(() => assertBindings({ ...claims, iat: true }), /iat must be a whole safe integer/);
