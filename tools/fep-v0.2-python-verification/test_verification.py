@@ -114,5 +114,60 @@ class InteroperabilityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unsupported_jwk_profile"):
             verify_vector(jwk=dict(JWK, crv="X25519"))
 
+
+    def test_shared_negative_corpus(self):
+        corpus_path = FIXTURE_PATH.parent / "fep-v0.2-negative-cases-1.0.json"
+        corpus = json.loads(corpus_path.read_text(encoding="utf-8"))
+        self.assertEqual(corpus["corpus_version"], "1.0")
+        for case in corpus["cases"]:
+            operation = case["operation"]
+            with self.subTest(case_id=case["id"], operation=operation):
+                if operation == "alter_record_title":
+                    altered = dict(RECORD, title="Altered after signing")
+                    with self.assertRaisesRegex(ValueError, "claim_binding_mismatch:record_digest"):
+                        verify_vector(record=altered)
+                elif operation == "alter_signature_byte":
+                    parts = EXPECTED_JWS.split(".")
+                    signature = bytearray(b64url_decode(parts[2]))
+                    signature[0] ^= 1
+                    parts[2] = base64.urlsafe_b64encode(bytes(signature)).decode().rstrip("=")
+                    with self.assertRaises(Exception):
+                        verify_vector(token=".".join(parts))
+                elif operation == "duplicate_payload_member":
+                    with self.assertRaisesRegex(ValueError, "duplicate_member"):
+                        strict_json(b'{"iss":"one","iss":"two"}')
+                elif operation == "unsupported_algorithm_none":
+                    parts = EXPECTED_JWS.split(".")
+                    header = {"alg": "none", "kid": JWK["kid"], "typ": "ASTER-FEP-RECORD-PROOF"}
+                    raw = json.dumps(header, separators=(",", ":")).encode()
+                    parts[0] = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+                    with self.assertRaisesRegex(ValueError, "protected_header_mismatch"):
+                        verify_vector(token=".".join(parts))
+                elif operation == "wrong_jwk_curve_x25519":
+                    with self.assertRaisesRegex(ValueError, "unsupported_jwk_profile"):
+                        verify_vector(jwk=dict(JWK, crv="X25519"))
+                elif operation == "malformed_compact_segment_count":
+                    with self.assertRaisesRegex(ValueError, "malformed_compact_jws"):
+                        verify_vector(token="one.two")
+                elif operation == "invalid_base64url_character":
+                    with self.assertRaisesRegex(ValueError, "invalid_base64url"):
+                        b64url_decode("!.")
+                elif operation == "wrong_jwk_type":
+                    with self.assertRaisesRegex(ValueError, "unsupported_jwk_profile"):
+                        verify_vector(jwk=dict(JWK, kty="EC"))
+                elif operation == "wrong_jwk_algorithm":
+                    with self.assertRaisesRegex(ValueError, "unsupported_jwk_profile"):
+                        verify_vector(jwk=dict(JWK, alg="ES256"))
+                elif operation == "wrong_jwk_use":
+                    with self.assertRaisesRegex(ValueError, "unsupported_jwk_profile"):
+                        verify_vector(jwk=dict(JWK, use="enc"))
+                elif operation == "missing_jwk_public_material":
+                    altered_jwk = dict(JWK)
+                    altered_jwk.pop("x")
+                    with self.assertRaises(Exception):
+                        verify_vector(jwk=altered_jwk)
+                else:
+                    self.fail("Unknown shared corpus operation: " + operation)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
