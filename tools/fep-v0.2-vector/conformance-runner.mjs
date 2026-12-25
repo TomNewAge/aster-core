@@ -12,6 +12,7 @@ const fixturePaths = [
   'docs/protocols/examples/v0.2/conformance-key-outcomes.json',
   'docs/protocols/examples/v0.2/conformance-proof-bindings.json',
   'docs/protocols/examples/v0.2/conformance-encoding.json',
+  'docs/protocols/examples/v0.2/conformance-jcs.json',
   'docs/protocols/examples/v0.2/conformance-report.schema.json'
 ];
 const fixtures = fixturePaths.map((path) => ({
