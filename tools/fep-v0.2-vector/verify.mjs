@@ -154,6 +154,62 @@ console.log('PASS: modified record content produces a different digest');
 console.log('PASS: a different public key is rejected');
 console.log('PASS: an altered JWS payload is rejected');
 
+
+function parseStrictJson(source) {
+  let index = 0;
+  const whitespace = () => { while (/\\s/.test(source[index] ?? '') && index < source.length) index++; };
+  function stringToken() {
+    const start = index;
+    if (source[index++] !== '"') throw new Error('expected JSON string');
+    while (index < source.length) {
+      const ch = source[index++];
+      if (ch === '"') return JSON.parse(source.slice(start, index));
+      if (ch === '\\\\') index++;
+      else if (ch.charCodeAt(0) < 0x20) throw new Error('invalid JSON string');
+    }
+    throw new Error('unterminated JSON string');
+  }
+  function value() {
+    whitespace();
+    const ch = source[index];
+    if (ch === '{') {
+      index++; whitespace();
+      const keys = new Set();
+      if (source[index] === '}') { index++; return {}; }
+      while (true) {
+        whitespace();
+        const key = stringToken();
+        if (keys.has(key)) throw new Error('duplicate JSON member: ' + key);
+        keys.add(key); whitespace();
+        if (source[index++] !== ':') throw new Error('expected colon');
+        value(); whitespace();
+        const sep = source[index++];
+        if (sep === '}') return {};
+        if (sep !== ',') throw new Error('expected object separator');
+      }
+    }
+    if (ch === '[') {
+      index++; whitespace();
+      if (source[index] === ']') { index++; return []; }
+      while (true) {
+        value(); whitespace();
+        const sep = source[index++];
+        if (sep === ']') return [];
+        if (sep !== ',') throw new Error('expected array separator');
+      }
+    }
+    if (ch === '"') return stringToken();
+    const rest = source.slice(index);
+    const match = /^(?:true|false|null|-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)/.exec(rest);
+    if (!match) throw new Error('invalid JSON value');
+    index += match[0].length;
+    return match[0];
+  }
+  const parsed = value(); whitespace();
+  if (index !== source.length) throw new Error('trailing JSON data');
+  return parsed;
+}
+
 const encodingCorpus = JSON.parse(readFileSync(new URL('../../docs/protocols/examples/v0.2/conformance-encoding.json', import.meta.url), 'utf8'));
 assert.equal(encodingCorpus.profile, 'fep-record-jws-0.2');
 function classifyEncodingCase(testCase) {
@@ -166,7 +222,7 @@ function classifyEncodingCase(testCase) {
       const bytes = Buffer.from(testCase.value, 'base64url');
       new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     } else if (testCase.kind === 'json') {
-      JSON.parse(testCase.value);
+      parseStrictJson(testCase.value);
     } else {
       throw new Error('unknown encoding case kind');
     }
