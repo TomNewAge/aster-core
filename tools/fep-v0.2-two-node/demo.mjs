@@ -106,8 +106,8 @@ try {
     participantOrigin: A.origin, jwksUrl: A.origin + "/.well-known/jwks.json",
     resolver: resolverB
   });
-  assert.equal(bAtA.outcome, "valid");
-  assert.equal(aAtB.outcome, "valid");
+  assert.equal(bAtA.outcome, "valid", JSON.stringify(bAtA));
+  assert.equal(aAtB.outcome, "valid", JSON.stringify(aAtB));
 
   const tampered = { ...recordB.record, title: "Modified after signing" };
   const tamperedResult = await verifyFepProof({
