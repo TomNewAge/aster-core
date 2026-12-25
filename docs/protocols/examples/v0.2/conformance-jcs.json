@@ -78,6 +78,11 @@
       "input": "{\"n\":333333333.33333329}",
       "canonical": "{\"n\":333333333.3333333}",
       "expected": "valid"
+    },
+    {
+      "id": "JCS-NUMBER-OVERFLOW",
+      "input": "{\"n\":1e400}",
+      "expected": "invalid"
     }
   ]
 }
