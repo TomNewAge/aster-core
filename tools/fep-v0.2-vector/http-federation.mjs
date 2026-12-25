@@ -318,7 +318,13 @@ async function verifyJwksCachePolicy() {
   assert.equal(revokedState.keys[0].fep_status, 'revoked', 'revocation overrides retired state');
   const retiredRollback = await lifecycleCache.get(async () => response([lifecycleRetired]), 383000);
   assert.equal(retiredRollback.keys[0].fep_status, 'revoked', 'retired snapshot cannot undo revocation');
+  const removedKey = await lifecycleCache.get(async () => response([]), 444000);
+  assert.equal(removedKey.keys.length, 0, 'key removal alone is represented as absence, not revocation');
+  const activeRollback = await lifecycleCache.get(async () => response([lifecycleActive]), 505000);
+  assert.equal(activeRollback.keys[0].fep_status, 'revoked', 'reintroduced active snapshot cannot undo a previously observed revocation');
+  assert.equal(activeRollback.keys[0].fep_revoked_at, lifecycleRevoked.fep_revoked_at);
   console.log('PASS: active to retired to revoked transition is monotonic and terminal');
+  console.log('PASS: removal does not erase a revocation tombstone; reintroduced key remains revoked');
   console.log('PASS: fresh JWKS cache is reused only within max-age');
   console.log('PASS: expired JWKS plus failed revalidation returns unavailable without stale keys');
   console.log('PASS: successful revalidation immediately replaces cached active key with revoked key');
