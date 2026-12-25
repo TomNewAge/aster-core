@@ -108,6 +108,12 @@
       "kind": "json",
       "value": "{\"text\":\"\\uD83D\\uDE80\"}",
       "expected": "valid"
+    },
+    {
+      "id": "JSON-NUMBER-OVERFLOW",
+      "kind": "json",
+      "value": "{\"n\":1e400}",
+      "expected": "invalid"
     }
   ]
 }
