@@ -6,13 +6,14 @@ on:
       - 'docs/protocols/examples/v0.2/**'
       - 'tools/fep-v0.2-vector/**'
       - 'tools/fep-v0.2-python-vector/**'
-      - 'tools/fep-v0.2-python-vector/**'
       - '.github/workflows/fep-v0.2-python-vector.yml'
   push:
     branches:
       - foundation/open-source-v1
       - feature/fep-v0.2-design
+      - feature/fep-v0.2-contract-finalization
     paths:
+      - 'tools/fep-v0.2-vector/**'
       - 'docs/protocols/examples/v0.2/**'
       - 'tools/fep-v0.2-python-vector/**'
       - '.github/workflows/fep-v0.2-python-vector.yml'
