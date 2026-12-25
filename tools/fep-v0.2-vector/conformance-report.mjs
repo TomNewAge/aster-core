@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const fixturePaths = [
   'docs/protocols/examples/v0.2/conformance-key-outcomes.json',
-  'docs/protocols/examples/v0.2/conformance-proof-bindings.json'
+  'docs/protocols/examples/v0.2/conformance-proof-bindings.json',
+  'docs/protocols/examples/v0.2/conformance-encoding.json'
 ];
 const fixtures = fixturePaths.map((path) => {
   const bytes = readFileSync(resolve(root, path));
