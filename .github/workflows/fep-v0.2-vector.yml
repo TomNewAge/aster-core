@@ -7,6 +7,7 @@ on:
       - 'tools/fep-v0.2-vector/**'
       - 'tests/fixtures/fep-v0.2-interoperability-vector-1.0.json'
       - 'tests/fixtures/fep-v0.2-negative-cases-1.0.json'
+      - 'tests/fixtures/fep-v0.2-key-lifecycle-cases-1.0.json'
       - '.github/workflows/fep-v0.2-vector.yml'
   push:
     branches:
