@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -305,16 +306,19 @@ def main():
 
 
 
-def validate_unicode_scalars(value) -> None:
+def validate_json_values(value) -> None:
     if isinstance(value, str):
         value.encode("utf-8", errors="strict")
+    elif isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("non-finite JSON number")
     elif isinstance(value, list):
         for item in value:
-            validate_unicode_scalars(item)
+            validate_json_values(item)
     elif isinstance(value, dict):
         for key, item in value.items():
-            validate_unicode_scalars(key)
-            validate_unicode_scalars(item)
+            validate_json_values(key)
+            validate_json_values(item)
 
 
 def verify_encoding_corpus() -> None:
@@ -333,7 +337,7 @@ def verify_encoding_corpus() -> None:
                     object_pairs_hook=reject_duplicate_members,
                     parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)),
                 )
-                validate_unicode_scalars(parsed)
+                validate_json_values(parsed)
             else:
                 raise ValueError("unknown encoding case kind")
             actual = "valid"
