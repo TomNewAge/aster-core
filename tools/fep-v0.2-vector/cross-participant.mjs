@@ -3,6 +3,10 @@ import { generateKeyPairSync, sign, verify, createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import canonicalize from 'canonicalize';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+
+const repoRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
 const b64 = (bytes) => Buffer.from(bytes).toString('base64url');
 const digestOf = (record) => b64(createHash('sha256').update(canonicalize(record), 'utf8').digest());
@@ -95,10 +99,10 @@ verifyOutcomeMatrix();
 const participantA = participant('https://participant-a.example', 'https://publisher-a.example/org', 'a-ephemeral-1');
 const request = JSON.stringify(participantA);
 const child = spawnSync('python', ['tools/fep-v0.2-python-vector/cross_verify.py'], {
-  input: request, encoding: 'utf8'
+  cwd: repoRoot, input: request, encoding: 'utf8'
 });
 assert.equal(child.status, 0, child.stderr || 'Python cross-verifier failed');
-const pythonOutcomes = spawnSync('python', ['tools/fep-v0.2-python-vector/cross_verify.py', '--outcomes'], { encoding: 'utf8' });
+const pythonOutcomes = spawnSync('python', ['tools/fep-v0.2-python-vector/cross_verify.py', '--outcomes'], { cwd: repoRoot, encoding: 'utf8' });
 assert.equal(pythonOutcomes.status, 0, pythonOutcomes.stderr || 'Python outcome matrix failed');
 assert.match(pythonOutcomes.stdout, /PASS: Python outcome matrix/);
 const participantB = JSON.parse(child.stdout);
