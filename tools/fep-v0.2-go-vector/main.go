@@ -152,7 +152,36 @@ func main() {
 
 
 
+func validateJSONUnicodeEscapes(source string) error {
+	inString := false
+	for i := 0; i < len(source); i++ {
+		if !inString {
+			if source[i] == '"' { inString = true }
+			continue
+		}
+		if source[i] == '"' { inString = false; continue }
+		if source[i] != '\\' { continue }
+		i++
+		if i >= len(source) { return errors.New("incomplete JSON escape") }
+		if source[i] != 'u' { continue }
+		if i+4 >= len(source) { return errors.New("incomplete Unicode escape") }
+		code, err := strconv.ParseUint(source[i+1:i+5], 16, 16)
+		if err != nil { return errors.New("invalid Unicode escape") }
+		i += 4
+		if code >= 0xD800 && code <= 0xDBFF {
+			if i+6 >= len(source) || source[i+1] != '\\' || source[i+2] != 'u' { return errors.New("unpaired high surrogate") }
+			low, lowErr := strconv.ParseUint(source[i+3:i+7], 16, 16)
+			if lowErr != nil || low < 0xDC00 || low > 0xDFFF { return errors.New("invalid surrogate pair") }
+			i += 6
+		} else if code >= 0xDC00 && code <= 0xDFFF {
+			return errors.New("unpaired low surrogate")
+		}
+	}
+	return nil
+}
+
 func parseStrictJSON(source string) error {
+	if err := validateJSONUnicodeEscapes(source); err != nil { return err }
 	decoder := json.NewDecoder(strings.NewReader(source))
 	decoder.UseNumber()
 	var parseValue func() error
