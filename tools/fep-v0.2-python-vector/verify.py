@@ -91,8 +91,12 @@ def assert_bindings(header: dict, claims: dict, jwk: dict, record: dict, digest:
         raise ValueError("protected header members or key binding mismatch")
     if claims != expected_claims:
         raise ValueError("claim set or record identity binding mismatch")
-    if not isinstance(claims.get("iat"), int) or isinstance(claims.get("iat"), bool):
-        raise ValueError("iat must be a JSON integer")
+    if (
+        not isinstance(claims.get("iat"), int)
+        or isinstance(claims.get("iat"), bool)
+        or abs(claims["iat"]) > (2**53 - 1)
+    ):
+        raise ValueError("iat must be a safe JSON integer")
 
 
 def verify_signature(token: str, public_key: Ed25519PublicKey):
@@ -167,6 +171,8 @@ def main():
         dict(claims, revision=2),
         dict(claims, record_digest="wrong-digest"),
         dict(claims, unknown_claim="not-allowed"),
+        dict(claims, iat=1.5),
+        dict(claims, iat=2**53),
         {key: value for key, value in claims.items() if key != "publisher_id"},
     ]
     for candidate in negative_claims:
@@ -270,6 +276,7 @@ def main():
     print("PASS: kid, issuer, subject, publisher, revision and digest bindings match")
     print("PASS: wrong issuer, subject, publisher, revision, digest and unknown claims are rejected")
     print("PASS: unexpected protected-header members and unknown kid are rejected")
+    print("PASS: boolean, fractional and unsafe-integer iat values are rejected")
     print("PASS: a different public key is rejected")
     print("PASS: an altered JWS payload is rejected")
     print("PASS: modified record content changes the digest")
