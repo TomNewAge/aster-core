@@ -47,7 +47,9 @@ function verifyProof(origin, jwk, envelope) {
   assert.equal(canonicalize(header), headerBytes.toString('utf8'));
   assert.equal(canonicalize(claims), claimsBytes.toString('utf8'));
   assert.deepEqual(header, { alg: 'EdDSA', kid: jwk.kid, typ: 'ASTER-FEP-RECORD-PROOF' });
-  assert.deepEqual(Object.keys(jwk).sort(), ['alg','crv','fep_not_after','fep_not_before','fep_status','kid','kty','use','x'].sort(), 'JWKS key must contain exactly the permitted active/retired public members');
+  const allowedJwkMembers = ['alg','crv','fep_not_after','fep_not_before','fep_status','kid','kty','use','x'];
+  if (jwk.fep_status === 'revoked') allowedJwkMembers.push('fep_revoked_at');
+  assert.deepEqual(Object.keys(jwk).sort(), allowedJwkMembers.sort(), 'JWKS key must contain exactly the permitted public members for its state');
   assert.equal(jwk.kty, 'OKP');
   assert.equal(jwk.crv, 'Ed25519');
   assert.equal(jwk.use, 'sig');
