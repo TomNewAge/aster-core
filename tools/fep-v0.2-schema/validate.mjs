@@ -27,6 +27,46 @@ for (const [name, validate, value] of cases) {
     process.exitCode = 1;
   } else console.log(`PASS: ${name} matches its JSON Schema`);
 }
+
+// FEP key-set semantic invariants that JSON Schema cannot express across array items.
+function validateJwksSemantics(jwks) {
+  const keys = jwks?.keys;
+  if (!Array.isArray(keys)) throw new Error("JWKS keys must be an array");
+  const kids = new Set();
+  for (const key of keys) {
+    if (kids.has(key.kid)) throw new Error(`Duplicate kid: ${key.kid}`);
+    kids.add(key.kid);
+    const notBefore = Date.parse(key.fep_not_before);
+    const notAfter = Date.parse(key.fep_not_after);
+    if (!Number.isFinite(notBefore) || !Number.isFinite(notAfter) || notBefore >= notAfter) {
+      throw new Error(`Invalid validity interval for kid: ${key.kid}`);
+    }
+    if (key.fep_status === "revoked") {
+      const revokedAt = Date.parse(key.fep_revoked_at);
+      if (!Number.isFinite(revokedAt)) throw new Error(`Invalid revocation timestamp for kid: ${key.kid}`);
+    } else if (Object.hasOwn(key, "fep_revoked_at")) {
+      throw new Error(`Non-revoked key must not declare fep_revoked_at: ${key.kid}`);
+    }
+  }
+}
+function expectJwksSemanticRejection(label, candidate) {
+  let rejected = false;
+  try { validateJwksSemantics(candidate); } catch { rejected = true; }
+  if (!rejected) throw new Error(`Expected JWKS semantic rejection: ${label}`);
+  console.log(`PASS: JWKS semantic validator rejects ${label}`);
+}
+const jwksFixture = readJson("docs/protocols/examples/v0.2/jwks.json");
+validateJwksSemantics(jwksFixture);
+console.log("PASS: JWKS semantic invariants accept the published fixture");
+const duplicateKid = structuredClone(jwksFixture);
+duplicateKid.keys.push({ ...duplicateKid.keys[0] });
+expectJwksSemanticRejection("duplicate kid", duplicateKid);
+const reversedInterval = structuredClone(jwksFixture);
+reversedInterval.keys[0].fep_not_before = reversedInterval.keys[0].fep_not_after;
+expectJwksSemanticRejection("empty validity interval", reversedInterval);
+const activeWithRevocation = structuredClone(jwksFixture);
+activeWithRevocation.keys[0].fep_revoked_at = "2026-12-01T00:00:00Z";
+expectJwksSemanticRejection("revocation timestamp on active key", activeWithRevocation);
 const openapiPath = "docs/protocols/openapi-v0.2-draft.yaml";
 const spec = YAML.parse(fs.readFileSync(path.join(root, openapiPath), "utf8"));
 if (spec.openapi !== "3.1.0") throw new Error("OpenAPI document must declare 3.1.0");
