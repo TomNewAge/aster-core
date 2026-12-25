@@ -45,7 +45,29 @@ The fixture does not contain a private key. The signed proof is fixed test data.
 
 PASS means the corresponding check passed in that implementation's current workflow. PARTIAL means related checks exist, but identical inputs and identical assertions are not yet exercised by both implementations. The two workflows passing does not mean every row is fully cross-implementation equivalent.
 
-## 4. Important boundaries
+## 4. Shared negative corpus 1.0
+
+A second fixture, `tests/fixtures/fep-v0.2-negative-cases-1.0.json`, defines 11 stable negative-case IDs and operation names. Both verifier test suites load this file and dispatch the same operation identifiers:
+
+| ID | Shared operation | Expected rejection |
+|---|---|---|
+| NEG-001 | Alter record title | Digest mismatch |
+| NEG-002 | Alter signature byte | Invalid signature |
+| NEG-003 | Duplicate payload member | Duplicate JSON member |
+| NEG-004 | Unsupported `none` algorithm | Unsupported algorithm |
+| NEG-005 | Wrong JWK curve (X25519) | Unsupported JWK profile |
+| NEG-006 | Malformed compact JWS segment count | Malformed JWS |
+| NEG-007 | Invalid base64url character | Invalid encoding |
+| NEG-008 | Wrong JWK key type | Unsupported JWK profile |
+| NEG-009 | Wrong JWK algorithm | Unsupported JWK profile |
+| NEG-010 | Wrong JWK use | Unsupported JWK profile |
+| NEG-011 | Missing JWK public material | Unsupported JWK profile |
+
+Python CI run [51833307573](https://github.com/TomNewAge/aster-core/actions/runs/51833307573) passed after the shared corpus was added. Node CI run [51833332966](https://github.com/TomNewAge/aster-core/actions/runs/51833332966) was queued at the time of this documentation update; its result must be checked before claiming both implementations passed the new corpus.
+
+The corpus is shared at the definition level, but some language-specific assertion mechanisms differ. Future increments should align exact rejection categories and error semantics, not only test names.
+
+## 5. Important boundaries
 
 This evidence establishes only the checks listed above for the recorded commit and synthetic fixture. It does not establish:
 - complete JOSE/JWS or JCS conformance;
@@ -57,7 +79,7 @@ This evidence establishes only the checks listed above for the recorded commit a
 
 The `iat` claim remains a signer assertion, not an independently trusted timestamp.
 
-## 5. Next catalogue increments
+## 6. Next catalogue increments
 
 1. Convert negative-case names into explicit shared test-case objects with stable IDs, input mutation instructions and expected error categories.
 2. Make both implementations consume the same negative-case definitions rather than maintaining parallel hard-coded test lists.
@@ -66,6 +88,6 @@ The `iat` claim remains a signer assertion, not an independently trusted timesta
 5. Add key lifecycle and resolver vectors only when their semantics can be tested independently of network-dependent behavior.
 6. Record exact implementation commit, fixture version and CI run for every catalogue update.
 
-## 6. Interoperability exit rule
+## 7. Interoperability exit rule
 
 The cross-implementation gate remains open until both implementations consume the same versioned positive and negative case corpus and produce the agreed result for every applicable case. A single shared positive proof plus independently authored negative tests is useful initial evidence, not completion of that gate.
