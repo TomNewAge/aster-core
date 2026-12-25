@@ -48,3 +48,11 @@ jobs:
         run: |
           npm --prefix tools/fep-v0.2-vector run verify-cross-participant
           npm --prefix tools/fep-v0.2-vector run verify-http-federation
+      - name: Generate conformance fixture inventory
+        run: node tools/fep-v0.2-vector/conformance-report.mjs fep-v0.2-conformance-inventory.json
+      - name: Upload conformance inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: fep-v0.2-conformance-inventory
+          path: fep-v0.2-conformance-inventory.json
+          if-no-files-found: error
