@@ -40,40 +40,6 @@ const digest = createHash('sha256')
   .digest('base64url');
 assert.equal(digest, expectedDigest, 'JCS/SHA-256 digest differs from published vector');
 
-const publicKey = await importJWK(jwk, 'EdDSA');
-const { payload, protectedHeader } = await compactVerify(expectedJws, publicKey, {
-  algorithms: ['EdDSA']
-});
-
-assert.deepEqual(protectedHeader, rawHeader);
-assert.deepEqual(protectedHeader, {
-  alg: 'EdDSA',
-  kid: 'participant-a-test-key-1',
-  typ: 'ASTER-FEP-RECORD-PROOF'
-});
-
-assert.deepEqual(parseJsonRejectDuplicateMembers(new TextDecoder().decode(payload)), claims);
-assert.equal(claims.iss, 'https://participant-a.example');
-assert.equal(claims.sub, record.id);
-assert.equal(claims.publisher_id, record.publisher.id);
-assert.equal(claims.revision, record.revision);
-assert.equal(claims.record_digest, digest);
-assert.equal(claims.protocol, 'aster-fep');
-assert.equal(claims.protocol_version, '0.2');
-
-const wrongKey = await importJWK({
-  kty: 'OKP',
-  crv: 'Ed25519',
-  use: 'sig',
-  alg: 'EdDSA',
-  kid: 'different-test-key',
-  x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo'
-}, 'EdDSA');
-await assert.rejects(
-  compactVerify(expectedJws, wrongKey, { algorithms: ['EdDSA'] }),
-  'a different public key must not verify the signature'
-);
-
 const [protectedPart, payloadPart, signaturePart] = expectedJws.split('.');
 assert.equal(expectedJws.split('.').length, 3, 'JWS must have exactly three compact segments');
 function parseJsonRejectDuplicateMembers(source) {
@@ -133,6 +99,41 @@ function decodeBase64UrlJson(segment, label) {
 }
 const rawHeader = decodeBase64UrlJson(protectedPart, 'protected header');
 const claims = decodeBase64UrlJson(payloadPart, 'payload');
+
+const publicKey = await importJWK(jwk, 'EdDSA');
+const { payload, protectedHeader } = await compactVerify(expectedJws, publicKey, {
+  algorithms: ['EdDSA']
+});
+
+assert.deepEqual(protectedHeader, rawHeader);
+assert.deepEqual(protectedHeader, {
+  alg: 'EdDSA',
+  kid: 'participant-a-test-key-1',
+  typ: 'ASTER-FEP-RECORD-PROOF'
+});
+
+assert.deepEqual(parseJsonRejectDuplicateMembers(new TextDecoder().decode(payload)), claims);
+assert.equal(claims.iss, 'https://participant-a.example');
+assert.equal(claims.sub, record.id);
+assert.equal(claims.publisher_id, record.publisher.id);
+assert.equal(claims.revision, record.revision);
+assert.equal(claims.record_digest, digest);
+assert.equal(claims.protocol, 'aster-fep');
+assert.equal(claims.protocol_version, '0.2');
+
+const wrongKey = await importJWK({
+  kty: 'OKP',
+  crv: 'Ed25519',
+  use: 'sig',
+  alg: 'EdDSA',
+  kid: 'different-test-key',
+  x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo'
+}, 'EdDSA');
+await assert.rejects(
+  compactVerify(expectedJws, wrongKey, { algorithms: ['EdDSA'] }),
+  'a different public key must not verify the signature'
+);
+
 const alteredPayload = Buffer.from(JSON.stringify({ ...claims, publisher_id: 'https://attacker.example' })).toString('base64url');
 const alteredToken = `${protectedPart}.${alteredPayload}.${signaturePart}`;
 await assert.rejects(
