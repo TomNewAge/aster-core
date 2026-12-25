@@ -119,9 +119,25 @@ class InteroperabilityTests(unittest.TestCase):
         corpus_path = FIXTURE_PATH.parent / "fep-v0.2-negative-cases-1.0.json"
         corpus = json.loads(corpus_path.read_text(encoding="utf-8"))
         self.assertEqual(corpus["corpus_version"], "1.0")
+        expected_by_operation = {
+            "alter_record_title": "digest_mismatch",
+            "alter_signature_byte": "signature_invalid",
+            "duplicate_payload_member": "duplicate_json_member",
+            "unsupported_algorithm_none": "unsupported_algorithm",
+            "wrong_jwk_curve_x25519": "unsupported_jwk_profile",
+            "malformed_compact_segment_count": "malformed_compact_jws",
+            "invalid_base64url_character": "invalid_base64url",
+            "wrong_jwk_type": "unsupported_jwk_profile",
+            "wrong_jwk_algorithm": "unsupported_jwk_profile",
+            "wrong_jwk_use": "unsupported_jwk_profile",
+            "missing_jwk_public_material": "unsupported_jwk_profile",
+        }
+        self.assertEqual(len(corpus["cases"]), len(expected_by_operation))
         for case in corpus["cases"]:
             operation = case["operation"]
             with self.subTest(case_id=case["id"], operation=operation):
+                self.assertEqual(case["severity"], "invalid")
+                self.assertEqual(case["expected"], expected_by_operation.get(operation))
                 if operation == "alter_record_title":
                     altered = dict(RECORD, title="Altered after signing")
                     with self.assertRaisesRegex(ValueError, "claim_binding_mismatch:record_digest"):
