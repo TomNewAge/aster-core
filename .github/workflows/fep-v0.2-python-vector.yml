@@ -41,4 +41,6 @@ jobs:
         working-directory: tools/fep-v0.2-vector
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund
       - name: Verify bidirectional cross-participant exchange
-        run: npm --prefix tools/fep-v0.2-vector run verify-cross-participant
+        run: |
+          npm --prefix tools/fep-v0.2-vector run verify-cross-participant
+          npm --prefix tools/fep-v0.2-vector run verify-http-federation
