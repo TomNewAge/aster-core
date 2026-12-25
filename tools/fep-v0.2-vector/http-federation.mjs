@@ -295,11 +295,20 @@ async function verifyJwksCachePolicy() {
   assert.equal(recovered.outcome, 'revalidated');
   assert.equal(recovered.keys[0].fep_status, 'revoked', 'revalidated revocation must replace cached eligibility');
   assert.equal(fetchCount, 3);
-  const badTtl = await cache.get(async () => { fetchCount++; return response([active], 301); }, 124000);
+  const rolledBack = await cache.get(async () => { fetchCount++; return response([active]); }, 123000);
+  assert.equal(rolledBack.outcome, 'revalidated');
+  assert.equal(rolledBack.keys[0].fep_status, 'revoked', 'a previously observed revocation must survive an older active JWKS snapshot');
+  assert.equal(rolledBack.keys[0].fep_revoked_at, revoked.fep_revoked_at);
+  const rolledBackHit = await cache.get(async () => { fetchCount++; return response([active]); }, 124000);
+  assert.equal(rolledBackHit.outcome, 'fresh');
+  assert.equal(rolledBackHit.keys[0].fep_status, 'revoked', 'fresh cache reads must preserve the revocation tombstone');
+  assert.equal(fetchCount, 4);
+  const badTtl = await cache.get(async () => { fetchCount++; return response([active], 301); }, 183000);
   assert.equal(badTtl.outcome, 'unavailable', 'JWKS max-age greater than 300 must fail closed');
   console.log('PASS: fresh JWKS cache is reused only within max-age');
   console.log('PASS: expired JWKS plus failed revalidation returns unavailable without stale keys');
   console.log('PASS: successful revalidation immediately replaces cached active key with revoked key');
+  console.log('PASS: an observed revocation cannot be undone by a later active JWKS snapshot');
   console.log('PASS: JWKS max-age greater than 300 seconds is rejected');
 }
 
