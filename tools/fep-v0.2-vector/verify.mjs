@@ -100,10 +100,18 @@ function decodeBase64UrlJson(segment, label) {
 const rawHeader = decodeBase64UrlJson(protectedPart, 'protected header');
 const claims = decodeBase64UrlJson(payloadPart, 'payload');
 
-const publicKey = await importJWK(jwk, 'EdDSA');
+function validateEd25519VerificationJwk(candidate) {
+  assert.equal(candidate?.kty, 'OKP', 'verification key type must be OKP');
+  assert.equal(candidate?.crv, 'Ed25519', 'verification key curve must be Ed25519');
+  assert.equal(candidate?.alg, 'EdDSA', 'verification key algorithm must be EdDSA');
+  assert.equal(candidate?.use, 'sig', 'verification key use must be sig');
+  assert.match(candidate?.kid ?? '', /^[A-Za-z0-9._-]{1,128}$/, 'verification key must have a valid kid');
+  assert.match(candidate?.x ?? '', /^[A-Za-z0-9_-]{43}$/, 'Ed25519 public key material must be present as base64url');
+  return candidate;
+}
+const publicKey = await importJWK(validateEd25519VerificationJwk(jwk), 'EdDSA');
 
-// Key-shape negative cases: the verifier must not import keys outside the
-// Ed25519 / OKP / EdDSA signing profile used by this deterministic vector.
+// Reject incompatible key metadata before handing material to the JOSE library.
 for (const [label, invalidJwk] of [
   ['wrong key type', { ...jwk, kty: 'EC', crv: 'P-256' }],
   ['wrong curve', { ...jwk, crv: 'X25519' }],
@@ -111,9 +119,10 @@ for (const [label, invalidJwk] of [
   ['wrong use', { ...jwk, use: 'enc' }],
   ['missing key material', { ...jwk, x: undefined }]
 ]) {
-  await assert.rejects(
-    importJWK(invalidJwk, 'EdDSA'),
-    label + ' must not be imported as an EdDSA verification key'
+  assert.throws(
+    () => validateEd25519VerificationJwk(invalidJwk),
+    undefined,
+    label + ' must be rejected by the FEP key-profile validator'
   );
 }
 const { payload, protectedHeader } = await compactVerify(expectedJws, publicKey, {
@@ -180,7 +189,7 @@ console.log('PASS: jose compactVerify accepts the Ed25519 JWS');
 console.log('PASS: issuer, publisher, subject, revision and digest bindings match');
 console.log('PASS: modified record content produces a different digest');
 console.log('PASS: a different public key is rejected');
-console.log('PASS: wrong key type, curve, algorithm, use and missing key material are rejected');
+console.log('PASS: wrong key type, curve, algorithm, use and missing key material are rejected by the FEP key-profile validator');
 console.log('PASS: an altered JWS payload is rejected');
 console.log('PASS: altered header and signature are rejected');
 console.log('PASS: malformed compact JWS and unsupported algorithm are rejected');
