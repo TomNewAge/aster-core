@@ -28,3 +28,7 @@ ASTER-WAY Core follows these principles:
 8. Read-only access is the default; write capabilities require separate authorization and review.
 
 Phase 1 intentionally keeps the existing `prototypes/` and `docs/schemas/` paths unchanged. Source extraction and schema relocation require separate compatibility planning.
+
+## Security review
+
+- [ASTER-CORE Threat Model 1.0](../security/aster-core-threat-model-1.0.md) — proposed design-stage threat model; not a production security certification.
