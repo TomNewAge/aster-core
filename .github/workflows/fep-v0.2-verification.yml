@@ -27,5 +27,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Install pinned verification libraries
+        working-directory: tools/fep-v0.2-verification
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund
       - name: Run isolated verification engine tests
-        run: node --test tools/fep-v0.2-verification/verify.test.mjs
+        working-directory: tools/fep-v0.2-verification
+        run: npm test
