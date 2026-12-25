@@ -24,6 +24,47 @@ const validateRecord = ajv.compile(recordSchema);
 const validateV02Record = ajv.compile(v02RecordSchema);
 const validateJwks = ajv.compile(jwksSchema);
 const validateEnvelope = ajv.compile(envelopeSchema);
+
+function assertJwksSemantics(jwks) {
+  if (!Array.isArray(jwks.keys)) throw new Error("JWKS keys must be an array");
+  const kids = new Set();
+  for (const [index, key] of jwks.keys.entries()) {
+    if (kids.has(key.kid)) throw new Error(`JWKS contains duplicate kid: ${key.kid}`);
+    kids.add(key.kid);
+
+    const notBefore = Date.parse(key.fep_not_before);
+    const notAfter = Date.parse(key.fep_not_after);
+    if (!Number.isFinite(notBefore) || !Number.isFinite(notAfter) || notBefore >= notAfter) {
+      throw new Error(`JWKS key ${index} has an invalid validity interval`);
+    }
+
+    const revoked = key.fep_status === "revoked";
+    if (revoked !== Object.hasOwn(key, "fep_revoked_at")) {
+      throw new Error(`JWKS key ${index} has inconsistent revocation metadata`);
+    }
+    if (revoked && !Number.isFinite(Date.parse(key.fep_revoked_at))) {
+      throw new Error(`JWKS key ${index} has an invalid revocation timestamp`);
+    }
+
+    if (typeof key.x !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(key.x)) {
+      throw new Error(`JWKS key ${index} has invalid Ed25519 public-key encoding`);
+    }
+    const decoded = Buffer.from(key.x, "base64url");
+    if (decoded.length !== 32 || decoded.toString("base64url") !== key.x) {
+      throw new Error(`JWKS key ${index} has non-canonical Ed25519 public-key encoding`);
+    }
+  }
+}
+
+function expectJwksSemanticFailure(name, jwks) {
+  try {
+    assertJwksSemantics(jwks);
+  } catch {
+    return;
+  }
+  throw new Error(`JWKS semantic negative case unexpectedly passed: ${name}`);
+}
+
 const cases = [
   ["Humanity Record 0.1 base", validateRecord, readJson("docs/protocols/examples/v0.2/record.json")],
   ["FEP 0.2 signed Humanity Record overlay", validateV02Record, readJson("docs/protocols/examples/v0.2/record.json")],
@@ -37,6 +78,27 @@ for (const [name, validate, value] of cases) {
     process.exitCode = 1;
   } else console.log(`PASS: ${name} matches its JSON Schema`);
 }
+
+const jwksFixture = readJson("docs/protocols/examples/v0.2/jwks.json");
+assertJwksSemantics(jwksFixture);
+console.log("PASS: JWKS key IDs are unique and lifecycle metadata is coherent");
+
+const duplicateKid = structuredClone(jwksFixture);
+duplicateKid.keys.push({ ...duplicateKid.keys[0] });
+expectJwksSemanticFailure("duplicate kid", duplicateKid);
+
+const reversedInterval = structuredClone(jwksFixture);
+reversedInterval.keys[0].fep_not_after = "2026-10-31T23:59:59Z";
+expectJwksSemanticFailure("reversed validity interval", reversedInterval);
+
+const inconsistentRevocation = structuredClone(jwksFixture);
+inconsistentRevocation.keys[0].fep_status = "revoked";
+expectJwksSemanticFailure("revoked status without timestamp", inconsistentRevocation);
+
+const malformedPublicKey = structuredClone(jwksFixture);
+malformedPublicKey.keys[0].x = malformedPublicKey.keys[0].x.slice(0, 42) + "B";
+expectJwksSemanticFailure("non-canonical public key", malformedPublicKey);
+console.log("PASS: duplicate kid, reversed dates, inconsistent revocation and non-canonical key are rejected");
 const openapiPath = "docs/protocols/openapi-v0.2-draft.yaml";
 const spec = YAML.parse(fs.readFileSync(path.join(root, openapiPath), "utf8"));
 if (spec.openapi !== "3.1.0") throw new Error("OpenAPI document must declare 3.1.0");
