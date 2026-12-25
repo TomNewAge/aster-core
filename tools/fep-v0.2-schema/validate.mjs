@@ -67,6 +67,23 @@ expectJwksSemanticRejection("empty validity interval", reversedInterval);
 const activeWithRevocation = structuredClone(jwksFixture);
 activeWithRevocation.keys[0].fep_revoked_at = "2026-12-01T00:00:00Z";
 expectJwksSemanticRejection("revocation timestamp on active key", activeWithRevocation);
+
+function expectJwksSchemaRejection(label, candidate) {
+  if (validateJwks(candidate)) throw new Error(`Expected JWKS schema rejection: ${label}`);
+  console.log(`PASS: JWKS schema rejects ${label}`);
+}
+const wrongCurve = structuredClone(jwksFixture);
+wrongCurve.keys[0].crv = "X25519";
+expectJwksSchemaRejection("unsupported curve", wrongCurve);
+const privateMaterial = structuredClone(jwksFixture);
+privateMaterial.keys[0].d = "synthetic-private-material";
+expectJwksSchemaRejection("private JWK material", privateMaterial);
+const revokedWithoutTimestamp = structuredClone(jwksFixture);
+revokedWithoutTimestamp.keys[0].fep_status = "revoked";
+expectJwksSchemaRejection("revoked key without fep_revoked_at", revokedWithoutTimestamp);
+const invalidStatus = structuredClone(jwksFixture);
+invalidStatus.keys[0].fep_status = "suspended";
+expectJwksSchemaRejection("unknown key status", invalidStatus);
 const openapiPath = "docs/protocols/openapi-v0.2-draft.yaml";
 const spec = YAML.parse(fs.readFileSync(path.join(root, openapiPath), "utf8"));
 if (spec.openapi !== "3.1.0") throw new Error("OpenAPI document must declare 3.1.0");
