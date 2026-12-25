@@ -59,6 +59,12 @@ The positive record-digest and Ed25519 JWS fixture is documented in [FEP 0.2 det
 | FEP2-35 | Key-set unavailable after cache expiry | Result is `unavailable`, never `valid` |
 | FEP2-36 | Key-set cache freshness exceeds 300 seconds | Consumer rejects the cache policy or treats the set as stale |
 | FEP2-37 | A `kid` is reused for different key material | Rejected |
+| FEP2-38 | Retired key used for a new proof | Rejected; retired key cannot sign new records |
+| FEP2-39 | Existing proof signed by a retired, unexpired key | Signature may verify as historical; no trusted creation-time claim is made |
+| FEP2-3A | Key validity interval has equal or reversed endpoints | JWKS rejected |
+| FEP2-3B | Duplicate `kid` values in one key set | JWKS rejected |
+| FEP2-3C | Revocation timestamp appears on a non-revoked key | JWKS rejected |
+| FEP2-3D | Revoked key has a proof with an earlier `iat` | `revoked_key`; signer-asserted `iat` does not override revocation |
 
 ## 5. API and visibility boundaries
 
@@ -76,7 +82,8 @@ The positive record-digest and Ed25519 JWS fixture is documented in [FEP 0.2 det
 
 - Reject unsupported JOSE algorithms, `none`, malformed protected headers and unexpected critical headers.
 - Enforce request and response size limits.
-- Reject malformed discovery and key-set documents.
+- Reject malformed discovery and key-set documents, including duplicate `kid` values, invalid validity intervals and inconsistent revocation metadata.
+- Retired keys MUST NOT be used for new signatures; historical verification MUST NOT be presented as trusted proof of signing time.
 - Do not follow arbitrary URLs embedded in records.
 - Consumer outbound fetches must defend against SSRF, redirects to private addresses and DNS rebinding.
 - Do not log bearer tokens, private keys, full sensitive records or child-related personal information.
