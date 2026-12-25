@@ -55,8 +55,7 @@ function verifyProof(participantData) {
   assert.equal(claims.record_digest, digestOf(record));
   assert.equal(claims.protocol, 'aster-fep');
   assert.equal(claims.protocol_version, '0.2');
-  const publicKey = (awaitImportJwk => awaitImportJwk)(jwk);
-  const key = requirePublicKey(publicKey);
+  const key = requirePublicKey(jwk);
   assert(verify(null, Buffer.from(protectedPart + '.' + payloadPart, 'ascii'), key, Buffer.from(signaturePart, 'base64url')));
 }
 
