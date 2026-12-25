@@ -62,6 +62,19 @@ jobs:
           name: fep-v0.2-conformance-execution-report
           path: fep-v0.2-conformance-report.json
           if-no-files-found: error
+      - name: Upload portable conformance kit
+        uses: actions/upload-artifact@v4
+        with:
+          name: fep-v0.2-independent-conformance-kit
+          path: |
+            docs/protocols/fep-v0.2-conformance-kit.md
+            docs/protocols/examples/v0.2/record.json
+            docs/protocols/examples/v0.2/jwks.json
+            docs/protocols/examples/v0.2/proof-envelope.json
+            docs/protocols/examples/v0.2/conformance-key-outcomes.json
+            docs/protocols/examples/v0.2/conformance-proof-bindings.json
+            docs/protocols/examples/v0.2/conformance-report.schema.json
+          if-no-files-found: error
       - name: Generate conformance fixture inventory
         run: node tools/fep-v0.2-vector/conformance-report.mjs fep-v0.2-conformance-inventory.json
       - name: Upload conformance inventory
