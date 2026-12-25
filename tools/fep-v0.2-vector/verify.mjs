@@ -44,7 +44,7 @@ const [protectedPart, payloadPart, signaturePart] = expectedJws.split('.');
 assert.equal(expectedJws.split('.').length, 3, 'JWS must have exactly three compact segments');
 function parseJsonRejectDuplicateMembers(source) {
   let i = 0;
-  const ws = () => { while (/[\\t\\n\\r ]/.test(source[i] ?? '')) i++; };
+  const ws = () => { while (/[\t\n\r ]/.test(source[i] ?? '')) i++; };
   const fail = (message) => { throw new SyntaxError(message + ' at offset ' + i); };
   const string = () => {
     const start = i;
@@ -52,7 +52,9 @@ function parseJsonRejectDuplicateMembers(source) {
     while (i < source.length) {
       const c = source[i++];
       if (c === '"') return JSON.parse(source.slice(start, i));
-      if (c === '\\\\') { if (i >= source.length) fail('Incomplete escape'); i++; }
+      if (c === '\\') { if (i >= source.length) fail('Incomplete escape'); i++; }
+      if (c === '"') return JSON.parse(source.slice(start, i));
+      if (c === '\\') { if (i >= source.length) fail('Incomplete escape'); i++; }
       else if (c.charCodeAt(0) < 0x20) fail('Unescaped control character');
     }
     fail('Unterminated string');
