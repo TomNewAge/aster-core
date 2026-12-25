@@ -238,6 +238,10 @@ console.log('PASS: Node matched all ' + encodingCorpus.cases.length + ' shared e
 const jcsCorpus = JSON.parse(readFileSync(new URL('../../docs/protocols/examples/v0.2/conformance-jcs.json', import.meta.url), 'utf8'));
 assert.equal(jcsCorpus.profile, 'fep-record-jws-0.2');
 for (const testCase of jcsCorpus.cases) {
+  if (testCase.expected === 'invalid') {
+    assert.throws(() => canonicalize(JSON.parse(testCase.input)), undefined, testCase.id + ' must be rejected');
+    continue;
+  }
   const canonical = canonicalize(JSON.parse(testCase.input));
   assert.equal(canonical, testCase.canonical, testCase.id + ' canonicalization mismatch');
 }
