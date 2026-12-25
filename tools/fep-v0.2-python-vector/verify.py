@@ -160,6 +160,24 @@ def main():
     }
     assert claims == expected_claims
     assert_bindings(header, claims, jwk, record, digest)
+
+    binding_corpus = read_json(FIXTURES / "conformance-proof-bindings.json")
+    assert binding_corpus["profile"] == "fep-record-jws-0.2"
+    for test_case in binding_corpus["cases"]:
+        candidate_claims = dict(claims)
+        candidate_header = dict(header)
+        target = candidate_claims if test_case["target"] == "claims" else candidate_header
+        if test_case["value"] is None:
+            target.pop(test_case["member"], None)
+        else:
+            target[test_case["member"]] = test_case["value"]
+        try:
+            assert_bindings(candidate_header, candidate_claims, jwk, record, digest)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f'{test_case["id"]}: invalid proof binding was accepted')
+    print(f'PASS: Python rejected all {len(binding_corpus["cases"])} shared proof-binding negative cases')
     assert header["kid"] == jwk["kid"]
     assert isinstance(claims["iat"], int) and not isinstance(claims["iat"], bool)
 
