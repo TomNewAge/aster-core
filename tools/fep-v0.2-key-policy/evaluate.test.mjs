@@ -57,7 +57,7 @@ test("invalid operation and future fetch timestamp are rejected", () => {
 
 
 test("shared key lifecycle corpus 1.0 matches policy outcomes and reasons", () => {
-  const corpus = JSON.parse(readFileSync("../../tests/fixtures/fep-v0.2-key-lifecycle-cases-1.0.json", "utf8"));
+  const corpus = JSON.parse(readFileSync("tests/fixtures/fep-v0.2-key-lifecycle-cases-1.0.json", "utf8"));
   assert.equal(corpus.corpus_version, "1.0");
   const baseKey = {
     kid: "shared-test-key",
