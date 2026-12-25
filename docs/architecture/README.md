@@ -12,6 +12,7 @@ This directory contains ASTER-WAY Core architecture documentation and Architectu
 - [ADR-0006: ASTER AI integration architecture](adr-0006-aster-ai-integration.md)
 - [ADR-0007: FEP runtime and deployment boundary](adr-0007-fep-runtime-boundary.md)
 - [ADR-0008: FEP 0.2 identity and provenance profile](adr-0008-fep-v0.2-identity-and-provenance.md) — proposed; requires review.
+- [ADR-0009: Hybrid Federated Trust Architecture](adr-0009-hybrid-federated-trust-architecture.md) — proposed; ready for maintainer review.
 
 ## Architectural principles
 
