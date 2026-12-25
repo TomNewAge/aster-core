@@ -1,0 +1,32 @@
+name: FEP 0.2 Python Independent Vector Verification
+
+on:
+  pull_request:
+    paths:
+      - 'docs/protocols/examples/v0.2/**'
+      - 'tools/fep-v0.2-python-vector/**'
+      - '.github/workflows/fep-v0.2-python-vector.yml'
+  push:
+    branches:
+      - foundation/open-source-v1
+      - feature/fep-v0.2-design
+    paths:
+      - 'docs/protocols/examples/v0.2/**'
+      - 'tools/fep-v0.2-python-vector/**'
+      - '.github/workflows/fep-v0.2-python-vector.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned verification libraries
+        run: python -m pip install --disable-pip-version-check -r tools/fep-v0.2-python-vector/requirements.txt
+      - name: Verify published FEP 0.2 vector independently
+        run: python tools/fep-v0.2-python-vector/verify.py
