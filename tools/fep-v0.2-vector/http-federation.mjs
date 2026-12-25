@@ -199,6 +199,59 @@ function createJwksCache() {
   };
 }
 
+async function verifyHttpFailureModes() {
+  const remote = createServer((req, res) => {
+    if (req.url === '/unavailable') {
+      return sendJson(res, 503, { error: { code: 'temporarily_unavailable', message: 'Try again later', request_id: 'fault-503' } }, { 'retry-after': '30' });
+    }
+    if (req.url === '/malformed') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end('{"keys":[');
+    }
+    if (req.url === '/slow') {
+      return setTimeout(() => sendJson(res, 200, { keys: [] }), 150);
+    }
+    if (req.url === '/redirect') {
+      res.writeHead(302, { location: 'http://example.invalid/.well-known/aster-fep-jwks.json' });
+      return res.end();
+    }
+    return sendJson(res, 404, { error: { code: 'record_not_found', message: 'Not found', request_id: 'fault-404' } });
+  });
+  await new Promise((resolve) => remote.listen(0, '127.0.0.1', resolve));
+  const base = 'http://127.0.0.1:' + remote.address().port;
+  try {
+    const unavailable = await fetch(base + '/unavailable');
+    assert.equal(unavailable.status, 503);
+    assert.equal(unavailable.headers.get('retry-after'), '30');
+    const error = await unavailable.json();
+    assert.equal(error.error.code, 'temporarily_unavailable');
+
+    const malformed = await fetch(base + '/malformed');
+    await assert.rejects(() => malformed.json(), SyntaxError);
+
+    await assert.rejects(
+      () => fetch(base + '/slow', { signal: AbortSignal.timeout(30) }),
+      (error) => error.name === 'TimeoutError' || error.name === 'AbortError'
+    );
+
+    const redirect = await fetch(base + '/redirect', { redirect: 'manual' });
+    assert.equal(redirect.status, 302);
+    assert.equal(new URL(redirect.headers.get('location')).origin, 'http://example.invalid');
+
+    const missing = await fetch(base + '/missing');
+    assert.equal(missing.status, 404);
+    assert.equal((await missing.json()).error.code, 'record_not_found');
+
+    console.log('PASS: HTTP 503 preserves temporarily_unavailable and Retry-After');
+    console.log('PASS: malformed JSON is rejected');
+    console.log('PASS: delayed HTTP response is stopped by client timeout');
+    console.log('PASS: cross-origin redirect is observable and can be refused');
+    console.log('PASS: HTTP 404 returns the documented record_not_found envelope');
+  } finally {
+    await new Promise((resolve) => remote.close(resolve));
+  }
+}
+
 async function verifyJwksCachePolicy() {
   const cache = createJwksCache();
   const active = { kid: 'cache-key-1', fep_status: 'active' };
@@ -237,6 +290,7 @@ try {
   await retrieveAndVerify(a, 'Participant A');
   await retrieveAndVerify(b, 'Participant B');
   await verifyJwksCachePolicy();
+  await verifyHttpFailureModes();
   console.log('PASS: two distinct localhost HTTP origins completed bidirectional FEP 0.2 proof verification');
   console.log('NOTE: localhost integration only; not a production HTTPS, DNS, SSRF or independent-operator test');
 } finally {
