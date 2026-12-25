@@ -47,10 +47,16 @@ function verifyProof(origin, jwk, envelope) {
   assert.equal(canonicalize(header), headerBytes.toString('utf8'));
   assert.equal(canonicalize(claims), claimsBytes.toString('utf8'));
   assert.deepEqual(header, { alg: 'EdDSA', kid: jwk.kid, typ: 'ASTER-FEP-RECORD-PROOF' });
+  assert.deepEqual(Object.keys(jwk).sort(), ['alg','crv','fep_not_after','fep_not_before','fep_status','kid','kty','use','x'].sort(), 'JWKS key must contain exactly the permitted active/retired public members');
   assert.equal(jwk.kty, 'OKP');
   assert.equal(jwk.crv, 'Ed25519');
   assert.equal(jwk.use, 'sig');
   assert.equal(jwk.alg, 'EdDSA');
+  assert.match(jwk.kid, /^[A-Za-z0-9._~-]+$/);
+  assert.match(jwk.x, /^[A-Za-z0-9_-]+$/);
+  const publicBytes = Buffer.from(jwk.x, 'base64url');
+  assert.equal(publicBytes.length, 32, 'Ed25519 public key must be exactly 32 bytes');
+  assert.equal(publicBytes.toString('base64url'), jwk.x, 'JWK x must use canonical unpadded base64url');
   assert(['active', 'retired'].includes(jwk.fep_status), 'revoked or unknown key state must not verify');
   const now = Date.now();
   assert(now >= Date.parse(jwk.fep_not_before), 'key is not yet valid');
@@ -65,6 +71,7 @@ function verifyProof(origin, jwk, envelope) {
   assert.equal(claims.record_digest, digestOf(envelope.record));
   assert.equal(claims.protocol, 'aster-fep');
   assert.equal(claims.protocol_version, '0.2');
+  assert(Number.isSafeInteger(claims.iat), 'iat must be a whole safe JSON integer');
   assert(verify(null, Buffer.from(protectedPart + '.' + payloadPart, 'ascii'),
     createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(signaturePart, 'base64url')));
 }
@@ -164,11 +171,70 @@ async function retrieveAndVerify(peer, label) {
   console.log('PASS: Node and independent Python verifiers accepted ' + label + ' record proof');
 }
 
+
+function createJwksCache() {
+  let entry = null;
+  return {
+    async get(fetchJwks, now) {
+      if (entry && now < entry.expiresAt) return { outcome: 'fresh', keys: entry.keys };
+      try {
+        const response = await fetchJwks();
+        if (!response.ok) throw new Error('JWKS revalidation failed');
+        const cacheControl = response.headers.get('cache-control') || '';
+        const match = cacheControl.match(/(?:^|,)\\s*max-age=(\\d+)(?:\\s*,|$)/i);
+        if (!match) throw new Error('missing max-age');
+        const maxAge = Number(match[1]);
+        if (maxAge > 300) throw new Error('max-age exceeds 300 seconds');
+        const body = await response.json();
+        if (!Array.isArray(body.keys)) throw new Error('invalid JWKS body');
+        entry = { keys: body.keys, expiresAt: now + maxAge * 1000 };
+        return { outcome: 'revalidated', keys: entry.keys };
+      } catch {
+        entry = null;
+        return { outcome: 'unavailable', keys: [] };
+      }
+    }
+  };
+}
+
+async function verifyJwksCachePolicy() {
+  const cache = createJwksCache();
+  const active = { kid: 'cache-key-1', fep_status: 'active' };
+  const revoked = { kid: 'cache-key-1', fep_status: 'revoked', fep_revoked_at: '2026-12-24T00:00:00Z' };
+  let fetchCount = 0;
+  const response = (keys, maxAge = 60) => ({
+    ok: true,
+    headers: new Headers({ 'cache-control': 'public, max-age=' + maxAge }),
+    json: async () => ({ keys })
+  });
+  const first = await cache.get(async () => { fetchCount++; return response([active]); }, 1000);
+  assert.equal(first.outcome, 'revalidated');
+  assert.equal(first.keys[0].fep_status, 'active');
+  const hit = await cache.get(async () => { fetchCount++; return response([revoked]); }, 2000);
+  assert.equal(hit.outcome, 'fresh', 'fresh cache must be used without unnecessary revalidation');
+  assert.equal(hit.keys[0].fep_status, 'active');
+  assert.equal(fetchCount, 1);
+  const failed = await cache.get(async () => { fetchCount++; throw new Error('network down'); }, 62000);
+  assert.equal(failed.outcome, 'unavailable', 'expired JWKS must not be used when revalidation fails');
+  assert.equal(failed.keys.length, 0);
+  const recovered = await cache.get(async () => { fetchCount++; return response([revoked]); }, 63000);
+  assert.equal(recovered.outcome, 'revalidated');
+  assert.equal(recovered.keys[0].fep_status, 'revoked', 'revalidated revocation must replace cached eligibility');
+  assert.equal(fetchCount, 3);
+  const badTtl = await cache.get(async () => { fetchCount++; return response([active], 301); }, 124000);
+  assert.equal(badTtl.outcome, 'unavailable', 'JWKS max-age greater than 300 must fail closed');
+  console.log('PASS: fresh JWKS cache is reused only within max-age');
+  console.log('PASS: expired JWKS plus failed revalidation returns unavailable without stale keys');
+  console.log('PASS: successful revalidation immediately replaces cached active key with revoked key');
+  console.log('PASS: JWKS max-age greater than 300 seconds is rejected');
+}
+
 const a = await startParticipant('participant-a', 'publisher-a', 'a-http-ephemeral-1');
 const b = await startParticipant('participant-b', 'publisher-b', 'b-http-ephemeral-1');
 try {
   await retrieveAndVerify(a, 'Participant A');
   await retrieveAndVerify(b, 'Participant B');
+  await verifyJwksCachePolicy();
   console.log('PASS: two distinct localhost HTTP origins completed bidirectional FEP 0.2 proof verification');
   console.log('NOTE: localhost integration only; not a production HTTPS, DNS, SSRF or independent-operator test');
 } finally {
