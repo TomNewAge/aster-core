@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import canonicalize from 'canonicalize';
+import { readFileSync } from 'node:fs';
 import { importJWK, compactVerify } from 'jose';
 
 const record = {
@@ -84,7 +85,24 @@ const assertBindings = (candidate, header = protectedHeader) => {
   assert.equal(candidate.protocol, 'aster-fep');
   assert.equal(candidate.protocol_version, '0.2');
 };
+
 assertBindings(claims);
+
+const bindingCorpus = JSON.parse(readFileSync('docs/protocols/examples/v0.2/conformance-proof-bindings.json', 'utf8'));
+assert.equal(bindingCorpus.profile, 'fep-record-jws-0.2');
+for (const testCase of bindingCorpus.cases) {
+  const candidateClaims = { ...claims };
+  const candidateHeader = { ...protectedHeader };
+  const target = testCase.target === 'claims' ? candidateClaims : candidateHeader;
+  if (testCase.value === null) delete target[testCase.member];
+  else target[testCase.member] = testCase.value;
+  assert.throws(
+    () => assertBindings(candidateClaims, candidateHeader),
+    undefined,
+    testCase.id + ' must be rejected'
+  );
+}
+console.log('PASS: Node rejected all ' + bindingCorpus.cases.length + ' shared proof-binding negative cases');
 
 assert.throws(() => assertBindings({ ...claims, iss: 'https://attacker.example' }), /issuer binding mismatch/);
 assert.throws(() => assertBindings({ ...claims, sub: 'https://attacker.example/record' }), /subject binding mismatch/);
