@@ -44,14 +44,21 @@ const publicKey = await importJWK(jwk, 'EdDSA');
 const { payload, protectedHeader } = await compactVerify(expectedJws, publicKey, {
   algorithms: ['EdDSA']
 });
-
 assert.deepEqual(protectedHeader, {
   alg: 'EdDSA',
   kid: 'participant-a-test-key-1',
   typ: 'ASTER-FEP-RECORD-PROOF'
 });
 
-const claims = JSON.parse(new TextDecoder().decode(payload));
+const payloadText = new TextDecoder('utf-8', { fatal: true }).decode(payload);
+const claims = JSON.parse(payloadText);
+assert.equal(canonicalize(claims), payloadText, 'JWS claims must use RFC 8785 canonical JSON');
+const requiredClaimNames = [
+  'iat', 'iss', 'protocol', 'protocol_version',
+  'publisher_id', 'record_digest', 'revision', 'sub'
+].sort();
+assert.deepEqual(Object.keys(claims).sort(), requiredClaimNames, 'claims must contain exactly the required members');
+assert.equal(Number.isSafeInteger(claims.iat), true, 'iat must be a whole safe integer');
 assert.equal(claims.iss, 'https://participant-a.example');
 assert.equal(claims.sub, record.id);
 assert.equal(claims.publisher_id, record.publisher.id);
@@ -59,6 +66,22 @@ assert.equal(claims.revision, record.revision);
 assert.equal(claims.record_digest, digest);
 assert.equal(claims.protocol, 'aster-fep');
 assert.equal(claims.protocol_version, '0.2');
+
+const assertBindings = (candidate, header = protectedHeader) => {
+  assert.equal(header.kid, jwk.kid, 'kid must select the expected participant key');
+  assert.equal(candidate.iss, 'https://participant-a.example', 'issuer binding mismatch');
+  assert.equal(candidate.sub, record.id, 'subject binding mismatch');
+  assert.equal(candidate.publisher_id, record.publisher.id, 'publisher binding mismatch');
+  assert.equal(candidate.revision, record.revision, 'revision binding mismatch');
+  assert.equal(candidate.record_digest, digest, 'record digest binding mismatch');
+  assert.equal(candidate.protocol, 'aster-fep');
+  assert.equal(candidate.protocol_version, '0.2');
+};
+assertBindings(claims);
+
+assert.throws(() => assertBindings({ ...claims, revision: 2 }), /revision binding mismatch/);
+assert.throws(() => assertBindings({ ...claims, record_digest: 'wrong-digest' }), /record digest binding mismatch/);
+assert.throws(() => assertBindings(claims, { ...protectedHeader, kid: 'unknown-key' }), /kid must select/);
 
 const wrongKey = await importJWK({
   kty: 'OKP',
@@ -74,7 +97,10 @@ await assert.rejects(
 );
 
 const [protectedPart, payloadPart, signaturePart] = expectedJws.split('.');
-const alteredPayload = Buffer.from(JSON.stringify({ ...claims, publisher_id: 'https://attacker.example' })).toString('base64url');
+const alteredPayload = Buffer.from(JSON.stringify({
+  ...claims,
+  publisher_id: 'https://attacker.example'
+})).toString('base64url');
 const alteredToken = `${protectedPart}.${alteredPayload}.${signaturePart}`;
 await assert.rejects(
   compactVerify(alteredToken, publicKey, { algorithms: ['EdDSA'] }),
@@ -89,7 +115,9 @@ assert.notEqual(tamperedDigest, claims.record_digest, 'tampering must change the
 
 console.log('PASS: independent Node JCS digest matches the published vector');
 console.log('PASS: jose compactVerify accepts the Ed25519 JWS');
+console.log('PASS: JWS claims are canonical and contain exactly the required members');
 console.log('PASS: issuer, publisher, subject, revision and digest bindings match');
+console.log('PASS: wrong kid, revision and digest bindings are rejected');
 console.log('PASS: modified record content produces a different digest');
 console.log('PASS: a different public key is rejected');
 console.log('PASS: an altered JWS payload is rejected');
