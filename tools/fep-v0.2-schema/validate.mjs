@@ -8,15 +8,25 @@ const root = process.cwd();
 const readJson = (p) => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
 const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false });
 addFormats(ajv);
+
 const recordSchema = readJson("docs/schemas/humanity-record.schema.json");
+const v02RecordSchema = readJson("docs/schemas/fep-v0.2-humanity-record.schema.json");
 const jwksSchema = readJson("docs/schemas/fep-v0.2-jwks.schema.json");
 const envelopeSchema = readJson("docs/schemas/fep-v0.2-proof-envelope.schema.json");
+
+// Register every schema by its declared $id before compiling dependent schemas.
 ajv.addSchema(recordSchema);
+ajv.addSchema(v02RecordSchema);
+ajv.addSchema(jwksSchema);
+ajv.addSchema(envelopeSchema);
+
 const validateRecord = ajv.compile(recordSchema);
+const validateV02Record = ajv.compile(v02RecordSchema);
 const validateJwks = ajv.compile(jwksSchema);
 const validateEnvelope = ajv.compile(envelopeSchema);
 const cases = [
-  ["Humanity Record", validateRecord, readJson("docs/protocols/examples/v0.2/record.json")],
+  ["Humanity Record 0.1 base", validateRecord, readJson("docs/protocols/examples/v0.2/record.json")],
+  ["FEP 0.2 signed Humanity Record overlay", validateV02Record, readJson("docs/protocols/examples/v0.2/record.json")],
   ["FEP 0.2 JWKS", validateJwks, readJson("docs/protocols/examples/v0.2/jwks.json")],
   ["FEP 0.2 proof envelope", validateEnvelope, readJson("docs/protocols/examples/v0.2/proof-envelope.json")]
 ];
@@ -36,6 +46,7 @@ for (const [route, pathItem] of Object.entries(spec.paths)) {
 }
 for (const ref of [
   "../schemas/fep-v0.2-jwks.schema.json",
+  "../schemas/fep-v0.2-humanity-record.schema.json",
   "../schemas/fep-v0.2-proof-envelope.schema.json"
 ]) {
   const target = path.resolve(root, path.dirname(openapiPath), ref);
