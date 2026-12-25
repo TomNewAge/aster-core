@@ -41,7 +41,7 @@ async function fixture({ status = "active", changedRecord = false } = {}) {
       return { outcome: "found", key: jwk, jwks: { keys: [jwk] }, fetchedAt: nowMs - 1000, source: "test" };
     }
   };
-  return { jws, resolver, selectedRecord };
+  return { jws, resolver, selectedRecord, privateKey, jwk, claims };
 }
 
 test("accepts a valid signature and record binding", async () => {
@@ -101,4 +101,78 @@ test("does not accept a retired key for signing policy, while verification remai
     jwksUrl: "/.well-known/aster-fep-jwks.json", resolver: f.resolver, now: () => nowMs
   });
   assert.equal(result.outcome, "valid");
+});
+
+test("rejects a resolved JWK whose kid differs from the protected header", async () => {
+  const f = await fixture();
+  const resolver = {
+    async resolve() {
+      const wrong = { ...f.jwk, kid: "different-key" };
+      return { outcome: "found", key: wrong, jwks: { keys: [wrong] }, fetchedAt: nowMs - 1000 };
+    }
+  };
+  const result = await verifyFepProof({
+    record, proofJws: f.jws, participantOrigin,
+    jwksUrl: "/.well-known/aster-fep-jwks.json", resolver, now: () => nowMs
+  });
+  assert.equal(result.outcome, "invalid");
+  assert.equal(result.reason, "resolved_key_kid_mismatch");
+});
+
+test("rejects a resolver key that differs from the key selected by lifecycle policy", async () => {
+  const f = await fixture();
+  const other = { ...f.jwk, x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" };
+  const resolver = {
+    async resolve() {
+      return { outcome: "found", key: other, jwks: { keys: [f.jwk] }, fetchedAt: nowMs - 1000 };
+    }
+  };
+  const result = await verifyFepProof({
+    record, proofJws: f.jws, participantOrigin,
+    jwksUrl: "/.well-known/aster-fep-jwks.json", resolver, now: () => nowMs
+  });
+  assert.equal(result.outcome, "invalid");
+  assert.equal(result.reason, "resolved_key_policy_mismatch");
+});
+
+test("rejects a proof with a valid signature but a false issuer claim", async () => {
+  const f = await fixture();
+  const claims = { ...f.claims, iss: "https://attacker.example" };
+  const forged = await new CompactSign(Buffer.from(canonicalize(claims)))
+    .setProtectedHeader({ alg: "EdDSA", kid: "test-key", typ: "ASTER-FEP-RECORD-PROOF" })
+    .sign(f.privateKey);
+  const result = await verifyFepProof({
+    record, proofJws: forged, participantOrigin,
+    jwksUrl: "/.well-known/aster-fep-jwks.json", resolver: f.resolver, now: () => nowMs
+  });
+  assert.equal(result.outcome, "invalid");
+  assert.equal(result.reason, "claim_binding_mismatch:iss");
+});
+
+test("rejects a proof with a valid signature but a false publisher claim", async () => {
+  const f = await fixture();
+  const claims = { ...f.claims, publisher_id: "https://attacker.example/org" };
+  const forged = await new CompactSign(Buffer.from(canonicalize(claims)))
+    .setProtectedHeader({ alg: "EdDSA", kid: "test-key", typ: "ASTER-FEP-RECORD-PROOF" })
+    .sign(f.privateKey);
+  const result = await verifyFepProof({
+    record, proofJws: forged, participantOrigin,
+    jwksUrl: "/.well-known/aster-fep-jwks.json", resolver: f.resolver, now: () => nowMs
+  });
+  assert.equal(result.outcome, "invalid");
+  assert.equal(result.reason, "claim_binding_mismatch:publisher_id");
+});
+
+test("rejects a cryptographically altered signature", async () => {
+  const f = await fixture();
+  const parts = f.jws.split(".");
+  const signature = Buffer.from(parts[2], "base64url");
+  signature[0] ^= 1;
+  parts[2] = signature.toString("base64url");
+  const result = await verifyFepProof({
+    record, proofJws: parts.join("."), participantOrigin,
+    jwksUrl: "/.well-known/aster-fep-jwks.json", resolver: f.resolver, now: () => nowMs
+  });
+  assert.equal(result.outcome, "invalid");
+  assert.equal(result.reason, "jws_signature_verification_failed");
 });
