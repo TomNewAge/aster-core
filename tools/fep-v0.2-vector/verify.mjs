@@ -155,6 +155,19 @@ console.log('PASS: a different public key is rejected');
 console.log('PASS: an altered JWS payload is rejected');
 
 
+function assertUnicodeScalarString(value) {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xD800 && code <= 0xDBFF) {
+      const next = value.charCodeAt(i + 1);
+      if (!(next >= 0xDC00 && next <= 0xDFFF)) throw new Error('unpaired high surrogate');
+      i++;
+    } else if (code >= 0xDC00 && code <= 0xDFFF) {
+      throw new Error('unpaired low surrogate');
+    }
+  }
+}
+
 function parseStrictJson(source) {
   let index = 0;
   const whitespace = () => { while (index < source.length && /\s/.test(source[index])) index++; };
@@ -163,7 +176,7 @@ function parseStrictJson(source) {
     if (source[index++] !== '"') throw new Error('expected JSON string');
     while (index < source.length) {
       const ch = source[index++];
-      if (ch === '"') return JSON.parse(source.slice(start, index));
+      if (ch === '"') { const decoded = JSON.parse(source.slice(start, index)); assertUnicodeScalarString(decoded); return decoded; }
       if (ch === '\\') index++;
       else if (ch.charCodeAt(0) < 0x20) throw new Error('invalid JSON string');
     }
