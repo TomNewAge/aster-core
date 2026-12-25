@@ -233,3 +233,12 @@ for (const testCase of encodingCorpus.cases) {
   assert.equal(classifyEncodingCase(testCase), testCase.expected, testCase.id + ' encoding outcome mismatch');
 }
 console.log('PASS: Node matched all ' + encodingCorpus.cases.length + ' shared encoding and JSON edge cases');
+
+
+const jcsCorpus = JSON.parse(readFileSync(new URL('../../docs/protocols/examples/v0.2/conformance-jcs.json', import.meta.url), 'utf8'));
+assert.equal(jcsCorpus.profile, 'fep-record-jws-0.2');
+for (const testCase of jcsCorpus.cases) {
+  const canonical = canonicalize(JSON.parse(testCase.input));
+  assert.equal(canonical, testCase.canonical, testCase.id + ' canonicalization mismatch');
+}
+console.log('PASS: Node RFC 8785 matched all ' + jcsCorpus.cases.length + ' shared canonicalization vectors');
