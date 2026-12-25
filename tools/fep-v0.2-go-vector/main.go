@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"unicode/utf8"
 	"math"
 	"os"
 	"path/filepath"
@@ -145,6 +147,41 @@ func main() {
 		}
 	}
 	fmt.Printf("PASS: Go rejected all %d shared proof-binding cases\\n", len(bindingCorpus["cases"].([]any)))
+	verifyEncodingCorpus()
+}
+
+
+func verifyEncodingCorpus() {
+	corpus, err := readJSON(filepath.Join("docs/protocols/examples/v0.2", "conformance-encoding.json"))
+	must(err)
+	if corpus["profile"] != "fep-record-jws-0.2" { panic("unexpected encoding corpus profile") }
+	for _, raw := range corpus["cases"].([]any) {
+		test := raw.(map[string]any)
+		value := test["value"].(string)
+		actual := "valid"
+		switch test["kind"] {
+		case "base64url":
+			decoded, decodeErr := b64decode(value)
+			if decodeErr != nil { actual = "invalid" } else if b64encode(decoded) != value { actual = "invalid" }
+		case "utf8":
+			decoded, decodeErr := b64decode(value)
+			if decodeErr != nil || !utf8.Valid(decoded) { actual = "invalid" }
+		case "json":
+			decoder := json.NewDecoder(strings.NewReader(value))
+			decoder.UseNumber()
+			var parsed any
+			if decodeErr := decoder.Decode(&parsed); decodeErr != nil {
+				actual = "invalid"
+			} else {
+				var extra any
+				if trailingErr := decoder.Decode(&extra); trailingErr != io.EOF { actual = "invalid" }
+			}
+		default:
+			actual = "invalid"
+		}
+		if actual != test["expected"] { panic(fmt.Sprintf("%s: expected %v, got %s", test["id"], test["expected"], actual)) }
+	}
+	fmt.Printf("PASS: Go matched all %d shared encoding and JSON edge cases\\n", len(corpus["cases"].([]any)))
 }
 
 func clone(source object) object {
