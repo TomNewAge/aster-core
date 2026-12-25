@@ -32,4 +32,4 @@ Phase 1 intentionally keeps the existing `prototypes/` and `docs/schemas/` paths
 ## Security review
 
 - [ASTER-CORE Threat Model 1.0](../security/aster-core-threat-model-1.0.md) — proposed design-stage threat model; not a production security certification.
-- [ASTER-CORE Security Test Plan 1.0](../security/aster-core-security-test-plan-1.0.md) — proposed test specification; all tests initially NOT RUN.
+- [ASTER-CORE Security Test Plan 1.0](../security/aster-core-security-test-plan-1.0.md) — proposed test specification; formal ST-01 to ST-24 register remains NOT RUN.\n- [FEP 0.2 Participant Trust Bootstrap 1.0](../security/fep-v0.2-participant-trust-bootstrap-1.0.md) — proposed out-of-band bootstrap model for the first isolated two-node demonstrator.
