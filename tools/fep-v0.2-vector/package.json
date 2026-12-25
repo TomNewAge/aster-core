@@ -6,7 +6,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "verify": "node verify.mjs"
+    "verify": "node verify.mjs",
+    "verify-cross-participant": "node cross-participant.mjs"
   },
   "devDependencies": {
     "canonicalize": "2.1.0",
