@@ -74,6 +74,8 @@ const assertBindings = (candidate, header = protectedHeader) => {
     kid: jwk.kid,
     typ: 'ASTER-FEP-RECORD-PROOF'
   }, 'protected header must contain exactly the permitted members');
+  assert.deepEqual(Object.keys(candidate).sort(), requiredClaimNames, 'claims must contain exactly the permitted members');
+  assert.equal(Number.isSafeInteger(candidate.iat), true, 'iat must be a whole safe integer');
   assert.equal(candidate.iss, 'https://participant-a.example', 'issuer binding mismatch');
   assert.equal(candidate.sub, record.id, 'subject binding mismatch');
   assert.equal(candidate.publisher_id, record.publisher.id, 'publisher binding mismatch');
@@ -89,6 +91,8 @@ assert.throws(() => assertBindings({ ...claims, sub: 'https://attacker.example/r
 assert.throws(() => assertBindings({ ...claims, publisher_id: 'https://attacker.example/publisher' }), /publisher binding mismatch/);
 assert.throws(() => assertBindings({ ...claims, revision: 2 }), /revision binding mismatch/);
 assert.throws(() => assertBindings({ ...claims, record_digest: 'wrong-digest' }), /record digest binding mismatch/);
+assert.throws(() => assertBindings({ ...claims, unknown_claim: 'not-allowed' }), /claims must contain exactly/);
+assert.throws(() => assertBindings({ ...claims, iat: true }), /iat must be a whole safe integer/);
 assert.throws(() => assertBindings(claims, { ...protectedHeader, kid: 'unknown-key' }), /kid must select/);
 assert.throws(() => assertBindings(claims, { ...protectedHeader, extra: 'not-allowed' }), /deep-equal/);
 
