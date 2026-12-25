@@ -30,6 +30,7 @@ const results = [];
 let combinedOutput = '';
 for (const suite of suites) {
   const result = spawnSync(suite.command, suite.args, {
+    env: { ...process.env, ...(suite.command === 'go' ? { GO111MODULE: 'off' } : {}) },
     cwd: resolve(root, suite.cwd ?? '.'),
     encoding: 'utf8',
     timeout: 180000,
