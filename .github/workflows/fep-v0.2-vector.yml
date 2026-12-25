@@ -34,3 +34,12 @@ jobs:
       - name: Verify published FEP 0.2 vector
         working-directory: tools/fep-v0.2-vector
         run: npm run verify
+      - name: Set up Python for independent participant
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Python verification libraries
+        run: python -m pip install --disable-pip-version-check -r tools/fep-v0.2-python-vector/requirements.txt
+      - name: Verify bidirectional cross-participant exchange
+        working-directory: .
+        run: npm --prefix tools/fep-v0.2-vector run verify-cross-participant
