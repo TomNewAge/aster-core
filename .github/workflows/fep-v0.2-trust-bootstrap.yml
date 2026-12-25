@@ -1,0 +1,29 @@
+name: FEP 0.2 Participant Trust Bootstrap Tests
+
+on:
+  push:
+    branches:
+      - docs/adr-0009-hybrid-federated-trust
+    paths:
+      - "tools/fep-v0.2-trust-bootstrap/**"
+      - ".github/workflows/fep-v0.2-trust-bootstrap.yml"
+  pull_request:
+    paths:
+      - "tools/fep-v0.2-trust-bootstrap/**"
+      - ".github/workflows/fep-v0.2-trust-bootstrap.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  trust-bootstrap:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run isolated participant trust bootstrap tests
+        run: node --test tools/fep-v0.2-trust-bootstrap/bootstrap.test.mjs
