@@ -9,7 +9,7 @@ on:
       - "tools/fep-v0.2-schema/**"
       - ".github/workflows/fep-v0.2-schema-validation.yml"
   push:
-    branches: [foundation/open-source-v1, feature/fep-v0.2-design]
+    branches: [foundation/open-source-v1, feature/fep-v0.2-design, docs/adr-0009-hybrid-federated-trust]
     paths:
       - "docs/schemas/**"
       - "docs/protocols/openapi-v0.2-draft.yaml"
