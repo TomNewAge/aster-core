@@ -62,12 +62,52 @@ function verifyProof(participantData) {
 import { createPublicKey } from 'node:crypto';
 function requirePublicKey(jwk) { return createPublicKey({ key: jwk, format: 'jwk' }); }
 
+
+function classifyKeyOutcome(jwk, fresh = true, now = Date.now()) {
+  if (!fresh) return 'unavailable';
+  if (jwk === null || jwk === undefined) return 'unknown_key';
+  if (jwk.fep_status === 'revoked' || Object.hasOwn(jwk, 'fep_revoked_at')) return 'revoked_key';
+  if (!['active', 'retired'].includes(jwk.fep_status)) return 'invalid';
+  const notBefore = Date.parse(jwk.fep_not_before);
+  const notAfter = Date.parse(jwk.fep_not_after);
+  if (!Number.isFinite(notBefore) || !Number.isFinite(notAfter) || notBefore >= notAfter) return 'invalid';
+  if (now < notBefore || now > notAfter) return 'expired_key';
+  return 'valid';
+}
+
+function verifyOutcomeMatrix() {
+  const now = Date.parse('2026-12-25T00:00:00Z');
+  const base = {
+    kty: 'OKP', crv: 'Ed25519', use: 'sig', alg: 'EdDSA',
+    kid: 'outcome-key-1', x: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    fep_status: 'active', fep_not_before: '2026-01-01T00:00:00Z',
+    fep_not_after: '2027-12-31T23:59:59Z'
+  };
+  const cases = [
+    ['valid', base, true, 'valid'],
+    ['unknown', null, true, 'unknown_key'],
+    ['revoked', { ...base, fep_status: 'revoked', fep_revoked_at: '2026-12-24T00:00:00Z' }, true, 'revoked_key'],
+    ['expired', { ...base, fep_not_after: '2026-01-01T00:00:00Z' }, true, 'expired_key'],
+    ['unavailable', base, false, 'unavailable'],
+    ['invalid-state', { ...base, fep_status: 'suspended' }, true, 'invalid']
+  ];
+  for (const [name, jwk, fresh, expected] of cases) {
+    assert.equal(classifyKeyOutcome(jwk, fresh, now), expected, name + ' outcome mismatch');
+  }
+  console.log('PASS: Node outcome matrix matches valid/unknown/revoked/expired/unavailable/invalid');
+}
+
+verifyOutcomeMatrix();
+
 const participantA = participant('https://participant-a.example', 'https://publisher-a.example/org', 'a-ephemeral-1');
 const request = JSON.stringify(participantA);
 const child = spawnSync('python', ['tools/fep-v0.2-python-vector/cross_verify.py'], {
   input: request, encoding: 'utf8'
 });
 assert.equal(child.status, 0, child.stderr || 'Python cross-verifier failed');
+const pythonOutcomes = spawnSync('python', ['tools/fep-v0.2-python-vector/cross_verify.py', '--outcomes'], { encoding: 'utf8' });
+assert.equal(pythonOutcomes.status, 0, pythonOutcomes.stderr || 'Python outcome matrix failed');
+assert.match(pythonOutcomes.stdout, /PASS: Python outcome matrix/);
 const participantB = JSON.parse(child.stdout);
 verifyProof(participantB);
 console.log('PASS: Python participant B verified Node participant A proof');
