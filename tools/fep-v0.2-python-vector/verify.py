@@ -52,6 +52,25 @@ def parse_utc_z(value: str) -> datetime:
     return datetime.fromisoformat(value[:-1] + "+00:00")
 
 
+def key_eligibility(jwk: dict, at: datetime) -> str:
+    """Return the contract outcome for verification at an explicit instant."""
+    if jwk.get("fep_status") == "revoked" or "fep_revoked_at" in jwk:
+        return "revoked_key"
+    if jwk.get("fep_status") not in {"active", "retired"}:
+        return "invalid"
+    not_before = parse_utc_z(jwk["fep_not_before"])
+    not_after = parse_utc_z(jwk["fep_not_after"])
+    if not_before >= not_after:
+        return "invalid"
+    if at < not_before or at > not_after:
+        return "expired_key"
+    return "eligible"
+
+
+def key_can_sign(jwk: dict, at: datetime) -> bool:
+    return jwk.get("fep_status") == "active" and key_eligibility(jwk, at) == "eligible"
+
+
 def verify_signature(token: str, public_key: Ed25519PublicKey):
     parts = token.split(".")
     if len(parts) != 3 or any(not part for part in parts):
@@ -77,6 +96,9 @@ def main():
     not_after = parse_utc_z(jwk["fep_not_after"])
     assert not_before < not_after
     assert "fep_revoked_at" not in jwk
+    verification_instant = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    assert key_eligibility(jwk, verification_instant) == "eligible"
+    assert key_can_sign(jwk, verification_instant)
 
     canonical_record = rfc8785.dumps(record)
     digest = b64url_encode(hashlib.sha256(canonical_record).digest())
@@ -111,8 +133,29 @@ def main():
     assert claims == expected_claims
     assert header["kid"] == jwk["kid"]
     assert isinstance(claims["iat"], int) and not isinstance(claims["iat"], bool)
+    # iat is signer-asserted, not a trusted timestamp; do not use it as proof
+    # that a signature was created while the key was valid.
     issued_at = datetime.fromtimestamp(claims["iat"], tz=timezone.utc)
-    assert not_before <= issued_at <= not_after, "proof iat falls outside key validity interval"
+    assert issued_at.tzinfo is not None
+
+    # Lifecycle matrix: retired keys remain verification-only; revoked keys
+    # are rejected regardless of dates; outside-interval keys are expired.
+    retired = dict(jwk, fep_status="retired")
+    assert key_eligibility(retired, verification_instant) == "eligible"
+    assert not key_can_sign(retired, verification_instant)
+
+    revoked = dict(
+        jwk,
+        fep_status="revoked",
+        fep_revoked_at="2026-11-15T00:00:00Z",
+    )
+    assert key_eligibility(revoked, verification_instant) == "revoked_key"
+    assert key_eligibility(revoked, datetime(2027, 6, 1, tzinfo=timezone.utc)) == "revoked_key"
+
+    before_validity = dict(jwk, fep_not_before="2026-12-02T00:00:00Z")
+    after_validity = dict(jwk, fep_not_after="2026-11-30T23:59:59Z")
+    assert key_eligibility(before_validity, verification_instant) == "expired_key"
+    assert key_eligibility(after_validity, verification_instant) == "expired_key"
 
     # Negative case 1: a distinct public key must not verify the published signature.
     wrong_key = Ed25519PublicKey.from_public_bytes(
@@ -162,7 +205,11 @@ def main():
     print("PASS: Python RFC 8785 / SHA-256 reproduces the published digest")
     print("PASS: cryptography verifies the published Ed25519 JWS")
     print("PASS: canonical protected header and claims match the vector")
-    print("PASS: key status and validity interval are enforced")
+    print("PASS: active keys may verify and sign within their validity interval")
+    print("PASS: retired keys remain verification-only within their validity interval")
+    print("PASS: revoked keys are rejected regardless of validity dates")
+    print("PASS: keys outside their validity interval are rejected as expired")
+    print("PASS: signer-asserted iat is not treated as a trusted timestamp")
     print("PASS: kid, issuer, subject, publisher, revision and digest bindings match")
     print("PASS: a different public key is rejected")
     print("PASS: an altered JWS payload is rejected")
