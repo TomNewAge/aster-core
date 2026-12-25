@@ -87,6 +87,31 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '406':
+          description: Unsupported representation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '413':
+          description: Response exceeds documented limit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '429':
+          description: Rate limit exceeded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '500':
+          description: Unexpected server failure
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '503':
+          description: Temporarily unavailable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   /federation/v2/records/{record_key}:
     get:
       operationId: getSignedRecord
@@ -119,6 +144,16 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '404':
           description: Record not found or not retrievable under visibility rules
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '406':
+          description: Unsupported representation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '413':
+          description: Response exceeds documented limit
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
