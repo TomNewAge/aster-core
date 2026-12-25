@@ -115,8 +115,8 @@ export function createKeyResolver({
     if (cached && currentTime < cached.expiresAt) {
       const key = cached.document.keys.find((entry) => entry.kid === kid);
       return key
-        ? { outcome: "found", key, source: "fresh_cache" }
-        : { outcome: "unknown_key", reason: "kid_not_published", source: "fresh_cache" };
+        ? { outcome: "found", key, jwks: cached.document, fetchedAt: cached.fetchedAt, source: "fresh_cache" }
+        : { outcome: "unknown_key", reason: "kid_not_published", jwks: cached.document, fetchedAt: cached.fetchedAt, source: "fresh_cache" };
     }
 
     const headers = { accept: "application/jwk-set+json, application/json" };
@@ -168,8 +168,8 @@ export function createKeyResolver({
     cache.set(urls.target, entry);
     const key = document.keys.find((item) => item.kid === kid);
     return key
-      ? { outcome: "found", key, source: response.status === 304 ? "revalidated_cache" : "network" }
-      : { outcome: "unknown_key", reason: "kid_not_published", source: response.status === 304 ? "revalidated_cache" : "network" };
+      ? { outcome: "found", key, jwks: document, fetchedAt, source: response.status === 304 ? "revalidated_cache" : "network" }
+      : { outcome: "unknown_key", reason: "kid_not_published", jwks: document, fetchedAt, source: response.status === 304 ? "revalidated_cache" : "network" };
   }
 
   return { resolve, clear: () => cache.clear() };
