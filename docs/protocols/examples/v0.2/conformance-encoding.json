@@ -90,6 +90,24 @@
       "kind": "json",
       "value": "{\"text\":\"é\"}",
       "expected": "valid"
+    },
+    {
+      "id": "JSON-UNICODE-UNPAIRED-HIGH",
+      "kind": "json",
+      "value": "{\"text\":\"\\uD800\"}",
+      "expected": "invalid"
+    },
+    {
+      "id": "JSON-UNICODE-UNPAIRED-LOW",
+      "kind": "json",
+      "value": "{\"text\":\"\\uDC00\"}",
+      "expected": "invalid"
+    },
+    {
+      "id": "JSON-UNICODE-PAIR-VALID",
+      "kind": "json",
+      "value": "{\"text\":\"\\uD83D\\uDE80\"}",
+      "expected": "valid"
     }
   ]
 }
