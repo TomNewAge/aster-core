@@ -1,14 +1,14 @@
 # ASTER-CORE Security Test Plan 1.0
 
-- **Status:** Proposed — test specification; execution not yet recorded
-- **Date:** 2026-12-25
+- **Status:** Proposed — test specification; targeted CI evidence recorded; full execution not yet recorded
+- **Date:** 2026-12-26
 - **Related documents:** Threat Model 1.0; ADR-0007; ADR-0008; ADR-0009
 - **Scope:** FEP 0.1.1 baseline, proposed FEP 0.2 provenance profile and initial federated-node boundaries
 - **Environment:** Isolated test environment only; no production targets
 
 ## 1. Purpose
 
-This plan converts the ASTER-CORE Threat Model 1.0 into repeatable security tests. It defines test objectives, preconditions, actions, expected outcomes and evidence. It does not assert that any test has been executed or passed.
+This plan converts the ASTER-CORE Threat Model 1.0 into repeatable security tests. It defines test objectives, preconditions, actions, expected outcomes and evidence. It does not assert that every test has been executed or passed.
 
 **Execution rule:** every test starts as `NOT RUN`. Record `PASS`, `FAIL`, `BLOCKED` or `NOT APPLICABLE` only after execution. A passing test applies only to the tested build, configuration and environment.
 
@@ -31,7 +31,7 @@ This plan converts the ASTER-CORE Threat Model 1.0 into repeatable security test
 ## 4. Test cases
 
 | ID | Threat | Preconditions | Test action | Expected result | Evidence to retain |
-|---|---|---|---|---|
+|---|---|---|---|---|---|
 | ST-01 | T-01 Key exposure | Synthetic signing key and isolated test repository/runtime | Scan tracked files, test logs and configured artifacts for the synthetic private-key marker; inspect secret access boundaries | No private key appears in source, logs or public artifacts; access is limited to the intended signer | Scan output, redacted configuration, test commit |
 | ST-02 | T-02 Key substitution | Test participant discovery and JWKS endpoint | Replace the advertised test key without an authorized trust/bootstrap update; verify a previously signed proof | Verifier must not silently accept the substituted key; outcome is explicit and auditable | Discovery/JWKS fixtures, verifier output |
 | ST-03 | T-03 Record tampering | Valid signed record fixture | Change one byte in the record while retaining the original proof | Digest/signature verification fails | Original and altered fixture hashes, verifier output |
@@ -116,26 +116,25 @@ Passing this plan is not a security certification and does not approve Restricte
 
 ## 11. Existing repository test coverage (static mapping)
 
-The following mapping is based on inspection of the current branch source files. It identifies existing test assets, not proof that CI has run successfully in this review. Execution status remains `NOT RUN` unless a dated run and evidence are recorded.
+The following mapping is based on inspection of the current branch source files. It identifies existing test assets and recorded targeted CI evidence, not proof that the full threat-model test cases have been executed.
 
 | Security Test Plan area | Existing repository asset | Current coverage indicated by source | Remaining gap |
 |---|---|---|---|
-| FEP 0.2 positive proof, tamper and wrong-key checks | `tools/fep-v0.2-vector/verify.mjs`; deterministic vector document | Source includes strict raw JSON parsing for duplicate-member rejection, canonical base64url checks, compact-segment structure checks, EdDSA allowlist rejection of `none`, wrong-key rejection, altered payload/header/signature negative cases, and negative key-import cases for incompatible key type, curve, algorithm, use and missing key material; retains positive JCS digest and claim-binding checks | CI run 51823096884 passed commit `e4811b82dd42fa7d4f032d78323048e4653e79b4` before the latest key-import additions; the new additions require their own CI run; unknown/revoked key lifecycle remains untested; no second independent verifier |
-| FEP 0.2 schema, JWKS lifecycle invariants and OpenAPI structure | `tools/fep-v0.2-schema/validate.mjs`; `docs/schemas/fep-v0.2-jwks.schema.json` | Validates sample record, JWKS and proof envelope; checks duplicate `kid` values, non-empty key validity intervals and revocation metadata consistency; parses OpenAPI and checks expected GET operations and schema references | Does not establish cryptographic correctness, endpoint runtime security, cache/revocation propagation behavior or historical proof policy at runtime |
+| FEP 0.2 positive proof, tamper and wrong-key checks | `tools/fep-v0.2-vector/verify.mjs`; deterministic vector document | Source includes strict raw JSON parsing for duplicate-member rejection, canonical base64url checks, compact-segment structure checks, EdDSA allowlist rejection of `none`, wrong-key rejection, altered payload/header/signature negative cases, and negative key-import cases for incompatible key type, curve, algorithm, use and missing key material; retains positive JCS digest and claim-binding checks. Vector CI run [51823368140](https://github.com/TomNewAge/aster-core/actions/runs/51823368140) passed on commit `0c47266ac82d3915bb34c74363eeb8e0698aa64d`. | Unknown/revoked key lifecycle remains untested at runtime; no second independent verifier. |
+| FEP 0.2 schema, JWKS lifecycle invariants and OpenAPI structure | `tools/fep-v0.2-schema/validate.mjs`; `docs/schemas/fep-v0.2-jwks.schema.json` | Validates sample record, JWKS and proof envelope; checks duplicate `kid` values, non-empty key validity intervals and revocation metadata consistency. Negative schema cases now include wrong curve (`X25519`), private JWK material (`d`), revoked key without `fep_revoked_at`, and unknown status (`suspended`). Schema/OpenAPI run [51823946073](https://github.com/TomNewAge/aster-core/actions/runs/51823946073) passed the earlier semantic checks on commit `93c21e21d4d91e2a44ad25013f7752b7e248337b`; the expanded negative suite passed run [51824087092](https://github.com/TomNewAge/aster-core/actions/runs/51824087092) on commit `76c7592f492c640642732108fdc8a3a38577f393`. | Does not establish cryptographic correctness, endpoint runtime security, cache/revocation propagation behavior or historical proof policy at runtime. |
 | FEP 0.1.1 public read behavior | `prototypes/fep-reference/tests/test_fep.py` | Covers discovery, public listing, unlisted retrieval, restricted retrieval denial, ETags, pagination, cursor validation, timestamp validation, response-size handling | Prototype/reference coverage only; no production deployment implication; no SSRF or rate-limit coverage evidenced by this test file |
 | Publisher authorization prototype | `prototypes/fep-reference/tests/test_publisher.py` | Covers bearer-token requirement, publisher mismatch, revision preconditions, stable record ID and cross-publisher modification denial | Prototype publisher routes are not approved production write APIs under ADR-0007/0008; do not treat these tests as authorization approval |
-| CI workflow definitions | `.github/workflows/fep-v0.2-vector.yml`, `.github/workflows/fep-v0.2-schema-validation.yml`, `.github/workflows/fep-reference.yml` | Vector workflow passed run [51823368140](https://github.com/TomNewAge/aster-core/actions/runs/51823368140) on commit `0c47266ac82d3915bb34c74363eeb8e0698aa64d`. Schema/OpenAPI workflow passed run [51823946073](https://github.com/TomNewAge/aster-core/actions/runs/51823946073) on commit `93c21e21d4d91e2a44ad25013f7752b7e248337b`, including the JWKS semantic checks and branch trigger update | These are targeted workflow passes only. They do not mark ST-01 to ST-24 complete, and do not test runtime key discovery, cache expiry, revocation propagation or two-implementation interoperability |
+| CI workflow definitions | `.github/workflows/fep-v0.2-vector.yml`, `.github/workflows/fep-v0.2-schema-validation.yml`, `.github/workflows/fep-reference.yml` | Targeted vector and schema/OpenAPI workflows have passed their cited runs above. | These are targeted workflow passes only. They do not mark ST-01 to ST-24 complete, and do not test runtime key discovery, cache expiry, revocation propagation or two-implementation interoperability |
 
 ### Immediate coverage priorities
 
-1. Add duplicate-member JSON rejection tests at the raw parser boundary before JCS canonicalization.
-2. Add explicit negative JWS tests for unsupported algorithms, wrong key type, malformed header and invalid encoding.
-3. Implement and test runtime key discovery/bootstrap, unknown-key, revoked-key, unavailable-key and cache-expiry outcomes; current schema checks validate document consistency but do not implement a runtime key resolver or cache.
-4. Add SSRF protections and safe mock-based tests if any component fetches participant-supplied URLs.
-5. Add rate-limit and request-size tests for the actual service boundary, not only the Python reference prototype's existing payload-size cases.
-6. Add log-redaction, backup/restore and observer split-view tests when those capabilities exist.
-7. Run the existing CI workflows on this branch and record exact run evidence before changing any test status from `NOT RUN`.
+1. Implement and test runtime key discovery/bootstrap, unknown-key, revoked-key, unavailable-key and cache-expiry outcomes; current schema checks validate document consistency but do not implement a runtime key resolver or cache.
+2. Add SSRF protections and safe mock-based tests if any component fetches participant-supplied URLs.
+3. Add rate-limit and request-size tests for the actual service boundary, not only the Python reference prototype's existing payload-size cases.
+4. Add log-redaction, backup/restore and observer split-view tests when those capabilities exist.
+5. Establish a second independent verifier and run the cross-implementation interoperability gate.
+6. Keep the full threat-model test register separate from targeted CI checks; record individual ST results only after their defined procedures have actually been executed.
 
 ## 12. Current execution status
 
-**The ST-01 to ST-24 register remains NOT RUN** because those threat-model test cases include service, operational and federation behaviors beyond the targeted vector and schema workflows. The deterministic FEP 0.2 vector verifier passed run [51823368140](https://github.com/TomNewAge/aster-core/actions/runs/51823368140) on commit `0c47266ac82d3915bb34c74363eeb8e0698aa64d`. The schema and OpenAPI validator, including the newly added JWKS semantic checks, passed run [51823946073](https://github.com/TomNewAge/aster-core/actions/runs/51823946073) on commit `93c21e21d4d91e2a44ad25013f7752b7e248337b`. These workflow results are scoped to their respective checks; they do not complete ST-13, key lifecycle runtime tests, the interoperability gate or this security plan.
+**The ST-01 to ST-24 register remains NOT RUN.** The deterministic FEP 0.2 vector verifier passed run [51823368140](https://github.com/TomNewAge/aster-core/actions/runs/51823368140) on commit `0c47266ac82d3915bb34c74363eeb8e0698aa64d`. The schema and OpenAPI validator passed run [51823946073](https://github.com/TomNewAge/aster-core/actions/runs/51823946073) on commit `93c21e21d4d91e2a44ad25013f7752b7e248337b`; the expanded JWKS negative schema suite passed run [51824087092](https://github.com/TomNewAge/aster-core/actions/runs/51824087092) on commit `76c7592f492c640642732108fdc8a3a38577f393`. These workflow results are scoped to their respective checks; they do not complete ST-13, key lifecycle runtime tests, the interoperability gate or this security plan.
