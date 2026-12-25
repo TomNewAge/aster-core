@@ -52,7 +52,7 @@
         "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
         "fep_status": "active",
         "fep_not_before": "2026-01-01T00:00:00Z",
-        "fep_not_after": "2026-01-01T00:00:00Z"
+        "fep_not_after": "2026-01-02T00:00:00Z"
       },
       "fresh": true,
       "expected": "expired_key"
