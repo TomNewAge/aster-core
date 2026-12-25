@@ -87,6 +87,10 @@ def classify_key_outcome(jwk: dict | None, key_set_fresh: bool = True, at: datet
     if jwk.get("fep_status") not in {"active", "retired"}:
         return "invalid"
     try:
+        if not isinstance(jwk["fep_not_before"], str) or not isinstance(jwk["fep_not_after"], str):
+            return "invalid"
+        if not jwk["fep_not_before"].endswith("Z") or not jwk["fep_not_after"].endswith("Z"):
+            return "invalid"
         not_before = datetime.fromisoformat(jwk["fep_not_before"].replace("Z", "+00:00"))
         not_after = datetime.fromisoformat(jwk["fep_not_after"].replace("Z", "+00:00"))
     except (KeyError, ValueError, TypeError):
