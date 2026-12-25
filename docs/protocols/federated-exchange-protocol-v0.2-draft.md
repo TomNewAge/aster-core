@@ -141,15 +141,39 @@ This profile therefore bounds ordinary cache-based revocation visibility to five
 
 ## 6. Key lifecycle
 
+### 6.1 Key states and verification rules
+
+The key state controls whether a key may create new proofs and whether a consumer may accept an existing proof:
+
+| State | New signatures | Verification of existing proofs |
+|---|---|---|
+| `active` | MAY sign within the declared validity interval | MAY verify within the declared validity interval |
+| `retired` | MUST NOT sign new proofs | MAY verify historical proofs within the declared validity interval, provided the key is not revoked and the key-set state is fresh |
+| `revoked` | MUST NOT sign | MUST return `revoked_key`; fail closed regardless of the proof's `iat` |
+
+A retired key is retained for historical verification, not continued signing. Retirement is not revocation. A verifier MUST NOT infer that a proof was created before retirement merely because its signed `iat` claims an earlier time: `iat` is signer-asserted and is not independently trusted.
+
+A key outside `fep_not_before` or `fep_not_after` MUST return `expired_key`. The validity interval is inclusive at `fep_not_before` and exclusive at `fep_not_after`. Implementations MUST use a consistent UTC time source and MUST NOT silently extend validity because a key is cached.
+
+### 6.2 Publication and rotation
+
 - A participant SHOULD publish a replacement public key before using it.
 - During planned rotation, old and new public keys SHOULD overlap for a documented transition period.
-- A key MUST NOT be reused across unrelated participant identities, and a `kid` MUST NOT be reassigned to different key material.
-- A compromised key MUST be marked `revoked` as soon as practicable.
-- Consumers MUST fail closed for proofs signed by a currently revoked key unless a future, separately specified trusted timestamp and archival verification profile establishes otherwise.
-- `iat` is a signer-asserted time, not a trusted timestamp.
-- Key removal MUST NOT be treated as equivalent to revocation; consumers need an explicit revocation status or documented key history.
+- A new proof MUST use a key whose state is `active` and whose current time is within its validity interval.
+- A key MUST NOT be reused across unrelated participant identities.
+- A `kid` MUST be unique within the participant's published key set and MUST never be reassigned to different key material, including after a key has been removed.
+- A compromised key MUST be marked `revoked` as soon as practicable, with `fep_revoked_at` recording the publication owner's declared revocation time.
+- Key removal MUST NOT be treated as equivalent to revocation. Participants SHOULD retain revoked-key metadata so consumers can distinguish revocation from an unknown key.
 
-The v0.2 draft does not claim non-repudiation or reliable proof of when a signature was created.
+### 6.3 Cache and failure behavior
+
+A consumer MAY use a cached key set only while it remains within the advertised HTTP freshness lifetime, which MUST NOT exceed 300 seconds. A consumer MUST successfully revalidate before using a stale key set.
+
+If revalidation fails after freshness expires, verification MUST return `unavailable`. If a fresh key set does not contain the requested `kid`, verification MUST return `unknown_key`. If the key is present and marked revoked, verification MUST return `revoked_key`. If it is present but outside its validity interval, verification MUST return `expired_key`.
+
+A consumer MUST NOT treat an unavailable key set, removed key, retired key or unrecognised key state as `valid`. An unrecognised state MUST fail closed and be reported as `unsupported` or `invalid`, according to the implementation's documented error mapping.
+
+The v0.2 draft does not claim non-repudiation or reliable proof of when a signature was created. Historical verification of retired keys proves only that the signature matches the retained public key and signed content under the current verification policy; it does not prove when the signature was made.
 
 ## 7. v0.2 read API
 
