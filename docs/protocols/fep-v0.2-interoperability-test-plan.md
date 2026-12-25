@@ -59,9 +59,13 @@ The HTTP harness checks the discovery profile advertisement, same-origin JWKS UR
 
 This coverage statement describes code present in the repository; it is not a claim that the latest commit has passed CI. Record execution evidence below only after the corresponding workflow has completed successfully.
 
-## Required evidence
+## Machine-readable conformance evidence
 
-For every test, retain implementation name and version; fixture identifier and SHA-256 of fixture bytes; expected and actual outcome; test runner output and timestamp; environment and relevant dependency versions.
+`docs/protocols/examples/v0.2/conformance-report.schema.json` defines a machine-readable execution-report format. Each result records the case ID, expected and actual outcome, status (`passed`, `failed` or `not_run`), and optional detail. Reports also identify the implementation/runtime, environment, dependency versions and SHA-256 digest of every fixture file.
+
+`tools/fep-v0.2-vector/conformance-report.mjs` generates a fixture-hashed inventory for the shared key-outcome and proof-binding corpora. Its entries are deliberately marked `not_run`: this inventory is not test execution evidence and must never be presented as a passing conformance report. CI publishes it as an artifact to make fixture identity and case inventory inspectable.
+
+For every executed test, retain implementation name and version; fixture identifier and SHA-256 of fixture bytes; expected and actual outcome; test runner output and timestamp; environment and relevant dependency versions.
 
 Do not store private keys in the repository or test artifacts. Deterministic test keys MUST be clearly marked as non-production.
 
