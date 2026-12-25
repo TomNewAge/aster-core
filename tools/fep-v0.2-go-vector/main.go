@@ -151,6 +151,42 @@ func main() {
 }
 
 
+
+func parseStrictJSON(source string) error {
+	decoder := json.NewDecoder(strings.NewReader(source))
+	decoder.UseNumber()
+	var parseValue func() error
+	parseValue = func() error {
+		token, err := decoder.Token()
+		if err != nil { return err }
+		switch delimiter, ok := token.(json.Delim); {
+		case ok && delimiter == '{':
+			seen := map[string]bool{}
+			for decoder.More() {
+				keyToken, keyErr := decoder.Token()
+				if keyErr != nil { return keyErr }
+				key, ok := keyToken.(string)
+				if !ok { return errors.New("object member name is not a string") }
+				if seen[key] { return fmt.Errorf("duplicate JSON member: %s", key) }
+				seen[key] = true
+				if err := parseValue(); err != nil { return err }
+			}
+			end, err := decoder.Token()
+			if err != nil || end != json.Delim('}') { return errors.New("unterminated JSON object") }
+		case ok && delimiter == '[':
+			for decoder.More() { if err := parseValue(); err != nil { return err } }
+			end, err := decoder.Token()
+			if err != nil || end != json.Delim(']') { return errors.New("unterminated JSON array") }
+		case ok:
+			return errors.New("unexpected JSON delimiter")
+		}
+		return nil
+	}
+	if err := parseValue(); err != nil { return err }
+	if _, err := decoder.Token(); err != io.EOF { return errors.New("trailing JSON data") }
+	return nil
+}
+
 func verifyEncodingCorpus() {
 	corpus, err := readJSON(filepath.Join("docs/protocols/examples/v0.2", "conformance-encoding.json"))
 	must(err)
@@ -167,15 +203,7 @@ func verifyEncodingCorpus() {
 			decoded, decodeErr := b64decode(value)
 			if decodeErr != nil || !utf8.Valid(decoded) { actual = "invalid" }
 		case "json":
-			decoder := json.NewDecoder(strings.NewReader(value))
-			decoder.UseNumber()
-			var parsed any
-			if decodeErr := decoder.Decode(&parsed); decodeErr != nil {
-				actual = "invalid"
-			} else {
-				var extra any
-				if trailingErr := decoder.Decode(&extra); trailingErr != io.EOF { actual = "invalid" }
-			}
+			if decodeErr := parseStrictJSON(value); decodeErr != nil { actual = "invalid" }
 		default:
 			actual = "invalid"
 		}
