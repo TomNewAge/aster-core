@@ -112,7 +112,7 @@ assert.throws(() => assertBindings({ ...claims, record_digest: 'wrong-digest' })
 assert.throws(() => assertBindings({ ...claims, unknown_claim: 'not-allowed' }), /claims must contain exactly/);
 assert.throws(() => assertBindings({ ...claims, iat: true }), /iat must be a whole safe integer/);
 assert.throws(() => assertBindings(claims, { ...protectedHeader, kid: 'unknown-key' }), /kid must select/);
-assert.throws(() => assertBindings(claims, { ...protectedHeader, extra: 'not-allowed' }), /deep-equal/);
+assert.throws(() => assertBindings(claims, { ...protectedHeader, extra: 'not-allowed' }), /protected header must contain exactly/);
 
 const wrongKey = await importJWK({
   kty: 'OKP',
