@@ -36,6 +36,9 @@ jobs:
       - name: Install isolated demo dependencies
         working-directory: tools/fep-v0.2-two-node
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund
+      - name: Install verification engine dependencies
+        working-directory: tools/fep-v0.2-verification
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund
       - name: Run two-node federation demo
         working-directory: .
         run: node tools/fep-v0.2-two-node/demo.mjs
