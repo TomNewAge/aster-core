@@ -162,7 +162,23 @@ assert.notEqual(tamperedDigest, claims.record_digest, 'tampering must change the
 
 const negativeCorpus = JSON.parse(readFileSync('../../tests/fixtures/fep-v0.2-negative-cases-1.0.json', 'utf8'));
 assert.equal(negativeCorpus.corpus_version, '1.0');
+const expectedByOperation = {
+  alter_record_title: 'digest_mismatch',
+  alter_signature_byte: 'signature_invalid',
+  duplicate_payload_member: 'duplicate_json_member',
+  unsupported_algorithm_none: 'unsupported_algorithm',
+  wrong_jwk_curve_x25519: 'unsupported_jwk_profile',
+  malformed_compact_segment_count: 'malformed_compact_jws',
+  invalid_base64url_character: 'invalid_base64url',
+  wrong_jwk_type: 'unsupported_jwk_profile',
+  wrong_jwk_algorithm: 'unsupported_jwk_profile',
+  wrong_jwk_use: 'unsupported_jwk_profile',
+  missing_jwk_public_material: 'unsupported_jwk_profile'
+};
+assert.equal(negativeCorpus.cases.length, Object.keys(expectedByOperation).length, 'shared corpus must contain the complete expected operation set');
 for (const testCase of negativeCorpus.cases) {
+  assert.equal(testCase.severity, 'invalid', testCase.id + ' must be classified as invalid');
+  assert.equal(expectedByOperation[testCase.operation], testCase.expected, testCase.id + ' expected error category must match the shared contract');
   switch (testCase.operation) {
     case 'alter_record_title': {
       const altered = { ...record, title: 'Altered after signing' };
