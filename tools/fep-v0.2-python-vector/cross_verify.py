@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import sys
+from pathlib import Path
 from datetime import datetime, timezone
 
 import rfc8785
@@ -99,26 +100,16 @@ def classify_key_outcome(jwk: dict | None, key_set_fresh: bool = True, at: datet
 
 
 def verify_expected_outcomes() -> None:
-    base = {
-        "kty": "OKP", "crv": "Ed25519", "use": "sig", "alg": "EdDSA",
-        "kid": "outcome-key-1", "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-        "fep_status": "active", "fep_not_before": "2026-01-01T00:00:00Z",
-        "fep_not_after": "2027-12-31T23:59:59Z",
-    }
-    evaluation_time = datetime(2026, 12, 25, tzinfo=timezone.utc)
-    cases = [
-        ("valid", base, True, "valid"),
-        ("unknown", None, True, "unknown_key"),
-        ("revoked", {**base, "fep_status": "revoked", "fep_revoked_at": "2026-12-24T00:00:00Z"}, True, "revoked_key"),
-        ("expired", {**base, "fep_not_after": "2026-01-01T00:00:00Z"}, True, "expired_key"),
-        ("unavailable", base, False, "unavailable"),
-        ("invalid-state", {**base, "fep_status": "suspended"}, True, "invalid"),
-    ]
-    for name, jwk, fresh, expected in cases:
-        actual = classify_key_outcome(jwk, fresh, evaluation_time)
-        if actual != expected:
-            raise AssertionError(f"{name}: expected {expected}, got {actual}")
-    print("PASS: Python outcome matrix matches valid/unknown/revoked/expired/unavailable/invalid")
+    corpus_path = Path(__file__).resolve().parents[2] / "docs" / "protocols" / "examples" / "v0.2" / "conformance-key-outcomes.json"
+    corpus = json.loads(corpus_path.read_text(encoding="utf-8"))
+    if corpus.get("profile") != "fep-record-jws-0.2":
+        raise AssertionError("unexpected conformance corpus profile")
+    evaluation_time = datetime.fromisoformat(corpus["evaluation_time"].replace("Z", "+00:00"))
+    for case in corpus["cases"]:
+        actual = classify_key_outcome(case["jwk"], case["fresh"], evaluation_time)
+        if actual != case["expected"]:
+            raise AssertionError(f'{case["id"]}: expected {case["expected"]}, got {actual}')
+    print(f'PASS: Python matched all {len(corpus["cases"])} shared key-outcome conformance cases')
 
 
 def main():
