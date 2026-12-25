@@ -1,0 +1,17 @@
+{
+  "corpus_version": "1.0",
+  "description": "Shared negative-case definitions for the synthetic FEP 0.2 interoperability fixture.",
+  "cases": [
+    {"id":"NEG-001","operation":"alter_record_title","expected":"digest_mismatch","severity":"invalid"},
+    {"id":"NEG-002","operation":"alter_signature_byte","expected":"signature_invalid","severity":"invalid"},
+    {"id":"NEG-003","operation":"duplicate_payload_member","expected":"duplicate_json_member","severity":"invalid"},
+    {"id":"NEG-004","operation":"unsupported_algorithm_none","expected":"unsupported_algorithm","severity":"invalid"},
+    {"id":"NEG-005","operation":"wrong_jwk_curve_x25519","expected":"unsupported_jwk_profile","severity":"invalid"},
+    {"id":"NEG-006","operation":"malformed_compact_segment_count","expected":"malformed_compact_jws","severity":"invalid"},
+    {"id":"NEG-007","operation":"invalid_base64url_character","expected":"invalid_base64url","severity":"invalid"},
+    {"id":"NEG-008","operation":"wrong_jwk_type","expected":"unsupported_jwk_profile","severity":"invalid"},
+    {"id":"NEG-009","operation":"wrong_jwk_algorithm","expected":"unsupported_jwk_profile","severity":"invalid"},
+    {"id":"NEG-010","operation":"wrong_jwk_use","expected":"unsupported_jwk_profile","severity":"invalid"},
+    {"id":"NEG-011","operation":"missing_jwk_public_material","expected":"unsupported_jwk_profile","severity":"invalid"}
+  ]
+}
