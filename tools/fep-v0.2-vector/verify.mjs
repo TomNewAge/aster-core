@@ -12,6 +12,10 @@ const expectedJws = fixture.proof_jws;
 const [protectedPart, payloadPart, signaturePart] = expectedJws.split('.');
 assert.equal(expectedJws.split('.').length, 3, 'JWS must have exactly three compact segments');
 const jwk = fixture.jwk;
+const digest = createHash('sha256')
+  .update(Buffer.from(canonicalize(record), 'utf8'))
+  .digest('base64url');
+assert.equal(digest, expectedDigest, 'record JCS/SHA-256 digest must match the shared fixture');
 
 function parseJsonRejectDuplicateMembers(source) {
   let i = 0;
