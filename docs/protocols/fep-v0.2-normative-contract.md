@@ -39,6 +39,8 @@ Before computing a digest, a verifier MUST:
 4. Validate the complete record against the declared Humanity Record schema and the applicable type-specific schema.
 5. Require `schema_version`, `id`, `type`, `publisher.id`, and `revision` to be present and valid for proof binding.
 
+All JSON numbers MUST be representable as finite IEEE 754 binary64 values. Parsers MUST reject numeric tokens that overflow to positive or negative infinity. Implementations MUST preserve RFC 8785 number semantics when canonicalizing; they MUST NOT apply implementation-specific decimal rounding before canonicalization. Integer-valued fields with protocol-defined integer semantics MUST be JSON integers in the safe-integer range `-(2^53 - 1)` through `2^53 - 1`. In particular, `revision` MUST be a positive safe integer and `iat` MUST be a safe integer. This safe-integer constraint applies to these semantic integer fields, not indiscriminately to all numeric-valued record properties.
+
 The record digest is:
 
 `BASE64URL_NOPAD(SHA-256(UTF8(JCS(record))))`
@@ -71,8 +73,8 @@ The JWS payload MUST be a UTF-8 JSON object containing exactly:
 - `sub`: record ID
 - `publisher_id`: record publisher ID
 - `record_digest`: digest from section 3
-- `revision`: record revision, JSON integer
-- `iat`: signer-asserted Unix time in whole seconds, JSON integer
+- `revision`: record revision, positive safe JSON integer
+- `iat`: signer-asserted Unix time in whole seconds, safe JSON integer
 - `protocol`: `aster-fep`
 - `protocol_version`: `0.2`
 
