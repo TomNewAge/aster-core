@@ -84,6 +84,13 @@
       "member": "alg",
       "value": "none",
       "expected": "invalid"
+    },
+    {
+      "id": "BIND-REV-UNSAFE",
+      "target": "claims",
+      "member": "revision",
+      "value": 9007199254740992,
+      "expected": "invalid"
     }
   ]
 }
