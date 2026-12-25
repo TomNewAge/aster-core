@@ -305,6 +305,18 @@ def main():
 
 
 
+def validate_unicode_scalars(value) -> None:
+    if isinstance(value, str):
+        value.encode("utf-8", errors="strict")
+    elif isinstance(value, list):
+        for item in value:
+            validate_unicode_scalars(item)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            validate_unicode_scalars(key)
+            validate_unicode_scalars(item)
+
+
 def verify_encoding_corpus() -> None:
     corpus = read_json(FIXTURES / "conformance-encoding.json")
     if corpus.get("profile") != "fep-record-jws-0.2":
@@ -316,11 +328,12 @@ def verify_encoding_corpus() -> None:
             elif case["kind"] == "utf8":
                 b64url_decode(case["value"]).decode("utf-8", errors="strict")
             elif case["kind"] == "json":
-                json.loads(
+                parsed = json.loads(
                     case["value"],
                     object_pairs_hook=reject_duplicate_members,
                     parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)),
                 )
+                validate_unicode_scalars(parsed)
             else:
                 raise ValueError("unknown encoding case kind")
             actual = "valid"
