@@ -1,0 +1,148 @@
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+type object = map[string]any
+
+func readJSON(path string) (object, error) {
+	data, err := os.ReadFile(path)
+	if err != nil { return nil, err }
+	var value object
+	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder.UseNumber()
+	if err := decoder.Decode(&value); err != nil { return nil, err }
+	return value, nil
+}
+
+func canonical(value any) ([]byte, error) {
+	// Go's encoding/json sorts string map keys. The published FEP vector uses
+	// only strings, objects and safe integers; no JCS number edge cases occur.
+	return json.Marshal(value)
+}
+
+func b64decode(value string) ([]byte, error) {
+	if strings.Contains(value, "=") { return nil, errors.New("padding forbidden") }
+	decoded, err := base64.RawURLEncoding.DecodeString(value)
+	if err != nil { return nil, err }
+	if base64.RawURLEncoding.EncodeToString(decoded) != value { return nil, errors.New("non-canonical base64url") }
+	return decoded, nil
+}
+
+func b64encode(value []byte) string { return base64.RawURLEncoding.EncodeToString(value) }
+
+func recordDigest(record object) (string, error) {
+	bytes, err := canonical(record); if err != nil { return "", err }
+	sum := sha256.Sum256(bytes)
+	return b64encode(sum[:]), nil
+}
+
+func verifyJWS(token string, jwk object) (object, object, error) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 { return nil, nil, errors.New("compact JWS must contain three segments") }
+	protected, err := b64decode(parts[0]); if err != nil { return nil, nil, err }
+	payload, err := b64decode(parts[1]); if err != nil { return nil, nil, err }
+	signature, err := b64decode(parts[2]); if err != nil { return nil, nil, err }
+	var header, claims object
+	if err := json.Unmarshal(protected, &header); err != nil { return nil, nil, err }
+	if err := json.Unmarshal(payload, &claims); err != nil { return nil, nil, err }
+	headerCanonical, _ := canonical(header); claimsCanonical, _ := canonical(claims)
+	if string(headerCanonical) != string(protected) || string(claimsCanonical) != string(payload) {
+		return nil, nil, errors.New("JWS JSON is not canonical")
+	}
+	if header["alg"] != "EdDSA" || header["typ"] != "ASTER-FEP-RECORD-PROOF" || header["kid"] != jwk["kid"] {
+		return nil, nil, errors.New("protected header mismatch")
+	}
+	raw, err := b64decode(jwk["x"].(string)); if err != nil { return nil, nil, err }
+	if len(raw) != ed25519.PublicKeySize { return nil, nil, errors.New("invalid Ed25519 public key length") }
+	message := []byte(parts[0] + "." + parts[1])
+	if !ed25519.Verify(ed25519.PublicKey(raw), message, signature) { return nil, nil, errors.New("invalid Ed25519 signature") }
+	return header, claims, nil
+}
+
+func validateBindings(header, claims, jwk, record object, digest string) error {
+	expectedHeader := object{"alg":"EdDSA", "kid":jwk["kid"], "typ":"ASTER-FEP-RECORD-PROOF"}
+	h1, _ := canonical(header); h2, _ := canonical(expectedHeader)
+	if string(h1) != string(h2) { return errors.New("protected header mismatch") }
+	expected := object{
+		"iss":"https://participant-a.example", "protocol":"aster-fep", "protocol_version":"0.2",
+		"publisher_id":record["publisher"].(map[string]any)["id"], "record_digest":digest,
+		"revision":record["revision"], "sub":record["id"],
+	}
+	iat, ok := claims["iat"].(json.Number)
+	if !ok { return errors.New("iat must be a safe integer") }
+	if _, err := iat.Int64(); err != nil { return errors.New("iat must be a safe integer") }
+	if f, err := iat.Float64(); err != nil || math.Abs(f) > 9007199254740991 || math.Trunc(f) != f { return errors.New("iat must be a safe integer") }
+	expected["iat"] = iat
+	actualBytes, _ := canonical(claims); expectedBytes, _ := canonical(expected)
+	if string(actualBytes) != string(expectedBytes) { return errors.New("claim set or binding mismatch") }
+	return nil
+}
+
+func classifyKey(jwk any, fresh bool, at time.Time) string {
+	if !fresh { return "unavailable" }
+	if jwk == nil { return "unknown_key" }
+	key, ok := jwk.(map[string]any); if !ok { return "invalid" }
+	if key["fep_status"] == "revoked" { return "revoked_key" }
+	if _, exists := key["fep_revoked_at"]; exists { return "revoked_key" }
+	if key["fep_status"] != "active" && key["fep_status"] != "retired" { return "invalid" }
+	before, e1 := time.Parse(time.RFC3339, fmt.Sprint(key["fep_not_before"]))
+	after, e2 := time.Parse(time.RFC3339, fmt.Sprint(key["fep_not_after"]))
+	if e1 != nil || e2 != nil || !before.Before(after) { return "invalid" }
+	if at.Before(before) || at.After(after) { return "expired_key" }
+	return "valid"
+}
+
+func main() {
+	root := "."
+	record, err := readJSON(filepath.Join(root, "docs/protocols/examples/v0.2/record.json")); must(err)
+	jwks, err := readJSON(filepath.Join(root, "docs/protocols/examples/v0.2/jwks.json")); must(err)
+	envelope, err := readJSON(filepath.Join(root, "docs/protocols/examples/v0.2/proof-envelope.json")); must(err)
+	keys := jwks["keys"].([]any); jwk := keys[0].(map[string]any)
+	proof := envelope["proof"].(map[string]any)
+	digest, err := recordDigest(record); must(err)
+	header, claims, err := verifyJWS(proof["jws"].(string), jwk); must(err)
+	must(validateBindings(header, claims, jwk, record, digest))
+	fmt.Println("PASS: Go standard-library Ed25519 verifier accepts published FEP 0.2 proof")
+
+	keyCorpus, err := readJSON(filepath.Join(root, "docs/protocols/examples/v0.2/conformance-key-outcomes.json")); must(err)
+	at, err := time.Parse(time.RFC3339, keyCorpus["evaluation_time"].(string)); must(err)
+	for _, raw := range keyCorpus["cases"].([]any) {
+		test := raw.(map[string]any)
+		actual := classifyKey(test["jwk"], test["fresh"].(bool), at)
+		if actual != test["expected"] { panic(fmt.Sprintf("%s: expected %v, got %s", test["id"], test["expected"], actual)) }
+	}
+	fmt.Printf("PASS: Go matched all %d shared key-outcome cases\\n", len(keyCorpus["cases"].([]any)))
+
+	bindingCorpus, err := readJSON(filepath.Join(root, "docs/protocols/examples/v0.2/conformance-proof-bindings.json")); must(err)
+	for _, raw := range bindingCorpus["cases"].([]any) {
+		test := raw.(map[string]any)
+		candidateHeader := clone(header); candidateClaims := clone(claims)
+		target := candidateClaims; if test["target"] == "header" { target = candidateHeader }
+		if test["value"] == nil { delete(target, test["member"].(string)) } else { target[test["member"].(string)] = test["value"] }
+		if validateBindings(candidateHeader, candidateClaims, jwk, record, digest) == nil {
+			panic("accepted negative binding case: " + test["id"].(string))
+		}
+	}
+	fmt.Printf("PASS: Go rejected all %d shared proof-binding cases\\n", len(bindingCorpus["cases"].([]any)))
+	_ = sort.Strings
+}
+
+func clone(source object) object {
+	result := object{}
+	for key, value := range source { result[key] = value }
+	return result
+}
+func must(err error) { if err != nil { panic(err) } }
