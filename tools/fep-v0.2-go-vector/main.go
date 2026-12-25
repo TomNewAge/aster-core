@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
@@ -55,8 +56,8 @@ func verifyJWS(token string, jwk object) (object, object, error) {
 	payload, err := b64decode(parts[1]); if err != nil { return nil, nil, err }
 	signature, err := b64decode(parts[2]); if err != nil { return nil, nil, err }
 	var header, claims object
-	if err := json.Unmarshal(protected, &header); err != nil { return nil, nil, err }
-	if err := json.Unmarshal(payload, &claims); err != nil { return nil, nil, err }
+	header, err = decodeObject(protected); if err != nil { return nil, nil, err }
+	claims, err = decodeObject(payload); if err != nil { return nil, nil, err }
 	headerCanonical, _ := canonical(header); claimsCanonical, _ := canonical(claims)
 	if string(headerCanonical) != string(protected) || string(claimsCanonical) != string(payload) {
 		return nil, nil, errors.New("JWS JSON is not canonical")
@@ -69,6 +70,14 @@ func verifyJWS(token string, jwk object) (object, object, error) {
 	message := []byte(parts[0] + "." + parts[1])
 	if !ed25519.Verify(ed25519.PublicKey(raw), message, signature) { return nil, nil, errors.New("invalid Ed25519 signature") }
 	return header, claims, nil
+}
+
+func decodeObject(data []byte) (object, error) {
+	var value object
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(&value); err != nil { return nil, err }
+	return value, nil
 }
 
 func validateBindings(header, claims, jwk, record object, digest string) error {
