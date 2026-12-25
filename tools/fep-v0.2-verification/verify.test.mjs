@@ -176,3 +176,88 @@ test("rejects a cryptographically altered signature", async () => {
   assert.equal(result.outcome, "invalid");
   assert.equal(result.reason, "jws_signature_verification_failed");
 });
+
+test("integrates resolver revalidation with retired-key verification, revocation and outage handling", async () => {
+  const { createKeyResolver } = await import("../fep-v0.2-key-resolver/resolver.mjs");
+  const { publicKey, privateKey } = await generateKeyPair("EdDSA");
+  const publicJwk = await exportJWK(publicKey);
+  let status = "active";
+  let online = true;
+  let clock = nowMs;
+  let fetchCount = 0;
+  const jwk = () => ({
+    ...publicJwk,
+    use: "sig",
+    alg: "EdDSA",
+    kid: "integrated-lifecycle-key",
+    fep_status: status,
+    fep_not_before: "2026-12-01T00:00:00Z",
+    fep_not_after: "2027-01-01T00:00:00Z",
+    ...(status === "revoked" ? { fep_revoked_at: new Date(clock).toISOString() } : {})
+  });
+  const resolver = createKeyResolver({
+    now: () => clock,
+    fetchImpl: async () => {
+      fetchCount++;
+      if (!online) throw new Error("simulated outage");
+      return {
+        status: 200,
+        ok: true,
+        headers: {
+          get(name) {
+            const values = {
+              "content-type": "application/jwk-set+json",
+              "cache-control": "max-age=1"
+            };
+            return values[name.toLowerCase()] ?? null;
+          }
+        },
+        async text() { return JSON.stringify({ keys: [jwk()] }); }
+      };
+    }
+  });
+
+  const digest = createHash("sha256").update(canonicalize(record), "utf8").digest("base64url");
+  const claims = {
+    iss: participantOrigin,
+    sub: record.id,
+    publisher_id: record.publisher.id,
+    record_digest: digest,
+    revision: record.revision,
+    iat: 1798286400,
+    protocol: "aster-fep",
+    protocol_version: "0.2"
+  };
+  const proofJws = await new CompactSign(Buffer.from(canonicalize(claims), "utf8"))
+    .setProtectedHeader({ alg: "EdDSA", kid: "integrated-lifecycle-key", typ: "ASTER-FEP-RECORD-PROOF" })
+    .sign(privateKey);
+  const input = {
+    record,
+    proofJws,
+    participantOrigin,
+    jwksUrl: "/.well-known/aster-fep-jwks.json",
+    resolver,
+    now: () => clock
+  };
+
+  assert.equal((await verifyFepProof(input)).outcome, "valid");
+  assert.equal(fetchCount, 1);
+
+  status = "retired";
+  clock += 1001;
+  const retired = await verifyFepProof(input);
+  assert.equal(retired.outcome, "valid");
+  assert.equal(fetchCount, 2);
+
+  status = "revoked";
+  clock += 1001;
+  const revoked = await verifyFepProof(input);
+  assert.equal(revoked.outcome, "revoked_key");
+  assert.equal(fetchCount, 3);
+
+  online = false;
+  clock += 1001;
+  const unavailable = await verifyFepProof(input);
+  assert.equal(unavailable.outcome, "unavailable");
+  assert.equal(fetchCount, 4);
+});
