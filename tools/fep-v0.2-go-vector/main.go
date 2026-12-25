@@ -10,7 +10,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 )
@@ -137,7 +136,6 @@ func main() {
 		}
 	}
 	fmt.Printf("PASS: Go rejected all %d shared proof-binding cases\\n", len(bindingCorpus["cases"].([]any)))
-	_ = sort.Strings
 }
 
 func clone(source object) object {
