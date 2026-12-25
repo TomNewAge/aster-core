@@ -112,6 +112,7 @@ def verify_signature(token: str, public_key: Ed25519PublicKey):
 
 
 def main():
+    verify_encoding_corpus()
     record = read_json(FIXTURES / "record.json")
     jwks = read_json(FIXTURES / "jwks.json")
     envelope = read_json(FIXTURES / "proof-envelope.json")
@@ -300,6 +301,34 @@ def main():
     print("PASS: modified record content changes the digest")
     print("PASS: duplicate JSON members are rejected")
     print("PASS: invalid and non-canonical base64url encodings are rejected")
+
+
+
+def verify_encoding_corpus() -> None:
+    corpus = read_json(FIXTURES / "conformance-encoding.json")
+    if corpus.get("profile") != "fep-record-jws-0.2":
+        raise AssertionError("unexpected encoding corpus profile")
+    for case in corpus["cases"]:
+        try:
+            if case["kind"] == "base64url":
+                b64url_decode(case["value"])
+            elif case["kind"] == "utf8":
+                b64url_decode(case["value"]).decode("utf-8", errors="strict")
+            elif case["kind"] == "json":
+                json.loads(
+                    case["value"],
+                    object_pairs_hook=reject_duplicate_members,
+                    parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)),
+                )
+            else:
+                raise ValueError("unknown encoding case kind")
+            actual = "valid"
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+            actual = "invalid"
+        if actual != case["expected"]:
+            raise AssertionError(f'{case["id"]}: expected {case["expected"]}, got {actual}')
+    print(f'PASS: Python matched all {len(corpus["cases"])} shared encoding and JSON edge cases')
+
 
 
 if __name__ == "__main__":
