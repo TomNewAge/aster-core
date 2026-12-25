@@ -113,6 +113,29 @@ The plan is complete for a release candidate only when:
 
 Passing this plan is not a security certification and does not approve Restricted-record access or production deployment outside the tested scope.
 
-## 10. Current execution status
 
-**All tests are initially NOT RUN.** No execution evidence is asserted by this document. The next step is to map each test to existing code and fixtures, then run only safe tests in an isolated environment.
+## 11. Existing repository test coverage (static mapping)
+
+The following mapping is based on inspection of the current branch source files. It identifies existing test assets, not proof that CI has run successfully in this review. Execution status remains `NOT RUN` unless a dated run and evidence are recorded.
+
+| Security Test Plan area | Existing repository asset | Current coverage indicated by source | Remaining gap |
+|---|---|---|---|
+| FEP 0.2 positive proof, tamper and wrong-key checks | `tools/fep-v0.2-vector/verify.mjs`; deterministic vector document | Verifies published JCS digest and Ed25519 JWS; checks claim bindings; rejects a different key and altered JWS payload; confirms modified record changes digest | Does not yet demonstrate a second independent implementation in the current repository; no explicit tests for duplicate JSON members, unsupported critical headers, revoked keys or cache expiry |
+| FEP 0.2 schema and OpenAPI structure | `tools/fep-v0.2-schema/validate.mjs` | Validates sample record, JWKS and proof envelope; parses OpenAPI and checks expected GET operations and schema references | Does not establish cryptographic correctness, endpoint runtime security or broad negative schema coverage |
+| FEP 0.1.1 public read behavior | `prototypes/fep-reference/tests/test_fep.py` | Covers discovery, public listing, unlisted retrieval, restricted retrieval denial, ETags, pagination, cursor validation, timestamp validation, response-size handling | Prototype/reference coverage only; no production deployment implication; no SSRF or rate-limit coverage evidenced by this test file |
+| Publisher authorization prototype | `prototypes/fep-reference/tests/test_publisher.py` | Covers bearer-token requirement, publisher mismatch, revision preconditions, stable record ID and cross-publisher modification denial | Prototype publisher routes are not approved production write APIs under ADR-0007/0008; do not treat these tests as authorization approval |
+| CI workflow definitions | `.github/workflows/fep-v0.2-vector.yml`, `.github/workflows/fep-v0.2-schema-validation.yml`, `.github/workflows/fep-reference.yml` | Dedicated workflow files exist for vector, schema and reference test areas | Workflow existence is not a successful run; inspect latest run results and retain run URLs/commit SHA before recording PASS |
+
+### Immediate coverage priorities
+
+1. Add duplicate-member JSON rejection tests at the raw parser boundary before JCS canonicalization.
+2. Add explicit negative JWS tests for unsupported algorithms, wrong key type, malformed header and invalid encoding.
+3. Define and test key discovery/bootstrap, unknown-key, revoked-key, unavailable-key and cache-expiry outcomes; these are not demonstrated by the current vector verifier.
+4. Add SSRF protections and safe mock-based tests if any component fetches participant-supplied URLs.
+5. Add rate-limit and request-size tests for the actual service boundary, not only the Python reference prototype's existing payload-size cases.
+6. Add log-redaction, backup/restore and observer split-view tests when those capabilities exist.
+7. Run the existing CI workflows on this branch and record exact run evidence before changing any test status from `NOT RUN`.
+
+## 12. Current execution status
+
+**All tests remain NOT RUN in this plan.** Existing test source files and CI workflow definitions have been mapped, but this document does not claim that their latest CI runs passed. The next implementation step is to close the high-priority cryptographic/parser gaps, then run the isolated test suite and retain CI evidence.
