@@ -9,6 +9,8 @@ const fixture = JSON.parse(readFileSync('../../tests/fixtures/fep-v0.2-interoper
 const record = fixture.record;
 const expectedDigest = fixture.expected_digest;
 const expectedJws = fixture.proof_jws;
+const [protectedPart, payloadPart, signaturePart] = expectedJws.split('.');
+assert.equal(expectedJws.split('.').length, 3, 'JWS must have exactly three compact segments');
 const jwk = fixture.jwk;
 
 function parseJsonRejectDuplicateMembers(source) {
