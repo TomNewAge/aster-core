@@ -88,7 +88,7 @@ const assertBindings = (candidate, header = protectedHeader) => {
 
 assertBindings(claims);
 
-const bindingCorpus = JSON.parse(readFileSync('docs/protocols/examples/v0.2/conformance-proof-bindings.json', 'utf8'));
+const bindingCorpus = JSON.parse(readFileSync(new URL('../../docs/protocols/examples/v0.2/conformance-proof-bindings.json', import.meta.url), 'utf8'));
 assert.equal(bindingCorpus.profile, 'fep-record-jws-0.2');
 for (const testCase of bindingCorpus.cases) {
   const candidateClaims = { ...claims };
