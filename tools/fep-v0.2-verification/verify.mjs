@@ -104,6 +104,10 @@ export async function verifyFepProof({
     return { outcome: resolution.outcome, reason: resolution.reason ?? "key_resolution_failed" };
   }
 
+  if (!resolution.key || resolution.key.kid !== header.kid) {
+    return invalid("resolved_key_kid_mismatch");
+  }
+
   const current = now();
   if (!Number.isFinite(current)) return invalid("invalid_clock");
   const policy = evaluateKeyPolicy({
@@ -115,6 +119,9 @@ export async function verifyFepProof({
     maxAgeSeconds: 300
   });
   if (policy.outcome !== "valid") return policy;
+  if (canonicalize(policy.key) !== canonicalize(resolution.key)) {
+    return invalid("resolved_key_policy_mismatch");
+  }
 
   let verified;
   try {
