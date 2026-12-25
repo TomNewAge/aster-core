@@ -336,6 +336,12 @@ def verify_jcs_corpus() -> None:
     if corpus.get("profile") != "fep-record-jws-0.2":
         raise AssertionError("unexpected JCS corpus profile")
     for case in corpus["cases"]:
+        if case.get("expected") == "invalid":
+            try:
+                rfc8785.dumps(json.loads(case["input"]))
+            except (ValueError, OverflowError):
+                continue
+            raise AssertionError(f'{case["id"]}: invalid numeric input was accepted')
         actual = rfc8785.dumps(json.loads(case["input"]))
         expected = case["canonical"].encode("utf-8")
         if actual != expected:
