@@ -32,3 +32,4 @@ Phase 1 intentionally keeps the existing `prototypes/` and `docs/schemas/` paths
 ## Security review
 
 - [ASTER-CORE Threat Model 1.0](../security/aster-core-threat-model-1.0.md) — proposed design-stage threat model; not a production security certification.
+- [ASTER-CORE Security Test Plan 1.0](../security/aster-core-security-test-plan-1.0.md) — proposed test specification; all tests initially NOT RUN.
