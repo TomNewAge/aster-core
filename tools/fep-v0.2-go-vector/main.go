@@ -118,8 +118,11 @@ func classifyKey(jwk any, fresh bool, at time.Time) string {
 	if key["fep_status"] == "revoked" { return "revoked_key" }
 	if _, exists := key["fep_revoked_at"]; exists { return "revoked_key" }
 	if key["fep_status"] != "active" && key["fep_status"] != "retired" { return "invalid" }
-	before, e1 := time.Parse(time.RFC3339, fmt.Sprint(key["fep_not_before"]))
-	after, e2 := time.Parse(time.RFC3339, fmt.Sprint(key["fep_not_after"]))
+	beforeText, beforeOK := key["fep_not_before"].(string)
+	afterText, afterOK := key["fep_not_after"].(string)
+	if !beforeOK || !afterOK || !strings.HasSuffix(beforeText, "Z") || !strings.HasSuffix(afterText, "Z") { return "invalid" }
+	before, e1 := time.Parse(time.RFC3339, beforeText)
+	after, e2 := time.Parse(time.RFC3339, afterText)
 	if e1 != nil || e2 != nil || !before.Before(after) { return "invalid" }
 	if at.Before(before) || at.After(after) { return "expired_key" }
 	return "valid"
