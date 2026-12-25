@@ -112,6 +112,7 @@ def verify_signature(token: str, public_key: Ed25519PublicKey):
 
 
 def main():
+    verify_jcs_corpus()
     verify_encoding_corpus()
     record = read_json(FIXTURES / "record.json")
     jwks = read_json(FIXTURES / "jwks.json")
@@ -329,6 +330,17 @@ def verify_encoding_corpus() -> None:
             raise AssertionError(f'{case["id"]}: expected {case["expected"]}, got {actual}')
     print(f'PASS: Python matched all {len(corpus["cases"])} shared encoding and JSON edge cases')
 
+
+def verify_jcs_corpus() -> None:
+    corpus = read_json(FIXTURES / "conformance-jcs.json")
+    if corpus.get("profile") != "fep-record-jws-0.2":
+        raise AssertionError("unexpected JCS corpus profile")
+    for case in corpus["cases"]:
+        actual = rfc8785.dumps(json.loads(case["input"]))
+        expected = case["canonical"].encode("utf-8")
+        if actual != expected:
+            raise AssertionError(f'{case["id"]}: canonicalization mismatch: {actual!r}')
+    print(f'PASS: Python RFC 8785 matched all {len(corpus["cases"])} shared canonicalization vectors')
 
 
 if __name__ == "__main__":
