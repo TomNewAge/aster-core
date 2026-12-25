@@ -1,0 +1,28 @@
+name: FEP 0.2 Independent Python Verification
+
+on:
+  push:
+    branches:
+      - docs/adr-0009-hybrid-federated-trust
+  pull_request:
+    branches:
+      - docs/adr-0009-hybrid-federated-trust
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-verification:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: tools/fep-v0.2-python-verification/requirements.txt
+      - name: Install pinned dependencies
+        run: python -m pip install -r tools/fep-v0.2-python-verification/requirements.txt
+      - name: Run independent interoperability tests
+        run: python -m unittest discover -s tools/fep-v0.2-python-verification -p 'test_*.py' -v
