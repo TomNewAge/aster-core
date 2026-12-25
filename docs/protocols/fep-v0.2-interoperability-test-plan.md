@@ -15,7 +15,7 @@ A release candidate is not conformant until all applicable cases below pass in t
 | REC-03 | Record | Revision is zero, negative or non-integer | Rejected |
 | JSON-01 | Parsing | Duplicate member at root or nested level | Rejected before digest |
 | JSON-02 | Parsing | Invalid UTF-8, invalid Unicode or non-finite number | Rejected |\n| JSON-03 | Parsing | Shared malformed JSON corpus: non-finite constants and trailing JSON values | Rejected consistently |\n| B64-01 | Encoding | Shared Base64URL corpus: padding, alphabet, impossible length and non-canonical trailing bits | Rejected consistently |\n| UTF8-01 | Encoding | Shared valid and invalid UTF-8 byte sequences | Strict decode / reject invalid bytes |
-| JCS-01 | Canonicalization | Published canonical record vector | Exact canonical bytes |\n| JCS-02 | Canonicalization | Shared number-formatting vectors: decimal rounding, exponent and trailing zero | Exact RFC 8785 output |\n| JCS-03 | Canonicalization | Shared Unicode key-order and string-escaping vectors | Exact RFC 8785 output |
+| JCS-01 | Canonicalization | Published canonical record vector | Exact canonical bytes |\n| JCS-02 | Canonicalization | Shared number-formatting vectors: decimal rounding, exponent and trailing zero | Exact RFC 8785 output |\n| JCS-03 | Canonicalization | Shared Unicode key-order and string-escaping vectors | Exact RFC 8785 output |\n| JCS-04 | Canonicalization | IEEE 754 negative zero, exponent thresholds and safe-integer boundary | Exact RFC 8785 output |
 | DIG-01 | Digest | Published record digest vector | Exact SHA-256/base64url match |
 | JWS-01 | Signature | Valid Ed25519 compact JWS | Signature verifies |
 | JWS-02 | Signature | One-byte mutation in record or JWS | Invalid |
