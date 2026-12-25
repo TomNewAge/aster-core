@@ -104,7 +104,7 @@ const child = spawnSync('python', ['tools/fep-v0.2-python-vector/cross_verify.py
 assert.equal(child.status, 0, child.stderr || 'Python cross-verifier failed');
 const pythonOutcomes = spawnSync('python', ['tools/fep-v0.2-python-vector/cross_verify.py', '--outcomes'], { cwd: repoRoot, encoding: 'utf8' });
 assert.equal(pythonOutcomes.status, 0, pythonOutcomes.stderr || 'Python outcome matrix failed');
-assert.match(pythonOutcomes.stdout, /PASS: Python outcome matrix/);
+assert.match(pythonOutcomes.stdout, /PASS: Python matched all 10 shared key-outcome conformance cases/);
 const participantB = JSON.parse(child.stdout);
 verifyProof(participantB);
 console.log('PASS: Python participant B verified Node participant A proof');
