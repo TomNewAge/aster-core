@@ -76,7 +76,7 @@ def create_participant(origin: str, publisher: str, kid: str) -> dict:
 
 
 
-def classify_key_outcome(jwk: dict | None, key_set_fresh: bool = True) -> str:
+def classify_key_outcome(jwk: dict | None, key_set_fresh: bool = True, at: datetime | None = None) -> str:
     if not key_set_fresh:
         return "unavailable"
     if jwk is None:
@@ -90,7 +90,7 @@ def classify_key_outcome(jwk: dict | None, key_set_fresh: bool = True) -> str:
         not_after = datetime.fromisoformat(jwk["fep_not_after"].replace("Z", "+00:00"))
     except (KeyError, ValueError, TypeError):
         return "invalid"
-    now = datetime.now(timezone.utc)
+    now = at or datetime.now(timezone.utc)
     if not_before >= not_after:
         return "invalid"
     if now < not_before or now > not_after:
@@ -105,6 +105,7 @@ def verify_expected_outcomes() -> None:
         "fep_status": "active", "fep_not_before": "2026-01-01T00:00:00Z",
         "fep_not_after": "2027-12-31T23:59:59Z",
     }
+    evaluation_time = datetime(2026, 12, 25, tzinfo=timezone.utc)
     cases = [
         ("valid", base, True, "valid"),
         ("unknown", None, True, "unknown_key"),
@@ -114,7 +115,7 @@ def verify_expected_outcomes() -> None:
         ("invalid-state", {**base, "fep_status": "suspended"}, True, "invalid"),
     ]
     for name, jwk, fresh, expected in cases:
-        actual = classify_key_outcome(jwk, fresh)
+        actual = classify_key_outcome(jwk, fresh, evaluation_time)
         if actual != expected:
             raise AssertionError(f"{name}: expected {expected}, got {actual}")
     print("PASS: Python outcome matrix matches valid/unknown/revoked/expired/unavailable/invalid")
