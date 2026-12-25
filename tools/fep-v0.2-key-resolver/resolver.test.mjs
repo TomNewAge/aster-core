@@ -99,7 +99,7 @@ test("rejects oversized JWKS response", async () => {
 });
 
 
-test("planned rotation publishes a new key and stops resolving the retired key after revalidation", async () => {
+test("planned rotation publishes a replacement while retaining retired-key metadata after revalidation", async () => {
   let time = Date.parse("2026-12-26T12:00:00Z");
   let version = 1;
   let calls = 0;
