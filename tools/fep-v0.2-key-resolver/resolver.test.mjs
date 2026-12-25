@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createKeyResolver } from "./resolver.mjs";
+
+const key = {
+  kty: "OKP", crv: "Ed25519", use: "sig", alg: "EdDSA",
+  kid: "node-key-1", x: "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+  fep_status: "active",
+  fep_not_before: "2026-12-01T00:00:00Z",
+  fep_not_after: "2027-01-01T00:00:00Z"
+};
+const body = JSON.stringify({ keys: [key] });
+const headers = (values = {}) => ({
+  get(name) { return values[name.toLowerCase()] ?? null; }
+});
+const response = ({ status = 200, values = {}, text = body, ok = status >= 200 && status < 300 } = {}) => ({
+  status, ok, headers: headers(values), async text() { return text; }
+});
+const args = { participantOrigin: "https://node.example", jwksUrl: "/.well-known/aster-fep-jwks.json", kid: key.kid };
+
+test("fetches and caches a same-origin HTTPS JWKS", async () => {
+  let time = Date.parse("2026-12-26T12:00:00Z");
+  let calls = 0;
+  const resolver = createKeyResolver({
+    now: () => time,
+    fetchImpl: async () => { calls++; return response({ values: { "content-type": "application/jwk-set+json", "cache-control": "public, max-age=120", etag: '"v1"' } }); }
+  });
+  assert.equal((await resolver.resolve(args)).outcome, "found");
+  assert.equal((await resolver.resolve(args)).source, "fresh_cache");
+  assert.equal(calls, 1);
+});
+
+test("revalidates an expired cache with ETag and accepts 304", async () => {
+  let time = Date.parse("2026-12-26T12:00:00Z");
+  const seen = [];
+  const resolver = createKeyResolver({
+    now: () => time,
+    fetchImpl: async (_url, init) => {
+      seen.push(init.headers["if-none-match"]);
+      return seen.length === 1
+        ? response({ values: { "content-type": "application/json", "cache-control": "max-age=1", etag: '"v1"' } })
+        : response({ status: 304, ok: false, values: { "cache-control": "max-age=60" }, text: "" });
+    }
+  });
+  assert.equal((await resolver.resolve(args)).outcome, "found");
+  time += 1001;
+  assert.equal((await resolver.resolve(args)).outcome, "found");
+  assert.deepEqual(seen, [undefined, '"v1"']);
+});
+
+test("rejects cross-origin, non-HTTPS and redirect responses", async () => {
+  let calls = 0;
+  const resolver = createKeyResolver({ fetchImpl: async () => { calls++; return response(); } });
+  assert.equal((await resolver.resolve({ ...args, jwksUrl: "https://other.example/keys" })).outcome, "invalid");
+  assert.equal((await resolver.resolve({ ...args, participantOrigin: "http://node.example" })).outcome, "invalid");
+  assert.equal(calls, 0);
+});
+
+test("rejects missing or overlong cache lifetime and unexpected content type", async () => {
+  for (const values of [
+    { "content-type": "application/json" },
+    { "content-type": "application/json", "cache-control": "max-age=301" },
+    { "content-type": "text/html", "cache-control": "max-age=60" }
+  ]) {
+    const resolver = createKeyResolver({ fetchImpl: async () => response({ values }) });
+    assert.equal((await resolver.resolve(args)).outcome, "invalid");
+  }
+});
+
+test("rejects duplicate kids, private material and malformed key profiles", async () => {
+  for (const candidate of [
+    { keys: [key, { ...key }] },
+    { keys: [{ ...key, d: "private" }] },
+    { keys: [{ ...key, crv: "X25519" }] },
+    { keys: [{ ...key, fep_status: "suspended" }] }
+  ]) {
+    const resolver = createKeyResolver({
+      fetchImpl: async () => response({ values: { "content-type": "application/json", "cache-control": "max-age=60" }, text: JSON.stringify(candidate) })
+    });
+    assert.equal((await resolver.resolve(args)).outcome, "invalid");
+  }
+});
+
+test("distinguishes unknown key from unavailable network", async () => {
+  const unknown = createKeyResolver({
+    fetchImpl: async () => response({ values: { "content-type": "application/json", "cache-control": "max-age=60" } })
+  });
+  assert.equal((await unknown.resolve({ ...args, kid: "missing" })).outcome, "unknown_key");
+  const offline = createKeyResolver({ fetchImpl: async () => { throw new Error("offline"); } });
+  assert.equal((await offline.resolve(args)).outcome, "unavailable");
+});
+
+test("rejects oversized JWKS response", async () => {
+  const resolver = createKeyResolver({
+    maxResponseBytes: 32,
+    fetchImpl: async () => response({ values: { "content-type": "application/json", "cache-control": "max-age=60" } })
+  });
+  assert.equal((await resolver.resolve(args)).outcome, "invalid");
+});
