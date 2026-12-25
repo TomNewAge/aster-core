@@ -92,6 +92,9 @@ def assert_bindings(header: dict, claims: dict, jwk: dict, record: dict, digest:
         raise ValueError("protected header members or key binding mismatch")
     if claims != expected_claims:
         raise ValueError("claim set or record identity binding mismatch")
+    revision = claims.get("revision")
+    if not isinstance(revision, int) or isinstance(revision, bool) or not 1 <= revision <= (2**53 - 1):
+        raise ValueError("revision must be a positive safe JSON integer")
     if (
         not isinstance(claims.get("iat"), int)
         or isinstance(claims.get("iat"), bool)
@@ -116,6 +119,8 @@ def main():
     verify_jcs_corpus()
     verify_encoding_corpus()
     record = read_json(FIXTURES / "record.json")
+    assert isinstance(record.get("revision"), int) and not isinstance(record.get("revision"), bool)
+    assert 1 <= record["revision"] <= (2**53 - 1), "revision must be a positive safe JSON integer"
     jwks = read_json(FIXTURES / "jwks.json")
     envelope = read_json(FIXTURES / "proof-envelope.json")
     assert len(jwks["keys"]) == 1
