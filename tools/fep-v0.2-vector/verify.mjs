@@ -173,7 +173,12 @@ const expectedByOperation = {
   wrong_jwk_type: 'unsupported_jwk_profile',
   wrong_jwk_algorithm: 'unsupported_jwk_profile',
   wrong_jwk_use: 'unsupported_jwk_profile',
-  missing_jwk_public_material: 'unsupported_jwk_profile'
+  missing_jwk_public_material: 'unsupported_jwk_profile',
+  wrong_issuer: 'issuer_mismatch',
+  wrong_subject: 'subject_mismatch',
+  wrong_publisher: 'publisher_mismatch',
+  wrong_revision: 'revision_mismatch',
+  wrong_record_digest: 'digest_mismatch'
 };
 assert.equal(negativeCorpus.cases.length, Object.keys(expectedByOperation).length, 'shared corpus must contain the complete expected operation set');
 for (const testCase of negativeCorpus.cases) {
@@ -220,6 +225,30 @@ for (const testCase of negativeCorpus.cases) {
     case 'missing_jwk_public_material': {
       const { x, ...withoutPublicMaterial } = jwk;
       assert.throws(() => validateEd25519VerificationJwk(withoutPublicMaterial));
+      break;
+    }
+    case 'wrong_issuer':
+    case 'wrong_subject':
+    case 'wrong_publisher':
+    case 'wrong_revision':
+    case 'wrong_record_digest': {
+      const claimKey = {
+        wrong_issuer: 'iss',
+        wrong_subject: 'sub',
+        wrong_publisher: 'publisher_id',
+        wrong_revision: 'revision',
+        wrong_record_digest: 'record_digest'
+      }[testCase.operation];
+      const negativeKey = await importJWK(negativeCorpus.claim_binding_jwk, 'EdDSA');
+      const verified = await compactVerify(testCase.proof_jws, negativeKey, { algorithms: ['EdDSA'] });
+      const signedClaims = parseJsonRejectDuplicateMembers(new TextDecoder().decode(verified.payload));
+      assert.notEqual(signedClaims[claimKey], ({
+        iss: 'https://participant-a.example',
+        sub: record.id,
+        publisher_id: record.publisher.id,
+        revision: record.revision,
+        record_digest: digest
+      })[claimKey], testCase.id + ' must contain the intended signed claim mismatch');
       break;
     }
     default:
