@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync, sign, verify, createPublicKey } from 'node:crypto';
+import { createServer } from 'node:http';
+import { spawnSync } from 'node:child_process';
+import canonicalize from 'canonicalize';
+
+const b64 = (bytes) => Buffer.from(bytes).toString('base64url');
+const digestOf = (record) => b64(createHash('sha256').update(canonicalize(record), 'utf8').digest());
+
+function createParticipant(name, publisher, kid) {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const jwk = { ...publicKey.export({ format: 'jwk' }), use: 'sig', alg: 'EdDSA', kid,
+    fep_status: 'active', fep_not_before: '2026-01-01T00:00:00Z',
+    fep_not_after: '2027-12-31T23:59:59Z' };
+  const record = {
+    created_at: '2026-12-01T00:00:00Z',
+    id: 'https://' + name + '.example/records/initiative/001',
+    language: 'en',
+    publisher: { id: 'https://' + publisher + '.example/org', name: 'Ephemeral Test Publisher' },
+    revision: 1, schema_version: '0.1', status: 'active',
+    summary: 'Ephemeral HTTP federation integration record.',
+    title: 'Federated test initiative', type: 'initiative',
+    updated_at: '2026-12-02T00:00:00Z', visibility: 'public'
+  };
+  const header = { alg: 'EdDSA', kid, typ: 'ASTER-FEP-RECORD-PROOF' };
+  const claims = { iat: 1796083200, iss: 'https://' + name + '.example',
+    protocol: 'aster-fep', protocol_version: '0.2',
+    publisher_id: record.publisher.id, record_digest: digestOf(record),
+    revision: record.revision, sub: record.id };
+  const protectedPart = b64(Buffer.from(canonicalize(header)));
+  const payloadPart = b64(Buffer.from(canonicalize(claims)));
+  const signingInput = Buffer.from(protectedPart + '.' + payloadPart, 'ascii');
+  const token = protectedPart + '.' + payloadPart + '.' + b64(sign(null, signingInput, privateKey));
+  return { origin: 'https://' + name + '.example', jwk, record, token };
+}
+
+function verifyProof(origin, jwk, envelope) {
+  assert.equal(envelope.protocol, 'aster-fep');
+  assert.equal(envelope.protocol_version, '0.2');
+  assert.equal(envelope.proof.profile, 'fep-record-jws-0.2');
+  const [protectedPart, payloadPart, signaturePart] = envelope.proof.jws.split('.');
+  assert(protectedPart && payloadPart && signaturePart, 'compact JWS must have three segments');
+  const headerBytes = Buffer.from(protectedPart, 'base64url');
+  const claimsBytes = Buffer.from(payloadPart, 'base64url');
+  const header = JSON.parse(headerBytes.toString('utf8'));
+  const claims = JSON.parse(claimsBytes.toString('utf8'));
+  assert.equal(canonicalize(header), headerBytes.toString('utf8'));
+  assert.equal(canonicalize(claims), claimsBytes.toString('utf8'));
+  assert.deepEqual(header, { alg: 'EdDSA', kid: jwk.kid, typ: 'ASTER-FEP-RECORD-PROOF' });
+  assert.deepEqual(Object.keys(claims).sort(),
+    ['iat','iss','protocol','protocol_version','publisher_id','record_digest','revision','sub'].sort());
+  assert.equal(claims.iss, origin);
+  assert.equal(claims.sub, envelope.record.id);
+  assert.equal(claims.publisher_id, envelope.record.publisher.id);
+  assert.equal(claims.revision, envelope.record.revision);
+  assert.equal(claims.record_digest, digestOf(envelope.record));
+  assert.equal(claims.protocol, 'aster-fep');
+  assert.equal(claims.protocol_version, '0.2');
+  assert(verify(null, Buffer.from(protectedPart + '.' + payloadPart, 'ascii'),
+    createPublicKey({ key: jwk, format: 'jwk' }), Buffer.from(signaturePart, 'base64url')));
+}
+
+function sendJson(res, status, value, headers = {}) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...headers });
+  res.end(JSON.stringify(value));
+}
+
+async function startParticipant(name, publisher, kid) {
+  const participant = createParticipant(name, publisher, kid);
+  const server = createServer((req, res) => {
+    const base = 'http://' + req.headers.host;
+    if (req.method !== 'GET') return sendJson(res, 405, { error: { code: 'invalid_request', message: 'GET only', request_id: 'http-test' } });
+    if (req.url === '/.well-known/humanity-federation') {
+      return sendJson(res, 200, { protocol: 'aster-fep',
+        participant: { id: participant.origin, name: name },
+        supported_protocol_versions: ['0.2'], proof_profiles: ['fep-record-jws-0.2'],
+        keys_endpoint: base + '/.well-known/aster-fep-jwks.json' });
+    }
+    if (req.url === '/.well-known/aster-fep-jwks.json') {
+      return sendJson(res, 200, { keys: [participant.jwk] }, { 'cache-control': 'public, max-age=60' });
+    }
+    if (req.url === '/federation/v2/records') {
+      return sendJson(res, 200, { protocol: 'aster-fep', protocol_version: '0.2',
+        items: [{ key: 'initiative-001', record_url: base + '/federation/v2/records/initiative-001',
+          id: participant.record.id, type: 'initiative', revision: 1,
+          updated_at: participant.record.updated_at, proof_profile: 'fep-record-jws-0.2' }],
+        next_cursor: null });
+    }
+    if (req.url === '/federation/v2/records/initiative-001') {
+      return sendJson(res, 200, { protocol: 'aster-fep', protocol_version: '0.2',
+        record: participant.record, proof: { profile: 'fep-record-jws-0.2', jws: participant.token } });
+    }
+    return sendJson(res, 404, { error: { code: 'record_not_found', message: 'Not found', request_id: 'http-test' } });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  return { participant, server, base: 'http://127.0.0.1:' + address.port };
+}
+
+async function retrieveAndVerify(peer, label) {
+  const discoveryResponse = await fetch(peer.base + '/.well-known/humanity-federation');
+  assert.equal(discoveryResponse.status, 200);
+  const discovery = await discoveryResponse.json();
+  assert.equal(discovery.protocol, 'aster-fep');
+  assert(discovery.supported_protocol_versions.includes('0.2'));
+  assert(discovery.proof_profiles.includes('fep-record-jws-0.2'));
+  const keysUrl = new URL(discovery.keys_endpoint);
+  assert.equal(keysUrl.origin, peer.base, 'JWKS must be same-origin');
+  const keysResponse = await fetch(keysUrl);
+  assert.equal(keysResponse.status, 200);
+  assert.match(keysResponse.headers.get('cache-control') || '', /max-age=([0-9]+)/);
+  const maxAge = Number((keysResponse.headers.get('cache-control').match(/max-age=([0-9]+)/) || [])[1]);
+  assert(maxAge <= 300, 'JWKS cache lifetime must not exceed 300 seconds');
+  const jwks = await keysResponse.json();
+  assert.equal(jwks.keys.length, 1);
+  const listResponse = await fetch(peer.base + '/federation/v2/records');
+  assert.equal(listResponse.status, 200);
+  const listing = await listResponse.json();
+  assert.equal(listing.protocol, 'aster-fep');
+  assert.equal(listing.protocol_version, '0.2');
+  assert.equal(listing.items.length, 1);
+  assert.equal(listing.items[0].proof_profile, 'fep-record-jws-0.2');
+  const recordUrl = new URL(listing.items[0].record_url);
+  assert.equal(recordUrl.origin, peer.base);
+  const recordResponse = await fetch(recordUrl);
+  assert.equal(recordResponse.status, 200);
+  const envelope = await recordResponse.json();
+  const origin = discovery.participant.id;
+  const jwk = jwks.keys.find((key) => key.kid === envelope.proof.jws.split('.')[0] ? false : key.kid === JSON.parse(Buffer.from(envelope.proof.jws.split('.')[0], 'base64url')).kid);
+  assert(jwk, 'proof kid must resolve in freshly retrieved JWKS');
+  verifyProof(origin, jwk, envelope);
+  const python = spawnSync('python', ['tools/fep-v0.2-python-vector/cross_verify.py'], {
+    input: JSON.stringify({ origin, jwk, record: envelope.record, token: envelope.proof.jws }),
+    encoding: 'utf8'
+  });
+  assert.equal(python.status, 0, python.stderr || 'independent Python verifier rejected HTTP-fetched proof');
+  console.log('PASS: ' + label + ' discovery, same-origin JWKS, public list and signed record retrieved over HTTP');
+  console.log('PASS: Node and independent Python verifiers accepted ' + label + ' record proof');
+}
+
+const a = await startParticipant('participant-a', 'publisher-a', 'a-http-ephemeral-1');
+const b = await startParticipant('participant-b', 'publisher-b', 'b-http-ephemeral-1');
+try {
+  await retrieveAndVerify(a, 'Participant A');
+  await retrieveAndVerify(b, 'Participant B');
+  console.log('PASS: two distinct localhost HTTP origins completed bidirectional FEP 0.2 proof verification');
+  console.log('NOTE: localhost integration only; not a production HTTPS, DNS, SSRF or independent-operator test');
+} finally {
+  await Promise.all([new Promise((resolve) => a.server.close(resolve)), new Promise((resolve) => b.server.close(resolve))]);
+}
