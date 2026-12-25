@@ -159,6 +159,59 @@ const tamperedDigest = createHash('sha256')
   .digest('base64url');
 assert.notEqual(tamperedDigest, claims.record_digest, 'tampering must change the digest');
 
+
+const negativeCorpus = JSON.parse(readFileSync('../../tests/fixtures/fep-v0.2-negative-cases-1.0.json', 'utf8'));
+assert.equal(negativeCorpus.corpus_version, '1.0');
+for (const testCase of negativeCorpus.cases) {
+  switch (testCase.operation) {
+    case 'alter_record_title': {
+      const altered = { ...record, title: 'Altered after signing' };
+      const alteredDigest = createHash('sha256').update(Buffer.from(canonicalize(altered), 'utf8')).digest('base64url');
+      assert.notEqual(alteredDigest, claims.record_digest);
+      break;
+    }
+    case 'alter_signature_byte': {
+      const changed = (signaturePart.startsWith('A') ? 'B' : 'A') + signaturePart.slice(1);
+      await assert.rejects(compactVerify(protectedPart + '.' + payloadPart + '.' + changed, publicKey, { algorithms: ['EdDSA'] }));
+      break;
+    }
+    case 'duplicate_payload_member':
+      assert.throws(() => parseJsonRejectDuplicateMembers('{"iss":"one","iss":"two"}'), /Duplicate object member/);
+      break;
+    case 'unsupported_algorithm_none': {
+      const header = Buffer.from(JSON.stringify({ ...rawHeader, alg: 'none' })).toString('base64url');
+      await assert.rejects(compactVerify(header + '.' + payloadPart + '.' + signaturePart, publicKey, { algorithms: ['EdDSA'] }));
+      break;
+    }
+    case 'wrong_jwk_curve_x25519':
+      assert.throws(() => validateEd25519VerificationJwk({ ...jwk, crv: 'X25519' }));
+      break;
+    case 'malformed_compact_segment_count':
+      await assert.rejects(compactVerify('one.two', publicKey, { algorithms: ['EdDSA'] }));
+      break;
+    case 'invalid_base64url_character':
+      assert.throws(() => decodeBase64UrlJson('!.', 'shared negative case'));
+      break;
+    case 'wrong_jwk_type':
+      assert.throws(() => validateEd25519VerificationJwk({ ...jwk, kty: 'EC' }));
+      break;
+    case 'wrong_jwk_algorithm':
+      assert.throws(() => validateEd25519VerificationJwk({ ...jwk, alg: 'ES256' }));
+      break;
+    case 'wrong_jwk_use':
+      assert.throws(() => validateEd25519VerificationJwk({ ...jwk, use: 'enc' }));
+      break;
+    case 'missing_jwk_public_material': {
+      const { x, ...withoutPublicMaterial } = jwk;
+      assert.throws(() => validateEd25519VerificationJwk(withoutPublicMaterial));
+      break;
+    }
+    default:
+      assert.fail('Unknown shared corpus operation: ' + testCase.operation);
+  }
+}
+console.log('PASS: shared negative corpus ' + negativeCorpus.corpus_version + ' (' + negativeCorpus.cases.length + ' cases)');
+
 console.log('PASS: independent Node JCS digest matches the published vector');
 console.log('PASS: jose compactVerify accepts the Ed25519 JWS');
 console.log('PASS: issuer, publisher, subject, revision and digest bindings match');
