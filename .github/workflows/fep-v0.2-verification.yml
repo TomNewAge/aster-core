@@ -1,0 +1,31 @@
+name: FEP 0.2 Verification Engine Tests
+
+on:
+  push:
+    branches:
+      - docs/adr-0009-hybrid-federated-trust
+    paths:
+      - "tools/fep-v0.2-verification/**"
+      - "tools/fep-v0.2-key-resolver/**"
+      - "tools/fep-v0.2-key-policy/**"
+      - ".github/workflows/fep-v0.2-verification.yml"
+  pull_request:
+    paths:
+      - "tools/fep-v0.2-verification/**"
+      - "tools/fep-v0.2-key-resolver/**"
+      - "tools/fep-v0.2-key-policy/**"
+      - ".github/workflows/fep-v0.2-verification.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run isolated verification engine tests
+        run: node --test tools/fep-v0.2-verification/verify.test.mjs
