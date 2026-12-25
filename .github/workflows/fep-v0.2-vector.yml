@@ -10,6 +10,7 @@ on:
     branches:
       - foundation/open-source-v1
       - feature/fep-v0.2-design
+      - docs/adr-0009-hybrid-federated-trust
     paths:
       - 'docs/protocols/examples/v0.2/**'
       - 'tools/fep-v0.2-vector/**'
