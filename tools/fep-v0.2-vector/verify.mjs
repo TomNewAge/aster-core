@@ -157,7 +157,7 @@ console.log('PASS: an altered JWS payload is rejected');
 
 function parseStrictJson(source) {
   let index = 0;
-  const whitespace = () => { while (/\\s/.test(source[index] ?? '') && index < source.length) index++; };
+  const whitespace = () => { while (/\s/.test(source[index] ?? '') && index < source.length) index++; };
   function stringToken() {
     const start = index;
     if (source[index++] !== '"') throw new Error('expected JSON string');
@@ -200,7 +200,7 @@ function parseStrictJson(source) {
     }
     if (ch === '"') return stringToken();
     const rest = source.slice(index);
-    const match = /^(?:true|false|null|-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)/.exec(rest);
+    const match = /^(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\\d+)?)/.exec(rest);
     if (!match) throw new Error('invalid JSON value');
     index += match[0].length;
     return match[0];
