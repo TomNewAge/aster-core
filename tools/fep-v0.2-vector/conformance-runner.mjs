@@ -18,11 +18,11 @@ const fixtures = fixturePaths.map((path) => ({
 }));
 
 const suites = [
-  { case_id: 'NODE-VECTOR-01', name: 'Node published vector and binding corpus', command: 'node', args: ['verify.mjs'], cwd: 'tools/fep-v0.2-vector' },
+  { case_id: 'NODE-VECTOR-01', name: 'Node published vector and binding corpus', command: 'node', args: ['tools/fep-v0.2-vector/verify.mjs'] },
   { case_id: 'PYTHON-VECTOR-01', name: 'Python published vector and binding corpus', command: 'python', args: ['tools/fep-v0.2-python-vector/verify.py'] },
   { case_id: 'GO-VECTOR-01', name: 'Go published vector and shared corpora', command: 'go', args: ['run', './tools/fep-v0.2-go-vector'] },
-  { case_id: 'CROSS-RUNTIME-01', name: 'Bidirectional Node/Python participant exchange', command: 'node', args: ['cross-participant.mjs'], cwd: 'tools/fep-v0.2-vector' },
-  { case_id: 'HTTP-FEDERATION-01', name: 'Two-origin localhost federation integration', command: 'node', args: ['http-federation.mjs'], cwd: 'tools/fep-v0.2-vector' }
+  { case_id: 'CROSS-RUNTIME-01', name: 'Bidirectional Node/Python participant exchange', command: 'node', args: ['tools/fep-v0.2-vector/cross-participant.mjs'] },
+  { case_id: 'HTTP-FEDERATION-01', name: 'Two-origin localhost federation integration', command: 'node', args: ['tools/fep-v0.2-vector/http-federation.mjs'] }
 ];
 
 const results = [];
