@@ -22,8 +22,13 @@ A release candidate is not conformant until all applicable cases below pass in t
 | JWS-03 | Signature | Wrong key, algorithm or malformed segment | Invalid |
 | JWS-04 | Header | Unknown protected header or jku, x5u, jwk, crit, b64 | Rejected |
 | JWS-05 | Claims | Unknown claim or missing required claim | Rejected |
-| BIND-01 | Binding | Wrong issuer, subject or publisher ID | Invalid |
-| BIND-02 | Binding | Wrong revision or record digest | Invalid |
+| JWS-06 | Claims | Boolean, fractional or unsafe-integer iat | Rejected |
+| BIND-ISS-01 | Binding | Wrong issuer | Rejected |
+| BIND-SUB-01 | Binding | Wrong subject | Rejected |
+| BIND-PUB-01 | Binding | Wrong publisher ID | Rejected |
+| BIND-REV-01 | Binding | Wrong revision | Rejected |
+| BIND-DIG-01 | Binding | Wrong record digest | Rejected |
+| KEY-KID-01 | Key selection | Unknown kid | Rejected |
 | KEY-01 | Lifecycle | Active key within validity interval | Eligible |
 | KEY-02 | Lifecycle | Retired key within validity interval | Verify only; never sign |
 | KEY-03 | Lifecycle | Revoked key, including cached key | Revoked; never valid |
@@ -40,6 +45,12 @@ A release candidate is not conformant until all applicable cases below pass in t
 | COMP-01 | Compatibility | Existing FEP 0.1.1 fixture/client | Unchanged behavior |
 | FED-01 | Federation | Participant A record verified by independent B | Valid |
 | FED-02 | Federation | Different implementation verifies same fixture | Same outcome |
+
+## Current verifier coverage
+
+The Node and Python vector verifiers each exercise the same core identity-binding rejection set: wrong issuer, subject, publisher ID, revision, record digest, unknown kid, and unexpected protected-header member. Both also reject unexpected claims; Python additionally exercises a missing required publisher claim. These are local negative checks against the binding-validation functions, distinct from signature-tampering checks, which independently prove that altered signed payloads fail cryptographic verification.
+
+This coverage statement describes code present in the repository; it is not a claim that the latest commit has passed CI. Record execution evidence below only after the corresponding workflow has completed successfully.
 
 ## Required evidence
 
