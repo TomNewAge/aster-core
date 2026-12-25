@@ -1,0 +1,41 @@
+{
+  "profile": "fep-record-jws-0.2",
+  "cases": [
+    {
+      "id": "JCS-NUMBER-DECIMAL",
+      "input": "{\"n\":333333333.33333329}",
+      "canonical": "{\"n\":333333333.3333333}",
+      "expected": "valid"
+    },
+    {
+      "id": "JCS-NUMBER-EXP-POS",
+      "input": "{\"n\":1e30}",
+      "canonical": "{\"n\":1e+30}",
+      "expected": "valid"
+    },
+    {
+      "id": "JCS-NUMBER-EXP-NEG",
+      "input": "{\"n\":0.002}",
+      "canonical": "{\"n\":0.002}",
+      "expected": "valid"
+    },
+    {
+      "id": "JCS-NUMBER-SHORT",
+      "input": "{\"n\":4.50}",
+      "canonical": "{\"n\":4.5}",
+      "expected": "valid"
+    },
+    {
+      "id": "JCS-KEY-ORDER",
+      "input": "{\"ä\":1,\"z\":2}",
+      "canonical": "{\"z\":2,\"ä\":1}",
+      "expected": "valid"
+    },
+    {
+      "id": "JCS-STRING-ESCAPES",
+      "input": "{\"text\":\"<>&/\",\"line\":\"\\n\"}",
+      "canonical": "{\"line\":\"\\n\",\"text\":\"<>&/\"}",
+      "expected": "valid"
+    }
+  ]
+}
