@@ -83,7 +83,15 @@ func decodeObject(data []byte) (object, error) {
 	return value, nil
 }
 
+func safePositiveInteger(value any) bool {
+	number, ok := value.(json.Number)
+	if !ok { return false }
+	integer, err := number.Int64()
+	return err == nil && integer >= 1 && integer <= 9007199254740991
+}
+
 func validateBindings(header, claims, jwk, record object, digest string) error {
+	if !safePositiveInteger(record["revision"]) { return errors.New("revision must be a positive safe JSON integer") }
 	expectedHeader := object{"alg":"EdDSA", "kid":jwk["kid"], "typ":"ASTER-FEP-RECORD-PROOF"}
 	h1, _ := canonical(header); h2, _ := canonical(expectedHeader)
 	if string(h1) != string(h2) { return errors.New("protected header mismatch") }
@@ -98,6 +106,7 @@ func validateBindings(header, claims, jwk, record object, digest string) error {
 	if f, err := iat.Float64(); err != nil || math.Abs(f) > 9007199254740991 || math.Trunc(f) != f { return errors.New("iat must be a safe integer") }
 	expected["iat"] = iat
 	actualBytes, _ := canonical(claims); expectedBytes, _ := canonical(expected)
+	if !safePositiveInteger(claims["revision"]) { return errors.New("revision must be a positive safe JSON integer") }
 	if string(actualBytes) != string(expectedBytes) { return errors.New("claim set or binding mismatch") }
 	return nil
 }
