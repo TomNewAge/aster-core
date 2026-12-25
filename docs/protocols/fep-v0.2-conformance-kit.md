@@ -50,7 +50,7 @@ python -m pip install -r tools/fep-v0.2-python-vector/requirements.txt
 
 npm --prefix tools/fep-v0.2-vector run verify
 python tools/fep-v0.2-python-vector/verify.py
-go run ./tools/fep-v0.2-go-vector
+GO111MODULE=off go run ./tools/fep-v0.2-go-vector
 npm --prefix tools/fep-v0.2-vector run verify-cross-participant
 npm --prefix tools/fep-v0.2-vector run verify-http-federation
 node tools/fep-v0.2-vector/conformance-runner.mjs fep-v0.2-conformance-report.json
