@@ -18,7 +18,7 @@ The minimum portable fixture bundle is:
 - `examples/v0.2/jwks.json` — public Ed25519 verification key and lifecycle metadata.
 - `examples/v0.2/proof-envelope.json` — published compact-JWS proof.
 - `examples/v0.2/conformance-key-outcomes.json` — key lifecycle outcome cases and fixed evaluation instant.
-- `examples/v0.2/conformance-proof-bindings.json` — negative identity, claim and protected-header mutations.
+- `examples/v0.2/conformance-proof-bindings.json` — negative identity, claim and protected-header mutations.\n- `examples/v0.2/conformance-encoding.json` — shared Base64URL, UTF-8 and malformed JSON cases.
 - `examples/v0.2/conformance-report.schema.json` — machine-readable report schema.
 
 The fixtures contain public test material only. They are not production credentials.
@@ -34,7 +34,7 @@ An independent verifier MUST:
 5. Verify the compact JWS using a maintained JOSE implementation restricted to EdDSA/Ed25519.
 6. Enforce exact protected-header members and exact required claim set.
 7. Enforce issuer, subject, publisher, revision and digest bindings.
-8. Execute every applicable case in both shared conformance corpora.
+8. Execute every applicable case in all shared conformance corpora.
 9. Fail closed for invalid, unknown, revoked, expired and unavailable states.
 10. Emit an execution report that identifies implementation/runtime, fixture SHA-256 values, expected and actual outcomes, execution time and environment.
 
@@ -56,13 +56,13 @@ npm --prefix tools/fep-v0.2-vector run verify-http-federation
 node tools/fep-v0.2-vector/conformance-runner.mjs fep-v0.2-conformance-report.json
 ```
 
-The runner invokes the Node vector, Python vector, Go vector, bidirectional Node/Python participant exchange and localhost HTTP federation suite. It exits non-zero if any suite fails. The report is suite-level evidence; it does not claim per-case execution results unless those are separately emitted by a verifier.
+The runner invokes the Node vector, Python vector, Go vector, shared encoding corpus, bidirectional Node/Python participant exchange and localhost HTTP federation suite. It exits non-zero if any suite fails. The report is suite-level evidence; it does not claim per-case execution results unless those are separately emitted by a verifier.
 
 ## Independent implementation procedure
 
 An external team should:
 
-1. Copy the six fixture files and this guide into its own test project.
+1. Copy the seven fixture files and this guide into its own test project.
 2. Verify fixture hashes against the values published in its chosen immutable source revision.
 3. Implement the minimum verifier requirements without importing ASTER-CORE verifier code.
 4. Run all positive and negative fixtures.
@@ -92,6 +92,6 @@ A future certification programme would require governance, versioned test vector
 ## Known limitations
 
 - The Go verifier uses Go's standard-library JSON encoder for the published fixture's limited data model. It is not a general RFC 8785 implementation and MUST NOT be used as evidence for JCS edge-case coverage.
-- The current shared proof-binding corpus applies mutations to parsed claims/header objects and checks binding validators. It does not independently generate a freshly signed JWS for every mutated claim/header case.
+- Duplicate JSON member rejection is not yet exercised by one shared cross-language corpus; the Python verifier has a local duplicate-member check, but equivalent Node and Go coverage remains outstanding.\n- The current shared proof-binding corpus applies mutations to parsed claims/header objects and checks binding validators. It does not independently generate a freshly signed JWS for every mutated claim/header case.
 - The Node/Python cross-participant harness uses ephemeral keys and a subprocess boundary. The HTTP harness uses localhost origins. Neither is a test of independently operated production services.
 - Passing these tests does not establish resistance to all SSRF, DNS rebinding, JOSE parser differential, cache intermediary or deployment threats. Deployment-specific security review remains required.
