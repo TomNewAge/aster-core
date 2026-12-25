@@ -138,6 +138,8 @@ class InteroperabilityTests(unittest.TestCase):
             "wrong_record_digest": "digest_mismatch",
         }
         self.assertEqual(len(corpus["cases"]), len(expected_by_operation))
+        self.assertEqual(len({case["operation"] for case in corpus["cases"]}), len(corpus["cases"]), "shared corpus operations must be unique")
+        self.assertEqual(len({case["id"] for case in corpus["cases"]}), len(corpus["cases"]), "shared corpus IDs must be unique")
         for case in corpus["cases"]:
             operation = case["operation"]
             with self.subTest(case_id=case["id"], operation=operation):
