@@ -89,6 +89,8 @@ try {
   const A = await startNode(definitions[0]);
   const B = await startNode(definitions[1]);
   const [recordA, recordB] = await Promise.all([getRecord(A), getRecord(B)]);
+  Object.assign(A, recordA);
+  Object.assign(B, recordB);
 
   // Independent processes serve their own JWKS over separate loopback HTTP listeners.
   const resolverA = resolverFor(B, [anchorFor(B)]);
