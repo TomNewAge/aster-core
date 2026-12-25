@@ -10,30 +10,14 @@ import unittest
 import rfc8785
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-RECORD = {
-    "created_at": "2026-12-01T00:00:00Z",
-    "id": "https://participant-a.example/records/initiative/001",
-    "language": "en",
-    "publisher": {
-        "id": "https://publisher.example/organisation",
-        "name": "Synthetic Publisher"
-    },
-    "revision": 1,
-    "schema_version": "0.1",
-    "status": "active",
-    "summary": "Synthetic FEP 0.2 interoperability fixture.",
-    "title": "Example initiative",
-    "type": "initiative",
-    "updated_at": "2026-12-02T00:00:00Z",
-    "visibility": "public"
-}
-EXPECTED_DIGEST = "NbkCeHQzqj_ieM2vmMhCglFBTSC9g6YvCaTwCZUgvuQ"
-EXPECTED_JWS = "eyJhbGciOiJFZERTQSIsImtpZCI6InBhcnRpY2lwYW50LWEtdGVzdC1rZXktMSIsInR5cCI6IkFTVEVSLUZFUC1SRUNPUkQtUFJPT0YifQ.eyJpYXQiOjE3OTYwODMyMDAsImlzcyI6Imh0dHBzOi8vcGFydGljaXBhbnQtYS5leGFtcGxlIiwicHJvdG9jb2wiOiJhc3Rlci1mZXAiLCJwcm90b2NvbF92ZXJzaW9uIjoiMC4yIiwicHVibGlzaGVyX2lkIjoiaHR0cHM6Ly9wdWJsaXNoZXIuZXhhbXBsZS9vcmdhbmlzYXRpb24iLCJyZWNvcmRfZGlnZXN0IjoiTmJrQ2VIUXpxal9pZU0ydm1NaENnbEZCVFNDOWc2WXZDYVR3Q1pVZ3Z1USIsInJldmlzaW9uIjoxLCJzdWIiOiJodHRwczovL3BhcnRpY2lwYW50LWEuZXhhbXBsZS9yZWNvcmRzL2luaXRpYXRpdmUvMDAxIn0.fnM0m-4YszNFMkAb0ionqkdb64y77sZfLXLzaWAaMrtaeiHPlus4Q8j3AUVBND9kMQNAxyMyPclNqqulr_ehCA"
-JWK = {
-    "kty": "OKP", "crv": "Ed25519", "use": "sig", "alg": "EdDSA",
-    "kid": "participant-a-test-key-1",
-    "x": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
-}
+from pathlib import Path
+
+FIXTURE_PATH = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "fep-v0.2-interoperability-vector-1.0.json"
+FIXTURE = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+RECORD = FIXTURE["record"]
+EXPECTED_DIGEST = FIXTURE["expected_digest"]
+EXPECTED_JWS = FIXTURE["proof_jws"]
+JWK = FIXTURE["jwk"]
 
 def reject_duplicate_pairs(pairs):
     result = {}
