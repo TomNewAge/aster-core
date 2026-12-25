@@ -126,7 +126,7 @@ The participant MUST publish a replacement key before using it. Planned rotation
 
 A successful JWKS response MUST include `Cache-Control: public, max-age=N` where `0 <= N <= 300`. Consumers MUST NOT use a key set after its freshness lifetime without successful revalidation.
 
-If revalidation fails after expiry, the result is `unavailable`. Consumers MUST NOT use stale keys to produce a `valid` result. A successfully revalidated response that marks a key revoked MUST immediately invalidate cached verification eligibility for that key.
+If revalidation fails after expiry, the result is `unavailable`. Consumers MUST NOT use stale keys to produce a `valid` result. A successfully revalidated response that marks a key revoked MUST immediately invalidate cached verification eligibility for that key. Once a consumer has successfully observed a key as revoked, it MUST treat that `(participant, kid)` as revoked for all subsequent verification decisions and MUST NOT restore eligibility from a later JWKS response that reports the key as active or retired. Consumers MUST retain this revocation tombstone for at least as long as they retain any verification state or proof that could refer to that key; persistent implementations MUST preserve it across restart.
 
 This bounds compliant cache-based revocation visibility by the advertised freshness lifetime, at most five minutes; it does not promise instantaneous revocation across all intermediaries.
 
