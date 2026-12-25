@@ -36,6 +36,48 @@
       "input": "{\"text\":\"<>&/\",\"line\":\"\\n\"}",
       "canonical": "{\"line\":\"\\n\",\"text\":\"<>&/\"}",
       "expected": "valid"
+    },
+    {
+      "id": "JCS-NUMBER-NEGATIVE-ZERO",
+      "input": "{\"n\":-0}",
+      "canonical": "{\"n\":0}",
+      "expected": "valid"
+    },
+    {
+      "id": "JCS-NUMBER-EXP-LOWER-BOUND",
+      "input": "{\"n\":0.000001}",
+      "canonical": "{\"n\":0.000001}",
+      "expected": "valid"
+    },
+    {
+      "id": "JCS-NUMBER-EXP-LOWER-OUT",
+      "input": "{\"n\":1e-7}",
+      "canonical": "{\"n\":1e-7}",
+      "expected": "valid"
+    },
+    {
+      "id": "JCS-NUMBER-UPPER-BOUND",
+      "input": "{\"n\":100000000000000000000}",
+      "canonical": "{\"n\":100000000000000000000}",
+      "expected": "valid"
+    },
+    {
+      "id": "JCS-NUMBER-UPPER-OUT",
+      "input": "{\"n\":1e21}",
+      "canonical": "{\"n\":1e+21}",
+      "expected": "valid"
+    },
+    {
+      "id": "JCS-NUMBER-SAFE-INT",
+      "input": "{\"n\":9007199254740991}",
+      "canonical": "{\"n\":9007199254740991}",
+      "expected": "valid"
+    },
+    {
+      "id": "JCS-NUMBER-ROUNDING",
+      "input": "{\"n\":333333333.33333329}",
+      "canonical": "{\"n\":333333333.3333333}",
+      "expected": "valid"
     }
   ]
 }
