@@ -81,18 +81,15 @@
         {
           "if": {
             "properties": {
-              "fep_status": {
-                "const": "revoked"
-              }
+              "fep_status": { "const": "revoked" }
             },
-            "required": [
-              "fep_status"
-            ]
+            "required": ["fep_status"]
           },
           "then": {
-            "required": [
-              "fep_revoked_at"
-            ]
+            "required": ["fep_revoked_at"]
+          },
+          "else": {
+            "not": { "required": ["fep_revoked_at"] }
           }
         }
       ]
