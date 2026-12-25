@@ -6,6 +6,7 @@ on:
       - docs/adr-0009-hybrid-federated-trust
     paths:
       - "tools/fep-v0.2-key-policy/**"
+      - "tests/fixtures/fep-v0.2-key-lifecycle-cases-1.0.json"
       - ".github/workflows/fep-v0.2-key-policy.yml"
   pull_request:
     paths:
