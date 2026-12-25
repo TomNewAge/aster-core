@@ -180,21 +180,36 @@ async function retrieveAndVerify(peer, label) {
 
 function createJwksCache() {
   let entry = null;
+  const observedRevocations = new Map();
+  const applyRevocationTombstones = (keys) => keys.map((key) => {
+    const revokedAt = observedRevocations.get(key.kid);
+    return revokedAt
+      ? { ...key, fep_status: 'revoked', fep_revoked_at: revokedAt }
+      : key;
+  });
   return {
     async get(fetchJwks, now) {
-      if (entry && now < entry.expiresAt) return { outcome: 'fresh', keys: entry.keys };
+      if (entry && now < entry.expiresAt) {
+        return { outcome: 'fresh', keys: applyRevocationTombstones(entry.keys) };
+      }
       try {
         const response = await fetchJwks();
         if (!response.ok) throw new Error('JWKS revalidation failed');
         const cacheControl = response.headers.get('cache-control') || '';
-        const match = cacheControl.match(/(?:^|,)\s*max-age=(\d+)(?:\s*,|$)/i);
+        const match = cacheControl.match(/(?:^|,)\\s*max-age=(\\d+)(?:\\s*,|$)/i);
         if (!match) throw new Error('missing max-age');
         const maxAge = Number(match[1]);
         if (maxAge > 300) throw new Error('max-age exceeds 300 seconds');
         const body = await response.json();
         if (!Array.isArray(body.keys)) throw new Error('invalid JWKS body');
-        entry = { keys: body.keys, expiresAt: now + maxAge * 1000 };
-        return { outcome: 'revalidated', keys: entry.keys };
+        for (const key of body.keys) {
+          if (key.fep_status === 'revoked' && typeof key.kid === 'string') {
+            observedRevocations.set(key.kid, key.fep_revoked_at);
+          }
+        }
+        const keys = applyRevocationTombstones(body.keys);
+        entry = { keys, expiresAt: now + maxAge * 1000 };
+        return { outcome: 'revalidated', keys };
       } catch {
         entry = null;
         return { outcome: 'unavailable', keys: [] };
