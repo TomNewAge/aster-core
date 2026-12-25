@@ -48,6 +48,8 @@ A release candidate is not conformant until all applicable cases below pass in t
 
 ## Current verifier coverage
 
+A bidirectional cross-participant harness now generates fresh Ed25519 key pairs at runtime for two distinct participant origins. The Node participant signs a record that the Python participant verifies; the Python participant then signs its own record, which Node verifies. Private keys remain in process memory and are neither committed nor written to fixtures. The harness exchanges public JWKs, record objects and compact proofs through a subprocess boundary; it is a local cross-runtime federation simulation, not yet an HTTP-origin integration test.
+
 The Node and Python vector verifiers each exercise the same core identity-binding rejection set: wrong issuer, subject, publisher ID, revision, record digest, unknown kid, and unexpected protected-header member. Both also reject unexpected claims; Python additionally exercises a missing required publisher claim. These are local negative checks against the binding-validation functions, distinct from signature-tampering checks, which independently prove that altered signed payloads fail cryptographic verification.
 
 This coverage statement describes code present in the repository; it is not a claim that the latest commit has passed CI. Record execution evidence below only after the corresponding workflow has completed successfully.
