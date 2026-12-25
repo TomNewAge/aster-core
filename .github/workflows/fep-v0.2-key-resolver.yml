@@ -1,0 +1,29 @@
+name: FEP 0.2 Key Resolver Tests
+
+on:
+  push:
+    branches:
+      - docs/adr-0009-hybrid-federated-trust
+    paths:
+      - "tools/fep-v0.2-key-resolver/**"
+      - ".github/workflows/fep-v0.2-key-resolver.yml"
+  pull_request:
+    paths:
+      - "tools/fep-v0.2-key-resolver/**"
+      - ".github/workflows/fep-v0.2-key-resolver.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  resolver:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run isolated key resolver tests
+        run: node --test tools/fep-v0.2-key-resolver/resolver.test.mjs
