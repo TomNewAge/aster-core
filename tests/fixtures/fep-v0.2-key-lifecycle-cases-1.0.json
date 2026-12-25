@@ -1,0 +1,111 @@
+{
+  "corpus_version": "1.0",
+  "description": "Shared deterministic FEP 0.2 JWKS key-lifecycle policy cases. No network or private keys.",
+  "defaults": {
+    "now": "2026-12-26T12:00:00Z",
+    "fetched_at": "2026-12-26T11:58:00Z",
+    "max_age_seconds": 300
+  },
+  "cases": [
+    {
+      "id": "KEY-001",
+      "operation": "verify",
+      "key_state": "active",
+      "expected_outcome": "valid",
+      "expected_reason": "active_key"
+    },
+    {
+      "id": "KEY-002",
+      "operation": "sign",
+      "key_state": "active",
+      "expected_outcome": "valid",
+      "expected_reason": "active_key"
+    },
+    {
+      "id": "KEY-003",
+      "operation": "verify",
+      "key_state": "retired",
+      "expected_outcome": "valid",
+      "expected_reason": "retired_key_historical_verification"
+    },
+    {
+      "id": "KEY-004",
+      "operation": "sign",
+      "key_state": "retired",
+      "expected_outcome": "invalid",
+      "expected_reason": "retired_key_cannot_sign"
+    },
+    {
+      "id": "KEY-005",
+      "operation": "verify",
+      "key_state": "revoked",
+      "expected_outcome": "revoked_key",
+      "expected_reason": "key_revoked"
+    },
+    {
+      "id": "KEY-006",
+      "operation": "verify",
+      "key_state": "unknown",
+      "expected_outcome": "unknown_key",
+      "expected_reason": "kid_not_published"
+    },
+    {
+      "id": "KEY-007",
+      "operation": "verify",
+      "key_state": "active",
+      "fetched_at": "2026-12-26T11:54:59Z",
+      "expected_outcome": "unavailable",
+      "expected_reason": "key_set_stale"
+    },
+    {
+      "id": "KEY-008",
+      "operation": "verify",
+      "key_state": "active",
+      "now": "2027-01-01T00:00:00Z",
+      "fetched_at": "2026-12-31T23:59:00Z",
+      "expected_outcome": "expired_key",
+      "expected_reason": "outside_key_validity_interval"
+    },
+    {
+      "id": "KEY-009",
+      "operation": "verify",
+      "key_state": "active",
+      "now": "2026-11-30T23:59:59Z",
+      "fetched_at": "2026-11-30T23:59:00Z",
+      "expected_outcome": "expired_key",
+      "expected_reason": "outside_key_validity_interval"
+    },
+    {
+      "id": "KEY-010",
+      "operation": "verify",
+      "key_state": "duplicate",
+      "expected_outcome": "invalid",
+      "expected_reason": "duplicate_kid"
+    },
+    {
+      "id": "KEY-011",
+      "operation": "verify",
+      "key_state": "invalid_interval",
+      "expected_outcome": "invalid",
+      "expected_reason": "invalid_key_validity_interval"
+    },
+    {
+      "id": "KEY-012",
+      "operation": "verify",
+      "key_state": "active",
+      "now": "2026-12-01T00:00:00Z",
+      "fetched_at": "2026-12-01T00:00:00Z",
+      "expected_outcome": "valid",
+      "expected_reason": "active_key"
+    },
+    {
+      "id": "KEY-013",
+      "operation": "verify",
+      "key_state": "active",
+      "now": "2027-01-01T00:00:00Z",
+      "fetched_at": "2026-12-31T23:59:00Z",
+      "expected_outcome": "expired_key",
+      "expected_reason": "outside_key_validity_interval"
+    }
+  ]
+}
