@@ -13,10 +13,11 @@ This directory contains the v0.1 JSON Schema definitions for the federated Human
 
 ## Proposed FEP 0.2 schemas
 
+- `fep-v0.2-humanity-record.schema.json` — FEP 0.2 overlay requiring a positive integer `revision` while retaining the Humanity Record 0.1 base schema.
 - `fep-v0.2-jwks.schema.json` — participant public Ed25519 signing key set, including FEP-specific lifecycle metadata.
 - `fep-v0.2-proof-envelope.schema.json` — read response envelope containing a Humanity Record and its JWS proof.
 
-These two FEP schemas are draft contracts. They do not change Humanity Record Schema 0.1 and are not approved for production use.
+These FEP schemas are draft contracts. They do not change Humanity Record Schema 0.1 and are not approved for production use.
 
 ## Validation
 

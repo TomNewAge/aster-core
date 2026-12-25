@@ -1,0 +1,119 @@
+{
+  "profile": "fep-record-jws-0.2",
+  "cases": [
+    {
+      "id": "B64-VALID",
+      "kind": "base64url",
+      "value": "AQID",
+      "expected": "valid"
+    },
+    {
+      "id": "B64-PADDING",
+      "kind": "base64url",
+      "value": "AQID=",
+      "expected": "invalid"
+    },
+    {
+      "id": "B64-ALPHABET",
+      "kind": "base64url",
+      "value": "AQ+/",
+      "expected": "invalid"
+    },
+    {
+      "id": "B64-LENGTH",
+      "kind": "base64url",
+      "value": "A",
+      "expected": "invalid"
+    },
+    {
+      "id": "B64-NONCANONICAL",
+      "kind": "base64url",
+      "value": "AB",
+      "expected": "invalid"
+    },
+    {
+      "id": "UTF8-VALID",
+      "kind": "utf8",
+      "value": "w6k",
+      "expected": "valid"
+    },
+    {
+      "id": "UTF8-INVALID",
+      "kind": "utf8",
+      "value": "_w",
+      "expected": "invalid"
+    },
+    {
+      "id": "JSON-NAN",
+      "kind": "json",
+      "value": "NaN",
+      "expected": "invalid"
+    },
+    {
+      "id": "JSON-INFINITY",
+      "kind": "json",
+      "value": "Infinity",
+      "expected": "invalid"
+    },
+    {
+      "id": "JSON-TRAILING",
+      "kind": "json",
+      "value": "{}{}",
+      "expected": "invalid"
+    },
+    {
+      "id": "JSON-DUP-ROOT",
+      "kind": "json",
+      "value": "{\"revision\":1,\"revision\":2}",
+      "expected": "invalid"
+    },
+    {
+      "id": "JSON-DUP-NESTED",
+      "kind": "json",
+      "value": "{\"publisher\":{\"id\":\"a\",\"id\":\"b\"}}",
+      "expected": "invalid"
+    },
+    {
+      "id": "JSON-VALID-NESTED",
+      "kind": "json",
+      "value": "{\"publisher\":{\"id\":\"a\"},\"revision\":1}",
+      "expected": "valid"
+    },
+    {
+      "id": "JSON-DUP-ESCAPED",
+      "kind": "json",
+      "value": "{\"a\":1,\"\\u0061\":2}",
+      "expected": "invalid"
+    },
+    {
+      "id": "JSON-UNICODE-VALID",
+      "kind": "json",
+      "value": "{\"text\":\"é\"}",
+      "expected": "valid"
+    },
+    {
+      "id": "JSON-UNICODE-UNPAIRED-HIGH",
+      "kind": "json",
+      "value": "{\"text\":\"\\uD800\"}",
+      "expected": "invalid"
+    },
+    {
+      "id": "JSON-UNICODE-UNPAIRED-LOW",
+      "kind": "json",
+      "value": "{\"text\":\"\\uDC00\"}",
+      "expected": "invalid"
+    },
+    {
+      "id": "JSON-UNICODE-PAIR-VALID",
+      "kind": "json",
+      "value": "{\"text\":\"\\uD83D\\uDE80\"}",
+      "expected": "valid"
+    },
+    {
+      "id": "JSON-NUMBER-OVERFLOW",
+      "kind": "json",
+      "value": "{\"n\":1e400}",
+      "expected": "invalid"
+    }
+  ]
+}

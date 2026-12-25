@@ -5,17 +5,33 @@
   "description": "Read-only response envelope carrying a Humanity Record and its detached-at-envelope-level JWS proof.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["protocol", "protocol_version", "record", "proof"],
+  "required": [
+    "protocol",
+    "protocol_version",
+    "record",
+    "proof"
+  ],
   "properties": {
-    "protocol": { "const": "aster-fep" },
-    "protocol_version": { "const": "0.2" },
-    "record": { "$ref": "https://aster-way.org/schemas/humanity-record-0.1.json" },
+    "protocol": {
+      "const": "aster-fep"
+    },
+    "protocol_version": {
+      "const": "0.2"
+    },
+    "record": {
+      "$ref": "https://aster-way.org/schemas/fep-v0.2-humanity-record.schema.json"
+    },
     "proof": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["profile", "jws"],
+      "required": [
+        "profile",
+        "jws"
+      ],
       "properties": {
-        "profile": { "const": "fep-record-jws-0.2" },
+        "profile": {
+          "const": "fep-record-jws-0.2"
+        },
         "jws": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",

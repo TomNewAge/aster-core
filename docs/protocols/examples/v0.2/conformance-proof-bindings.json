@@ -1,0 +1,96 @@
+{
+  "profile": "fep-record-jws-0.2",
+  "cases": [
+    {
+      "id": "BIND-ISS-NEG",
+      "target": "claims",
+      "member": "iss",
+      "value": "https://attacker.example",
+      "expected": "invalid"
+    },
+    {
+      "id": "BIND-SUB-NEG",
+      "target": "claims",
+      "member": "sub",
+      "value": "https://attacker.example/record",
+      "expected": "invalid"
+    },
+    {
+      "id": "BIND-PUB-NEG",
+      "target": "claims",
+      "member": "publisher_id",
+      "value": "https://attacker.example/publisher",
+      "expected": "invalid"
+    },
+    {
+      "id": "BIND-REV-NEG",
+      "target": "claims",
+      "member": "revision",
+      "value": 2,
+      "expected": "invalid"
+    },
+    {
+      "id": "BIND-DIG-NEG",
+      "target": "claims",
+      "member": "record_digest",
+      "value": "wrong-digest",
+      "expected": "invalid"
+    },
+    {
+      "id": "BIND-CLAIM-EXTRA",
+      "target": "claims",
+      "member": "unexpected_claim",
+      "value": "not-allowed",
+      "expected": "invalid"
+    },
+    {
+      "id": "BIND-CLAIM-MISSING",
+      "target": "claims",
+      "member": "publisher_id",
+      "value": null,
+      "expected": "invalid"
+    },
+    {
+      "id": "BIND-IAT-FRACTIONAL",
+      "target": "claims",
+      "member": "iat",
+      "value": 1.5,
+      "expected": "invalid"
+    },
+    {
+      "id": "BIND-IAT-UNSAFE",
+      "target": "claims",
+      "member": "iat",
+      "value": 9007199254740992,
+      "expected": "invalid"
+    },
+    {
+      "id": "BIND-HEADER-EXTRA",
+      "target": "header",
+      "member": "unexpected_header",
+      "value": "not-allowed",
+      "expected": "invalid"
+    },
+    {
+      "id": "BIND-HEADER-KID",
+      "target": "header",
+      "member": "kid",
+      "value": "unknown-key",
+      "expected": "invalid"
+    },
+    {
+      "id": "BIND-HEADER-ALG",
+      "target": "header",
+      "member": "alg",
+      "value": "none",
+      "expected": "invalid"
+    },
+    {
+      "id": "BIND-REV-UNSAFE",
+      "target": "claims",
+      "member": "revision",
+      "value": 9007199254740992,
+      "expected": "invalid"
+    }
+  ]
+}

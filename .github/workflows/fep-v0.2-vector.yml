@@ -5,12 +5,15 @@ on:
     paths:
       - 'docs/protocols/examples/v0.2/**'
       - 'tools/fep-v0.2-vector/**'
+      - 'tools/fep-v0.2-python-vector/**'
       - '.github/workflows/fep-v0.2-vector.yml'
   push:
     branches:
       - foundation/open-source-v1
       - feature/fep-v0.2-design
+      - feature/fep-v0.2-contract-finalization
     paths:
+      - 'tools/fep-v0.2-python-vector/**'
       - 'docs/protocols/examples/v0.2/**'
       - 'tools/fep-v0.2-vector/**'
       - '.github/workflows/fep-v0.2-vector.yml'
@@ -34,3 +37,51 @@ jobs:
       - name: Verify published FEP 0.2 vector
         working-directory: tools/fep-v0.2-vector
         run: npm run verify
+      - name: Set up Python for independent participant
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Python verification libraries
+        run: python -m pip install --disable-pip-version-check -r tools/fep-v0.2-python-vector/requirements.txt
+      - name: Verify bidirectional cross-participant exchange
+        working-directory: .
+        run: |
+          npm --prefix tools/fep-v0.2-vector run verify-cross-participant
+          npm --prefix tools/fep-v0.2-vector run verify-http-federation
+      - name: Set up independent Go verifier
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - name: Verify published vector and shared conformance corpora in Go
+        run: GO111MODULE=off go run ./tools/fep-v0.2-go-vector
+      - name: Run multi-implementation conformance runner
+        run: node tools/fep-v0.2-vector/conformance-runner.mjs fep-v0.2-conformance-report.json
+      - name: Upload execution conformance report
+        uses: actions/upload-artifact@v4
+        with:
+          name: fep-v0.2-conformance-execution-report
+          path: fep-v0.2-conformance-report.json
+          if-no-files-found: error
+      - name: Upload portable conformance kit
+        uses: actions/upload-artifact@v4
+        with:
+          name: fep-v0.2-independent-conformance-kit
+          path: |
+            docs/protocols/fep-v0.2-conformance-kit.md
+            docs/protocols/examples/v0.2/record.json
+            docs/protocols/examples/v0.2/jwks.json
+            docs/protocols/examples/v0.2/proof-envelope.json
+            docs/protocols/examples/v0.2/conformance-key-outcomes.json
+            docs/protocols/examples/v0.2/conformance-proof-bindings.json
+            docs/protocols/examples/v0.2/conformance-encoding.json
+            docs/protocols/examples/v0.2/conformance-jcs.json
+            docs/protocols/examples/v0.2/conformance-report.schema.json
+          if-no-files-found: error
+      - name: Generate conformance fixture inventory
+        run: node tools/fep-v0.2-vector/conformance-report.mjs fep-v0.2-conformance-inventory.json
+      - name: Upload conformance inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: fep-v0.2-conformance-inventory
+          path: fep-v0.2-conformance-inventory.json
+          if-no-files-found: error

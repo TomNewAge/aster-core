@@ -1,0 +1,190 @@
+{
+  "profile": "fep-record-jws-0.2",
+  "evaluation_time": "2026-12-25T00:00:00Z",
+  "cases": [
+    {
+      "id": "KEY-OUT-VALID",
+      "jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "use": "sig",
+        "alg": "EdDSA",
+        "kid": "outcome-key-1",
+        "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "fep_status": "active",
+        "fep_not_before": "2026-01-01T00:00:00Z",
+        "fep_not_after": "2027-12-31T23:59:59Z"
+      },
+      "fresh": true,
+      "expected": "valid"
+    },
+    {
+      "id": "KEY-OUT-UNKNOWN",
+      "jwk": null,
+      "fresh": true,
+      "expected": "unknown_key"
+    },
+    {
+      "id": "KEY-OUT-REVOKED",
+      "jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "use": "sig",
+        "alg": "EdDSA",
+        "kid": "outcome-key-1",
+        "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "fep_status": "revoked",
+        "fep_not_before": "2026-01-01T00:00:00Z",
+        "fep_not_after": "2027-12-31T23:59:59Z",
+        "fep_revoked_at": "2026-12-24T00:00:00Z"
+      },
+      "fresh": true,
+      "expected": "revoked_key"
+    },
+    {
+      "id": "KEY-OUT-EXPIRED",
+      "jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "use": "sig",
+        "alg": "EdDSA",
+        "kid": "outcome-key-1",
+        "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "fep_status": "active",
+        "fep_not_before": "2026-01-01T00:00:00Z",
+        "fep_not_after": "2026-01-02T00:00:00Z"
+      },
+      "fresh": true,
+      "expected": "expired_key"
+    },
+    {
+      "id": "KEY-OUT-UNAVAILABLE",
+      "jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "use": "sig",
+        "alg": "EdDSA",
+        "kid": "outcome-key-1",
+        "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "fep_status": "active",
+        "fep_not_before": "2026-01-01T00:00:00Z",
+        "fep_not_after": "2027-12-31T23:59:59Z"
+      },
+      "fresh": false,
+      "expected": "unavailable"
+    },
+    {
+      "id": "KEY-OUT-INVALID-STATE",
+      "jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "use": "sig",
+        "alg": "EdDSA",
+        "kid": "outcome-key-1",
+        "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "fep_status": "suspended",
+        "fep_not_before": "2026-01-01T00:00:00Z",
+        "fep_not_after": "2027-12-31T23:59:59Z"
+      },
+      "fresh": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "KEY-OUT-RETIRED",
+      "jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "use": "sig",
+        "alg": "EdDSA",
+        "kid": "outcome-key-1",
+        "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "fep_status": "retired",
+        "fep_not_before": "2026-01-01T00:00:00Z",
+        "fep_not_after": "2027-12-31T23:59:59Z"
+      },
+      "fresh": true,
+      "expected": "valid"
+    },
+    {
+      "id": "KEY-OUT-REVOKED-MARKER",
+      "jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "use": "sig",
+        "alg": "EdDSA",
+        "kid": "outcome-key-1",
+        "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "fep_status": "active",
+        "fep_not_before": "2026-01-01T00:00:00Z",
+        "fep_not_after": "2027-12-31T23:59:59Z",
+        "fep_revoked_at": "2026-12-24T00:00:00Z"
+      },
+      "fresh": true,
+      "expected": "revoked_key"
+    },
+    {
+      "id": "KEY-OUT-INVALID-INTERVAL",
+      "jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "use": "sig",
+        "alg": "EdDSA",
+        "kid": "outcome-key-1",
+        "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "fep_status": "active",
+        "fep_not_before": "2027-01-01T00:00:00Z",
+        "fep_not_after": "2026-12-01T00:00:00Z"
+      },
+      "fresh": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "KEY-OUT-MALFORMED-TIME",
+      "jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "use": "sig",
+        "alg": "EdDSA",
+        "kid": "outcome-key-1",
+        "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "fep_status": "active",
+        "fep_not_before": "not-a-date",
+        "fep_not_after": "2027-12-31T23:59:59Z"
+      },
+      "fresh": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "KEY-OUT-NOT-BEFORE-OFFSET",
+      "jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "use": "sig",
+        "alg": "EdDSA",
+        "kid": "outcome-key-1",
+        "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "fep_status": "active",
+        "fep_not_before": "2026-01-01T00:00:00+00:00",
+        "fep_not_after": "2027-12-31T23:59:59Z"
+      },
+      "fresh": true,
+      "expected": "invalid"
+    },
+    {
+      "id": "KEY-OUT-NOT-AFTER-OFFSET",
+      "jwk": {
+        "kty": "OKP",
+        "crv": "Ed25519",
+        "use": "sig",
+        "alg": "EdDSA",
+        "kid": "outcome-key-1",
+        "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "fep_status": "active",
+        "fep_not_before": "2026-01-01T00:00:00Z",
+        "fep_not_after": "2027-12-31T23:59:59+00:00"
+      },
+      "fresh": true,
+      "expected": "invalid"
+    }
+  ]
+}
