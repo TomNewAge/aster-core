@@ -131,6 +131,11 @@ class InteroperabilityTests(unittest.TestCase):
             "wrong_jwk_algorithm": "unsupported_jwk_profile",
             "wrong_jwk_use": "unsupported_jwk_profile",
             "missing_jwk_public_material": "unsupported_jwk_profile",
+            "wrong_issuer": "issuer_mismatch",
+            "wrong_subject": "subject_mismatch",
+            "wrong_publisher": "publisher_mismatch",
+            "wrong_revision": "revision_mismatch",
+            "wrong_record_digest": "digest_mismatch",
         }
         self.assertEqual(len(corpus["cases"]), len(expected_by_operation))
         for case in corpus["cases"]:
@@ -182,6 +187,16 @@ class InteroperabilityTests(unittest.TestCase):
                     altered_jwk.pop("x")
                     with self.assertRaises(Exception):
                         verify_vector(jwk=altered_jwk)
+                elif operation in ("wrong_issuer", "wrong_subject", "wrong_publisher", "wrong_revision", "wrong_record_digest"):
+                    claim_key = {
+                        "wrong_issuer": "iss",
+                        "wrong_subject": "sub",
+                        "wrong_publisher": "publisher_id",
+                        "wrong_revision": "revision",
+                        "wrong_record_digest": "record_digest",
+                    }[operation]
+                    with self.assertRaisesRegex(ValueError, "claim_binding_mismatch:" + claim_key):
+                        verify_vector(token=case["proof_jws"], jwk=corpus["claim_binding_jwk"])
                 else:
                     self.fail("Unknown shared corpus operation: " + operation)
 
