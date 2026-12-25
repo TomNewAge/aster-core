@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'docs/protocols/examples/v0.2/**'
+      - 'tools/fep-v0.2-vector/**'
+      - 'tools/fep-v0.2-python-vector/**'
       - 'tools/fep-v0.2-python-vector/**'
       - '.github/workflows/fep-v0.2-python-vector.yml'
   push:
