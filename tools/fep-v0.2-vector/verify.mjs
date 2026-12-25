@@ -53,8 +53,6 @@ function parseJsonRejectDuplicateMembers(source) {
       const c = source[i++];
       if (c === '"') return JSON.parse(source.slice(start, i));
       if (c === '\\') { if (i >= source.length) fail('Incomplete escape'); i++; }
-      if (c === '"') return JSON.parse(source.slice(start, i));
-      if (c === '\\') { if (i >= source.length) fail('Incomplete escape'); i++; }
       else if (c.charCodeAt(0) < 0x20) fail('Unescaped control character');
     }
     fail('Unterminated string');
@@ -85,7 +83,7 @@ function parseJsonRejectDuplicateMembers(source) {
       }
     }
     const start = i;
-    while (i < source.length && !/[\\s,\\]}]/.test(source[i])) i++;
+    while (i < source.length && !/[\s,\]}]/.test(source[i])) i++;
     if (start === i) fail('Expected value');
     try { return JSON.parse(source.slice(start, i)); } catch { fail('Invalid JSON value'); }
   };
