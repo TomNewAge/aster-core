@@ -8,7 +8,8 @@
   "scripts": {
     "verify": "node verify.mjs",
     "verify-cross-participant": "node cross-participant.mjs",
-    "verify-http-federation": "node http-federation.mjs"
+    "verify-http-federation": "node http-federation.mjs",
+    "conformance-inventory": "node conformance-report.mjs"
   },
   "devDependencies": {
     "canonicalize": "2.1.0",
