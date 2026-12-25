@@ -44,6 +44,7 @@ A release candidate is not conformant until all applicable cases below pass in t
 | GO-VEC-01 | Independent verifier | Published Ed25519/JWS vector and record digest | Go verifier accepts the valid vector |
 | GO-KEY-01 | Independent verifier | Shared key-outcome corpus | Go produces the same outcome for every case |
 | GO-BIND-01 | Independent verifier | Shared proof-binding negative corpus | Go rejects every invalid mutation |
+| RUNNER-01 | Evidence | Multi-verifier suite execution | Machine-readable report records each suite outcome and fixture hashes |
 | API-01 | API | Public record list | Public references only |
 | API-02 | Visibility | Unlisted record | Absent from list |
 | API-03 | Visibility | Restricted record | Not exposed |
@@ -69,6 +70,8 @@ This coverage statement describes code present in the repository; it is not a cl
 `docs/protocols/examples/v0.2/conformance-report.schema.json` defines a machine-readable execution-report format. Each result records the case ID, expected and actual outcome, status (`passed`, `failed` or `not_run`), and optional detail. Reports also identify the implementation/runtime, environment, dependency versions and SHA-256 digest of every fixture file.
 
 `tools/fep-v0.2-vector/conformance-report.mjs` generates a fixture-hashed inventory for the shared key-outcome and proof-binding corpora. Its entries are deliberately marked `not_run`: this inventory is not test execution evidence and must never be presented as a passing conformance report. CI publishes it as an artifact to make fixture identity and case inventory inspectable.
+
+`tools/fep-v0.2-vector/conformance-runner.mjs` executes the Node published-vector verifier, Python published-vector verifier, Go verifier, bidirectional Node/Python participant exchange and localhost HTTP federation harness. It emits a report conforming to the report schema, including the SHA-256 of the five source fixtures and one pass/fail result per execution suite. These are suite-level results, not per-test-case attestations; the verifier output is retained in `runner_output`. A report is generated only when CI actually executes the runner, and a failed suite makes the runner exit non-zero.
 
 For every executed test, retain implementation name and version; fixture identifier and SHA-256 of fixture bytes; expected and actual outcome; test runner output and timestamp; environment and relevant dependency versions.
 
