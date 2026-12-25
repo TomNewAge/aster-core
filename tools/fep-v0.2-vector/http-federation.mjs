@@ -47,6 +47,15 @@ function verifyProof(origin, jwk, envelope) {
   assert.equal(canonicalize(header), headerBytes.toString('utf8'));
   assert.equal(canonicalize(claims), claimsBytes.toString('utf8'));
   assert.deepEqual(header, { alg: 'EdDSA', kid: jwk.kid, typ: 'ASTER-FEP-RECORD-PROOF' });
+  assert.equal(jwk.kty, 'OKP');
+  assert.equal(jwk.crv, 'Ed25519');
+  assert.equal(jwk.use, 'sig');
+  assert.equal(jwk.alg, 'EdDSA');
+  assert(['active', 'retired'].includes(jwk.fep_status), 'revoked or unknown key state must not verify');
+  const now = Date.now();
+  assert(now >= Date.parse(jwk.fep_not_before), 'key is not yet valid');
+  assert(now <= Date.parse(jwk.fep_not_after), 'key validity interval has expired');
+  assert.equal(jwk.fep_revoked_at, undefined, 'revoked key must not verify');
   assert.deepEqual(Object.keys(claims).sort(),
     ['iat','iss','protocol','protocol_version','publisher_id','record_digest','revision','sub'].sort());
   assert.equal(claims.iss, origin);
@@ -131,6 +140,21 @@ async function retrieveAndVerify(peer, label) {
   const jwk = jwks.keys.find((key) => key.kid === proofKid);
   assert(jwk, 'proof kid must resolve in freshly retrieved JWKS');
   verifyProof(origin, jwk, envelope);
+
+  const alteredRecord = structuredClone(envelope);
+  alteredRecord.record.title = 'Altered after signing';
+  assert.throws(() => verifyProof(origin, jwk, alteredRecord), /record_digest|AssertionError/);
+  const alteredSignature = structuredClone(envelope);
+  const tokenParts = alteredSignature.proof.jws.split('.');
+  tokenParts[2] = (tokenParts[2][0] === 'A' ? 'B' : 'A') + tokenParts[2].slice(1);
+  alteredSignature.proof.jws = tokenParts.join('.');
+  assert.throws(() => verifyProof(origin, jwk, alteredSignature));
+  assert.throws(() => verifyProof('https://wrong-issuer.example', jwk, envelope), /iss/);
+  assert.throws(() => verifyProof(origin, { ...jwk, kid: 'unknown-http-kid' }, envelope), /kid/);
+  assert.throws(() => verifyProof(origin, { ...jwk, fep_status: 'revoked', fep_revoked_at: '2026-12-24T00:00:00Z' }, envelope), /revoked/);
+  assert.throws(() => verifyProof(origin, { ...jwk, fep_status: 'retired', fep_not_after: '2026-12-01T00:00:00Z' }, envelope), /expired/);
+  console.log('PASS: altered record, tampered signature, wrong issuer, unknown kid, revoked and expired keys rejected');
+
   const python = spawnSync('python', ['tools/fep-v0.2-python-vector/cross_verify.py'], {
     input: JSON.stringify({ origin, jwk, record: envelope.record, token: envelope.proof.jws }),
     encoding: 'utf8'
