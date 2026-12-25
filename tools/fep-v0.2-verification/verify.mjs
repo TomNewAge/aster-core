@@ -5,7 +5,7 @@ import { evaluateKeyPolicy } from "../fep-v0.2-key-policy/evaluate.mjs";
 
 function parseJsonRejectDuplicateMembers(source) {
   let i = 0;
-  const ws = () => { while (/[\\t\\n\\r ]/.test(source[i] ?? "")) i++; };
+  const ws = () => { while (/[\t\n\r ]/.test(source[i] ?? "")) i++; };
   const fail = (message) => { throw new SyntaxError(message + " at offset " + i); };
   const string = () => {
     const start = i;
@@ -13,7 +13,7 @@ function parseJsonRejectDuplicateMembers(source) {
     while (i < source.length) {
       const c = source[i++];
       if (c === '"') return JSON.parse(source.slice(start, i));
-      if (c === "\\\\") { if (i >= source.length) fail("incomplete_escape"); i++; }
+      if (c === "\\") { if (i >= source.length) fail("incomplete_escape"); i++; }
       else if (c.charCodeAt(0) < 0x20) fail("unescaped_control_character");
     }
     fail("unterminated_string");
@@ -44,7 +44,7 @@ function parseJsonRejectDuplicateMembers(source) {
       }
     }
     const start = i;
-    while (i < source.length && !/[\\s,\\]}]/.test(source[i])) i++;
+    while (i < source.length && !/[\s,\]}]/.test(source[i])) i++;
     if (start === i) fail("expected_value");
     try { return JSON.parse(source.slice(start, i)); } catch { fail("invalid_json_value"); }
   };
