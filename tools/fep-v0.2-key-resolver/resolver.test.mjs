@@ -97,3 +97,48 @@ test("rejects oversized JWKS response", async () => {
   });
   assert.equal((await resolver.resolve(args)).outcome, "invalid");
 });
+
+
+test("planned rotation publishes a new key and stops resolving the retired key after revalidation", async () => {
+  let time = Date.parse("2026-12-26T12:00:00Z");
+  let version = 1;
+  let calls = 0;
+  const replacement = { ...key, kid: "node-key-2", x: "11qYAYdk9Jx8X3kQvV9xK9eQq3X5y9vGm7JQ8fK8k2A" };
+  const resolver = createKeyResolver({
+    now: () => time,
+    fetchImpl: async () => {
+      calls++;
+      const keys = version === 1 ? [key] : [{ ...key, fep_status: "retired" }, replacement];
+      return response({
+        values: { "content-type": "application/jwk-set+json", "cache-control": "max-age=1", etag: '"v' + version + '"' },
+        text: JSON.stringify({ keys })
+      });
+    }
+  });
+  assert.equal((await resolver.resolve(args)).outcome, "found");
+  version = 2;
+  time += 1001;
+  assert.equal((await resolver.resolve({ ...args, kid: replacement.kid })).outcome, "found");
+  assert.equal((await resolver.resolve(args)).outcome, "found");
+  assert.equal(calls, 2);
+});
+
+test("revocation becomes visible after fresh JWKS revalidation", async () => {
+  let time = Date.parse("2026-12-26T12:00:00Z");
+  let revoked = false;
+  const resolver = createKeyResolver({
+    now: () => time,
+    fetchImpl: async () => response({
+      values: { "content-type": "application/json", "cache-control": "max-age=1" },
+      text: JSON.stringify({ keys: [revoked
+        ? { ...key, fep_status: "revoked", fep_revoked_at: "2026-12-26T12:00:01Z" }
+        : key] })
+    })
+  });
+  assert.equal((await resolver.resolve(args)).key.fep_status, "active");
+  revoked = true;
+  time += 1001;
+  const result = await resolver.resolve(args);
+  assert.equal(result.outcome, "found");
+  assert.equal(result.key.fep_status, "revoked");
+});
