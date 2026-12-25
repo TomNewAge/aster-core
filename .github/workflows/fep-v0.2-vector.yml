@@ -54,6 +54,14 @@ jobs:
           go-version: '1.23'
       - name: Verify published vector and shared conformance corpora in Go
         run: go run ./tools/fep-v0.2-go-vector
+      - name: Run multi-implementation conformance runner
+        run: node tools/fep-v0.2-vector/conformance-runner.mjs fep-v0.2-conformance-report.json
+      - name: Upload execution conformance report
+        uses: actions/upload-artifact@v4
+        with:
+          name: fep-v0.2-conformance-execution-report
+          path: fep-v0.2-conformance-report.json
+          if-no-files-found: error
       - name: Generate conformance fixture inventory
         run: node tools/fep-v0.2-vector/conformance-report.mjs fep-v0.2-conformance-inventory.json
       - name: Upload conformance inventory
