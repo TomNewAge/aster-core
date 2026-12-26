@@ -24,7 +24,8 @@ export function evaluateGovernanceDecision({ policy, participantId, action,
   const rule = policy.rules?.[action];
   if (!rule || !Array.isArray(rule.roles) ||
       !Number.isSafeInteger(rule.minApprovals) || rule.minApprovals < 1 ||
-      rule.minApprovals > 10) {
+      rule.minApprovals > 10 || rule.roles.length === 0 ||
+      rule.roles.some((role) => !validText(role))) {
     return { outcome: "invalid", reason: "missing_or_invalid_action_rule" };
   }
 
@@ -42,6 +43,7 @@ export function evaluateGovernanceDecision({ policy, participantId, action,
   }
 
   const seen = new Set();
+  const seenApprovalIds = new Set();
   const accepted = [];
   for (const approval of approvals) {
     if (!validText(approval?.actorId) || !validText(approval?.approvalId) ||
@@ -53,7 +55,11 @@ export function evaluateGovernanceDecision({ policy, participantId, action,
     if (seen.has(approval.actorId)) {
       return { outcome: "rejected", reason: "duplicate_approver" };
     }
+    if (seenApprovalIds.has(approval.approvalId)) {
+      return { outcome: "rejected", reason: "duplicate_approval_id" };
+    }
     seen.add(approval.actorId);
+    seenApprovalIds.add(approval.approvalId);
     if (approval.actorId === requestedBy) {
       return { outcome: "rejected", reason: "requester_cannot_approve_own_request" };
     }
