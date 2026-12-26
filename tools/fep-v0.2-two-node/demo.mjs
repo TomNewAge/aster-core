@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { once } from "node:events";
 import { createKeyResolver } from "../fep-v0.2-key-resolver/resolver.mjs";
 import { verifyFepProof } from "../fep-v0.2-verification/verify.mjs";
@@ -40,7 +41,7 @@ async function getRecord(node) {
   return response.json();
 }
 
-function resolverFor(node, localTrustAnchors) {
+function resolverFor(node, localTrustAnchors, fault = "none") {
   const portByHost = new Map(definitions.map((entry) => [new URL(entry.origin).host, entry.port]));
   const baseResolver = createKeyResolver({
     fetchImpl: async (logicalUrl, options) => {
@@ -48,12 +49,18 @@ function resolverFor(node, localTrustAnchors) {
       const port = portByHost.get(parsed.host);
       if (!port) throw new Error("unknown_test_node");
       // Logical HTTPS participant URLs are mapped to loopback HTTP only inside this test harness.
+      if (fault === "unavailable") throw new Error("simulated_remote_unavailable");
       const response = await fetch("http://127.0.0.1:" + port + parsed.pathname, {
         method: options.method,
         headers: options.headers,
         redirect: "error"
       });
-      return response;
+      if (fault !== "substitute-key" || !response.ok) return response;
+      const body = await response.json();
+      const { publicKey: substitutePublicKey } = generateKeyPairSync("ed25519");
+      const substituteJwk = substitutePublicKey.export({ format: "jwk" });
+      body.keys = body.keys.map((key) => ({ ...key, x: substituteJwk.x }));
+      return new Response(JSON.stringify(body), { status: response.status, headers: response.headers });
     }
   });
   return {
@@ -118,6 +125,18 @@ try {
   assert.equal(tamperedResult.outcome, "invalid");
   assert.equal(tamperedResult.reason, "claim_binding_mismatch:record_digest");
 
+  const proofKid = JSON.parse(Buffer.from(recordB.proof.split(".")[0], "base64url").toString("utf8")).kid;
+  const resolveInput = {
+    participantOrigin: B.origin,
+    jwksUrl: B.origin + "/.well-known/jwks.json",
+    kid: proofKid
+  };
+  const substitutedKey = await resolverFor(B, [anchorFor(B)], "substitute-key").resolve(resolveInput);
+  assert.equal(substitutedKey.outcome, "key_mismatch", JSON.stringify(substitutedKey));
+
+  const unavailable = await resolverFor(B, [anchorFor(B)], "unavailable").resolve(resolveInput);
+  assert.equal(unavailable.outcome, "unavailable", JSON.stringify(unavailable));
+
   const unknownTrust = await verifyFepProof({
     record: recordB.record, proofJws: recordB.proof,
     participantOrigin: B.origin, jwksUrl: B.origin + "/.well-known/jwks.json",
@@ -133,6 +152,8 @@ try {
     crossVerification: { A_verifies_B: bAtA.outcome, B_verifies_A: aAtB.outcome },
     tamperedRecord: tamperedResult.outcome,
     missingLocalTrustAnchor: unknownTrust.outcome,
+    substitutedPublicKey: substitutedKey.outcome,
+    remoteUnavailable: unavailable.outcome,
     data: "synthetic only",
     limitations: ["No TLS; no external network; no production DNS/egress controls"]
   }, null, 2));
