@@ -82,3 +82,44 @@ test("pinned HTTPS adapter requires HTTPS before DNS resolution", async () => {
   await assert.rejects(fetchPinned("http://node.example/keys"), /https_required/);
   assert.equal(dnsCalls, 0);
 });
+
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+
+test("pinned HTTPS adapter passes vetted lookup and preserves TLS hostname verification", async () => {
+  let dnsCalls = 0;
+  let capturedOptions;
+  const fetchPinned = createPinnedHttpsFetch({
+    resolveDns: async hostname => {
+      dnsCalls++;
+      assert.equal(hostname, "node.example");
+      return ["1.1.1.1"];
+    },
+    requestImpl: (_url, options, callback) => {
+      capturedOptions = options;
+      const req = new EventEmitter();
+      req.end = () => {
+        const res = new PassThrough();
+        res.statusCode = 200;
+        res.headers = { "content-type": "application/json" };
+        callback(res);
+        res.end('{"ok":true}');
+      };
+      req.destroy = error => req.emit("error", error);
+      return req;
+    }
+  });
+
+  const response = await fetchPinned("https://node.example/keys");
+  assert.equal(response.status, 200);
+  assert.equal(await new Response(response.body).text(), '{"ok":true}');
+  assert.equal(dnsCalls, 1);
+  assert.equal(capturedOptions.servername, "node.example");
+  assert.equal(capturedOptions.rejectUnauthorized, true);
+  capturedOptions.lookup("node.example", {}, (error, address, family) => {
+    assert.equal(error, null);
+    assert.equal(address, "1.1.1.1");
+    assert.equal(family, 4);
+  });
+  assert.throws(() => capturedOptions.lookup("attacker.example", {}, () => {}), /dns_hostname_mismatch/);
+});
