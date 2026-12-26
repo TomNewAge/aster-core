@@ -91,3 +91,21 @@ test("exposes only the defined governance actions", () => {
   assert.deepEqual(getGovernanceActions().sort(),
     ["activate", "revoke", "retire", "rotate_key", "suspend", "reactivate"].sort());
 });
+
+test("rejects reused approval IDs", () => {
+  const result = decide("activate", [
+    approval("alice", "activate", { approvalId: "same-id" }),
+    approval("bob", "activate", { approvalId: "same-id" })
+  ]);
+  assert.equal(result.reason, "duplicate_approval_id");
+});
+test("rejects empty or malformed role rules", () => {
+  const invalidPolicy = { ...policy, rules: {
+    ...policy.rules, activate: { roles: [""], minApprovals: 1 }
+  } };
+  const result = evaluateGovernanceDecision({
+    policy: invalidPolicy, participantId: "participant-a", action: "activate",
+    requestedBy: "requester", approvals: [], now
+  });
+  assert.equal(result.reason, "missing_or_invalid_action_rule");
+});
