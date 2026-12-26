@@ -154,43 +154,55 @@ export function createKeyResolver({
     if (cached?.etag) headers["if-none-match"] = cached.etag;
 
     let response;
-    const controller = new AbortController();
-    let timeoutHandle;
-    try {
-      response = await Promise.race([
-        fetchImpl(urls.target, { method: "GET", headers, redirect: "error", signal: controller.signal }),
-        new Promise((_, reject) => {
-          timeoutHandle = setTimeout(() => {
-            controller.abort();
-            reject(new Error("jwks_request_timeout"));
-          }, timeoutMs);
-        })
-      ]);
-    } catch (error) {
-      return { outcome: "unavailable", reason: error?.message === "jwks_request_timeout" ? "jwks_request_timeout" : "jwks_fetch_failed" };
-    } finally {
-      clearTimeout(timeoutHandle);
-    }
-
     let document;
     let maxAge;
-    let etag = response.headers?.get?.("etag") ?? cached?.etag ?? null;
-    if (response.status === 304 && cached) {
-      document = cached.document;
-      maxAge = parseCacheMaxAge(response.headers?.get?.("cache-control")) ?? cached.maxAge;
-    } else {
-      if (!response.ok) return { outcome: "unavailable", reason: "jwks_http_error" };
-      const contentType = response.headers?.get?.("content-type") ?? "";
-      if (!/^application\/(?:jwk-set\+json|json)(?:\s*;|$)/i.test(contentType)) {
-        return { outcome: "invalid", reason: "unexpected_content_type" };
-      }
-      maxAge = parseCacheMaxAge(response.headers?.get?.("cache-control"));
-      if (maxAge === null) return { outcome: "invalid", reason: "missing_or_excessive_cache_max_age" };
-      try {
+    let etag;
+    const controller = new AbortController();
+    let timeoutHandle;
+    let timedOut = false;
+    try {
+      const timeout = new Promise((_, reject) => {
+        timeoutHandle = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+          reject(new Error("jwks_request_timeout"));
+        }, timeoutMs);
+      });
+      response = await Promise.race([
+        fetchImpl(urls.target, { method: "GET", headers, redirect: "error", signal: controller.signal }),
+        timeout
+      ]);
+
+      etag = response.headers?.get?.("etag") ?? cached?.etag ?? null;
+      if (response.status === 304 && cached) {
+        document = cached.document;
+        maxAge = parseCacheMaxAge(response.headers?.get?.("cache-control")) ?? cached.maxAge;
+      } else {
+        if (!response.ok) return { outcome: "unavailable", reason: "jwks_http_error" };
+        const contentType = response.headers?.get?.("content-type") ?? "";
+        if (!/^application\\/(?:jwk-set\\+json|json)(?:\\s*;|$)/i.test(contentType)) {
+          return { outcome: "invalid", reason: "unexpected_content_type" };
+        }
+        maxAge = parseCacheMaxAge(response.headers?.get?.("cache-control"));
+        if (maxAge === null) return { outcome: "invalid", reason: "missing_or_excessive_cache_max_age" };
         document = validateJwksDocument(await readBoundedJson(response, maxResponseBytes));
-      } catch (error) {
+      }
+    } catch (error) {
+      if (timedOut || error?.message === "jwks_request_timeout") {
+        return { outcome: "unavailable", reason: "jwks_request_timeout" };
+      }
+      if (error?.message === "invalid_jwks_json" || error?.message === "jwks_response_too_large" ||
+          error?.message === "invalid_jwks_document" || error?.message === "invalid_jwk" ||
+          error?.message === "invalid_kid" || error?.message === "duplicate_kid" ||
+          error?.message === "unsupported_key_profile" || error?.message === "invalid_public_key_material" ||
+          error?.message === "private_key_material_in_public_jwks" || error?.message === "unknown_key_state" ||
+          error?.message === "invalid_key_validity_interval" || error?.message === "missing_or_invalid_revocation_time" ||
+          error?.message === "unexpected_revocation_time") {
         return { outcome: "invalid", reason: error.message };
       }
+      return { outcome: "unavailable", reason: "jwks_fetch_failed" };
+    } finally {
+      clearTimeout(timeoutHandle);
     }
 
     const fetchedAt = now();
