@@ -182,6 +182,23 @@ test("returns unavailable when a JWKS request exceeds its timeout", async () => 
   assert.equal(result.reason, "jwks_request_timeout");
 });
 
+test("keeps the request deadline active while consuming a streamed JWKS body", async () => {
+  const resolver = createKeyResolver({
+    timeoutMs: 20,
+    fetchImpl: async () => ({
+      status: 200,
+      ok: true,
+      headers: headers({ "content-type": "application/json", "cache-control": "max-age=60" }),
+      body: new ReadableStream({
+        pull() { return new Promise(() => {}); }
+      })
+    })
+  });
+  const result = await resolver.resolve(args);
+  assert.equal(result.outcome, "unavailable");
+  assert.equal(result.reason, "jwks_request_timeout");
+});
+
 test("rejects invalid request timeout configuration", () => {
   assert.throws(() => createKeyResolver({ timeoutMs: 0 }), /invalid_timeout_ms/);
   assert.throws(() => createKeyResolver({ timeoutMs: 60001 }), /invalid_timeout_ms/);
