@@ -104,3 +104,53 @@ export function createPinnedLookup(expectedHostname, answers) {
     return callback(null, selected.address, selected.family);
   };
 }
+
+/**
+ * Creates an HTTPS fetch adapter that resolves once, vets the complete answer
+ * set, and pins the vetted addresses into the actual TLS socket connection.
+ * TLS SNI and certificate hostname verification remain bound to the URL host.
+ */
+export function createPinnedHttpsFetch({ resolveDns, requestImpl } = {}) {
+  if (typeof resolveDns !== "function") throw new Error("resolve_dns_required");
+  return async function pinnedHttpsFetch(input, init = {}) {
+    const { request: httpsRequest } = await import("node:https");
+    const request = requestImpl ?? httpsRequest;
+    let url;
+    try { url = new URL(input); } catch { throw new Error("invalid_https_url"); }
+    if (url.protocol !== "https:" || url.username || url.password) {
+      throw new Error("https_required");
+    }
+    const hostname = url.hostname.toLowerCase().replace(/\\.$/, "");
+    const answers = await resolveDns(hostname);
+    const lookup = createPinnedLookup(hostname, answers);
+    return await new Promise((resolve, reject) => {
+      const req = request(url, {
+        method: init.method ?? "GET",
+        headers: init.headers,
+        // Node performs TLS verification against the URL hostname; only the
+        // socket address lookup is pinned to the vetted answer set.
+        servername: hostname,
+        rejectUnauthorized: true,
+        lookup
+      }, (res) => {
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(res.headers)) {
+          if (Array.isArray(value)) headers.set(name, value.join(", "));
+          else if (value !== undefined) headers.set(name, String(value));
+        }
+        resolve({
+          status: res.statusCode ?? 0,
+          ok: (res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300,
+          headers,
+          body: res
+        });
+      });
+      const onAbort = () => req.destroy(new Error("request_aborted"));
+      if (init.signal?.aborted) return onAbort();
+      init.signal?.addEventListener("abort", onAbort, { once: true });
+      req.once("error", reject);
+      req.once("close", () => init.signal?.removeEventListener("abort", onAbort));
+      req.end();
+    });
+  };
+}
