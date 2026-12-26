@@ -226,3 +226,49 @@ test("cancels a streaming JWKS body as soon as the byte limit is exceeded", asyn
   assert.equal(result.reason, "jwks_response_too_large");
   assert.equal(cancelled, true);
 });
+
+import { createPinnedHttpsFetch } from "../fep-v0.2-network-policy/network-policy.mjs";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+
+test("key resolver uses the pinned HTTPS network policy adapter end to end", async () => {
+  let dnsCalls = 0;
+  let requestOptions;
+  const fetchImpl = createPinnedHttpsFetch({
+    resolveDns: async hostname => {
+      dnsCalls++;
+      assert.equal(hostname, "node.example");
+      return ["1.1.1.1"];
+    },
+    requestImpl: (_url, options, callback) => {
+      requestOptions = options;
+      const req = new EventEmitter();
+      req.end = () => {
+        const res = new PassThrough();
+        res.statusCode = 200;
+        res.headers = {
+          "content-type": "application/jwk-set+json",
+          "cache-control": "max-age=60",
+          etag: '"resolver-network-policy-v1"'
+        };
+        callback(res);
+        res.end(body);
+      };
+      req.destroy = error => req.emit("error", error);
+      return req;
+    }
+  });
+  const resolver = createKeyResolver({ fetchImpl });
+  const result = await resolver.resolve(args);
+  assert.equal(result.outcome, "found");
+  assert.equal(result.key.kid, key.kid);
+  assert.equal(result.source, "network");
+  assert.equal(dnsCalls, 1);
+  assert.equal(requestOptions.servername, "node.example");
+  assert.equal(requestOptions.rejectUnauthorized, true);
+  requestOptions.lookup("node.example", {}, (error, address, family) => {
+    assert.equal(error, null);
+    assert.equal(address, "1.1.1.1");
+    assert.equal(family, 4);
+  });
+});
