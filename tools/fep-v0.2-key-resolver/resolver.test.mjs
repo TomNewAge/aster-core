@@ -169,3 +169,20 @@ test("does not serve an expired JWKS from cache when revalidation is unavailable
   assert.equal(afterExpiry.reason, "jwks_fetch_failed");
   assert.equal(calls, 2);
 });
+
+test("returns unavailable when a JWKS request exceeds its timeout", async () => {
+  const resolver = createKeyResolver({
+    timeoutMs: 20,
+    fetchImpl: async (_url, init) => new Promise((resolve, reject) => {
+      init.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+    })
+  });
+  const result = await resolver.resolve(args);
+  assert.equal(result.outcome, "unavailable");
+  assert.equal(result.reason, "jwks_request_timeout");
+});
+
+test("rejects invalid request timeout configuration", () => {
+  assert.throws(() => createKeyResolver({ timeoutMs: 0 }), /invalid_timeout_ms/);
+  assert.throws(() => createKeyResolver({ timeoutMs: 60001 }), /invalid_timeout_ms/);
+});
