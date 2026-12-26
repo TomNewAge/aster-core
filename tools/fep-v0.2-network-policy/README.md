@@ -20,3 +20,24 @@ This module does not perform DNS queries, enforce DNSSEC, validate certificate c
 ```sh
 node --test tools/fep-v0.2-network-policy/network-policy.test.mjs
 ```
+
+## Pinned HTTPS transport adapter
+
+`createPinnedHttpsFetch({ resolveDns })` is a Node.js HTTPS adapter for the policy. It resolves the hostname once through the supplied resolver, rejects the complete answer set if any address is non-public, then supplies the vetted addresses to Node's actual socket lookup. TLS SNI and certificate hostname verification remain associated with the original URL hostname.
+
+The adapter returns a Fetch-like response whose body is a Web ReadableStream, so it can be used as the `fetchImpl` for the FEP JWKS resolver. The injected `resolveDns` function must return the complete DNS answer set, not just one selected address.
+
+Example:
+
+```js
+import { lookup } from "node:dns/promises";
+import { createPinnedHttpsFetch } from "../fep-v0.2-network-policy/network-policy.mjs";
+import { createKeyResolver } from "../fep-v0.2-key-resolver/resolver.mjs";
+
+const fetchImpl = createPinnedHttpsFetch({
+  resolveDns: (hostname) => lookup(hostname, { all: true, verbatim: true })
+});
+const resolver = createKeyResolver({ fetchImpl });
+```
+
+This adapter has not yet been validated against a production DNS infrastructure or a full adversarial TLS/SSRF test environment. Keep deployment egress restrictions enabled.
