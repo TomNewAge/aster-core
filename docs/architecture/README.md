@@ -33,4 +33,4 @@ Phase 1 intentionally keeps the existing `prototypes/` and `docs/schemas/` paths
 
 - [ASTER-CORE Threat Model 1.0](../security/aster-core-threat-model-1.0.md) — proposed design-stage threat model; not a production security certification.
 - [ASTER-CORE Security Test Plan 1.0](../security/aster-core-security-test-plan-1.0.md) — proposed test specification; formal ST-01 to ST-24 register remains NOT RUN.\n- [FEP 0.2 Participant Trust Bootstrap 1.0](../security/fep-v0.2-participant-trust-bootstrap-1.0.md) — proposed out-of-band bootstrap model for the first isolated two-node demonstrator.
-- [FEP 0.2 Two-Node Federation Demonstrator](../../tools/fep-v0.2-two-node/README.md) — synthetic integration exercise; not a live network deployment or production-readiness claim.
+- [FEP 0.2 Two-Node Federation Demonstrator](../../tools/fep-v0.2-two-node/README.md) — synthetic integration exercise; not a live network deployment or production-readiness claim.\n- [FEP 0.2 Network Policy](../../tools/fep-v0.2-network-policy/README.md) — conservative IPv4/IPv6 address classification and pinned DNS lookup reference module; not a production SSRF certification.
