@@ -1,0 +1,22 @@
+name: FEP 0.2 Participant Lifecycle Tests
+
+on:
+  push:
+    paths:
+      - "tools/fep-v0.2-participant-lifecycle/**"
+      - ".github/workflows/fep-v0.2-participant-lifecycle.yml"
+  pull_request:
+    paths:
+      - "tools/fep-v0.2-participant-lifecycle/**"
+      - ".github/workflows/fep-v0.2-participant-lifecycle.yml"
+
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run participant lifecycle tests
+        run: node --test tools/fep-v0.2-participant-lifecycle/lifecycle.test.mjs
