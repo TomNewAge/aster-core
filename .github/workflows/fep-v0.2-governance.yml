@@ -1,0 +1,22 @@
+name: FEP 0.2 Local Governance Tests
+
+on:
+  push:
+    paths:
+      - "tools/fep-v0.2-governance/**"
+      - ".github/workflows/fep-v0.2-governance.yml"
+  pull_request:
+    paths:
+      - "tools/fep-v0.2-governance/**"
+      - ".github/workflows/fep-v0.2-governance.yml"
+
+jobs:
+  governance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run local governance tests
+        run: node --test tools/fep-v0.2-governance/governance.test.mjs
