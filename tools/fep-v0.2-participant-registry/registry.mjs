@@ -83,6 +83,10 @@ export function applyParticipantEvent(registry, participantId, event) {
   }
 
   const participant = registry.participants[index];
+  if (participant.state === "ROTATING" && event.toState === "ACTIVE" &&
+      (typeof event.nextFingerprint !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(event.nextFingerprint))) {
+    return { outcome: "rejected", reason: "valid_next_key_fingerprint_required" };
+  }
   const sequence = registry.events.length + 1;
   const evaluated = evaluateParticipantTransition({
     participantId, currentState: participant.state, event, sequence
