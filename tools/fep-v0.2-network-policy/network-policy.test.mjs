@@ -121,5 +121,5 @@ test("pinned HTTPS adapter passes vetted lookup and preserves TLS hostname verif
     assert.equal(address, "1.1.1.1");
     assert.equal(family, 4);
   });
-  assert.throws(() => capturedOptions.lookup("attacker.example", {}, () => {}), /dns_hostname_mismatch/);
+  capturedOptions.lookup("attacker.example", {}, error => assert.match(error.message, /dns_hostname_mismatch/));
 });
