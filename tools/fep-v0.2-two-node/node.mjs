@@ -1,4 +1,5 @@
-import { createServer } from "node:http";
+import { createServer } from "node:https";
+import { readFileSync } from "node:fs";
 import { generateKeyPairSync, createHash } from "node:crypto";
 import canonicalize from "canonicalize";
 import { SignJWT } from "jose";
@@ -25,7 +26,10 @@ const proof = await new SignJWT({
   iat: Math.floor(Date.now() / 1000)
 }).setProtectedHeader({ alg: "EdDSA", typ: "ASTER-FEP-RECORD-PROOF", kid: jwk.kid }).sign(privateKey);
 
-const server = createServer((req, res) => {
+const server = createServer({
+  key: readFileSync(process.env.FEP_TLS_KEY),
+  cert: readFileSync(process.env.FEP_TLS_CERT)
+}, (req, res) => {
   res.setHeader("content-type", "application/json; charset=utf-8");
   if (req.method === "GET" && req.url === "/.well-known/jwks.json") {
     res.setHeader("cache-control", "public, max-age=60");
