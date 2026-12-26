@@ -92,11 +92,15 @@ async function readBoundedJson(response, maxBytes) {
 export function createKeyResolver({
   fetchImpl = globalThis.fetch,
   now = () => Date.now(),
-  maxResponseBytes = DEFAULT_MAX_RESPONSE_BYTES
+  maxResponseBytes = DEFAULT_MAX_RESPONSE_BYTES,
+  timeoutMs = 5000
 } = {}) {
   if (typeof fetchImpl !== "function") throw new Error("fetch_unavailable");
   if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1) {
     throw new Error("invalid_max_response_bytes");
+  }
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) {
+    throw new Error("invalid_timeout_ms");
   }
   const cache = new Map();
 
@@ -123,14 +127,22 @@ export function createKeyResolver({
     if (cached?.etag) headers["if-none-match"] = cached.etag;
 
     let response;
+    const controller = new AbortController();
+    let timeoutHandle;
     try {
-      response = await fetchImpl(urls.target, {
-        method: "GET",
-        headers,
-        redirect: "error"
-      });
-    } catch {
-      return { outcome: "unavailable", reason: "jwks_fetch_failed" };
+      response = await Promise.race([
+        fetchImpl(urls.target, { method: "GET", headers, redirect: "error", signal: controller.signal }),
+        new Promise((_, reject) => {
+          timeoutHandle = setTimeout(() => {
+            controller.abort();
+            reject(new Error("jwks_request_timeout"));
+          }, timeoutMs);
+        })
+      ]);
+    } catch (error) {
+      return { outcome: "unavailable", reason: error?.message === "jwks_request_timeout" ? "jwks_request_timeout" : "jwks_fetch_failed" };
+    } finally {
+      clearTimeout(timeoutHandle);
     }
 
     let document;
