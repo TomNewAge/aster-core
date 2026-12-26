@@ -192,7 +192,9 @@ test("pinned HTTPS adapter completes a real TLS exchange with a trusted test cer
         return realHttpsRequest(url, {
           ...options,
           port,
-          lookup: (_hostname, _lookupOptions, done) => done(null, "127.0.0.1", 4)
+          lookup: (_hostname, lookupOptions, done) => lookupOptions?.all
+            ? done(null, [{ address: "127.0.0.1", family: 4 }])
+            : done(null, "127.0.0.1", 4)
         }, callback);
       }
     });
