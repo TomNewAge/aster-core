@@ -160,8 +160,9 @@ export function createKeyResolver({
     const controller = new AbortController();
     let timeoutHandle;
     let timedOut = false;
+    let timeoutPromise;
     try {
-      const timeout = new Promise((_, reject) => {
+      timeoutPromise = new Promise((_, reject) => {
         timeoutHandle = setTimeout(() => {
           timedOut = true;
           controller.abort();
@@ -170,7 +171,7 @@ export function createKeyResolver({
       });
       response = await Promise.race([
         fetchImpl(urls.target, { method: "GET", headers, redirect: "error", signal: controller.signal }),
-        timeout
+        timeoutPromise
       ]);
 
       etag = response.headers?.get?.("etag") ?? cached?.etag ?? null;
@@ -185,7 +186,7 @@ export function createKeyResolver({
         }
         maxAge = parseCacheMaxAge(response.headers?.get?.("cache-control"));
         if (maxAge === null) return { outcome: "invalid", reason: "missing_or_excessive_cache_max_age" };
-        document = validateJwksDocument(await readBoundedJson(response, maxResponseBytes));
+        document = validateJwksDocument(await Promise.race([readBoundedJson(response, maxResponseBytes), timeoutPromise]));
       }
     } catch (error) {
       if (timedOut || error?.message === "jwks_request_timeout") {
