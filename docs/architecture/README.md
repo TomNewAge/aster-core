@@ -36,3 +36,5 @@ Phase 1 intentionally keeps the existing `prototypes/` and `docs/schemas/` paths
 - [FEP 0.2 Two-Node Federation Demonstrator](../../tools/fep-v0.2-two-node/README.md) — synthetic integration exercise; not a live network deployment or production-readiness claim.\n- [FEP 0.2 Network Policy](../../tools/fep-v0.2-network-policy/README.md) — conservative IPv4/IPv6 address classification and pinned DNS lookup reference module; not a production SSRF certification.
 
 - [FEP 0.2 Participant Lifecycle Reference Module](../../tools/fep-v0.2-participant-lifecycle/README.md) — deterministic state-transition evaluator; authorization and durable audit storage remain caller responsibilities.
+
+- [FEP 0.2 Participant Registry Reference Module](../../tools/fep-v0.2-participant-registry/README.md) — immutable in-memory participant registry and ordered audit-event reference; durable storage remains an adapter responsibility.
