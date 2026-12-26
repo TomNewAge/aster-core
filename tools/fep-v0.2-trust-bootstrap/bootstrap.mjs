@@ -172,7 +172,11 @@ export function evaluateApprovedKeyRotation({
       !Number.isFinite(Date.parse(approval.effective_at))) {
     return { outcome: "invalid", reason: "rotation_approval_binding_invalid" };
   }
+  const approvedAt = Date.parse(approval.approved_at);
   const effectiveAt = Date.parse(approval.effective_at);
+  if (effectiveAt < approvedAt) {
+    return { outcome: "invalid", reason: "rotation_effective_before_approval" };
+  }
   if (now < effectiveAt) {
     return { outcome: "rotation_pending", reason: "rotation_not_yet_effective" };
   }
