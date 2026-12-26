@@ -60,3 +60,25 @@ test("rejects hostname mismatch and empty DNS answer sets", () => {
   lookup("attacker.example", {}, error => assert.match(error.message, /dns_hostname_mismatch/));
   assert.throws(() => createPinnedLookup("node.example", []), /dns_no_addresses/);
 });
+
+import { createPinnedHttpsFetch } from "./network-policy.mjs";
+
+test("pinned HTTPS adapter rejects unsafe DNS answers before opening a socket", async () => {
+  let socketCalls = 0;
+  const fetchPinned = createPinnedHttpsFetch({
+    resolveDns: async () => ["1.1.1.1", "127.0.0.1"],
+    requestImpl: () => { socketCalls++; throw new Error("must_not_connect"); }
+  });
+  await assert.rejects(fetchPinned("https://node.example/keys"), /dns_answer_not_public/);
+  assert.equal(socketCalls, 0);
+});
+
+test("pinned HTTPS adapter requires HTTPS before DNS resolution", async () => {
+  let dnsCalls = 0;
+  const fetchPinned = createPinnedHttpsFetch({
+    resolveDns: async () => { dnsCalls++; return ["1.1.1.1"]; },
+    requestImpl: () => { throw new Error("must_not_connect"); }
+  });
+  await assert.rejects(fetchPinned("http://node.example/keys"), /https_required/);
+  assert.equal(dnsCalls, 0);
+});
