@@ -19,3 +19,11 @@ Run tests:
 ```sh
 node --test tools/fep-v0.2-trust-bootstrap/bootstrap.test.mjs
 ```
+
+## Explicit key rotation evaluation
+
+`evaluateApprovedKeyRotation` checks a proposed Ed25519 public key against a locally provisioned approval record. The record must bind the participant ID, canonical origin, JWKS URI, previous-key fingerprint and proposed-key fingerprint. It must include an approval ID, approval time, effective time and an explicit `approved` status.
+
+The evaluator fails closed for pending or mismatched approvals, a changed current key, suspended participants, approvals that have not yet become effective, and expired approvals. It returns `rotation_approved` only when the local approval matches both key fingerprints. The result explicitly requires a separate local trust-anchor update; the evaluator does not mutate the anchor or automatically trust a newly published key.
+
+**Important governance boundary:** this pure evaluator does not authenticate the approver, verify an approval signature, or establish that the approval record was legitimately authorised. The host application must authenticate and persist the approval through an independent local governance process before passing it to this evaluator. Key overlap and retirement/revocation publication remain responsibilities of the JWKS/key-policy lifecycle and the participant's operational procedure.
