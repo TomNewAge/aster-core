@@ -80,8 +80,35 @@ function validateJwksDocument(document) {
 async function readBoundedJson(response, maxBytes) {
   const declared = Number(response.headers?.get?.("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) throw new Error("jwks_response_too_large");
-  const text = await response.text();
-  if (Buffer.byteLength(text, "utf8") > maxBytes) throw new Error("jwks_response_too_large");
+  let text;
+  if (response.body?.getReader) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const parts = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          throw new Error("jwks_response_too_large");
+        }
+        parts.push(decoder.decode(value, { stream: true }));
+      }
+      parts.push(decoder.decode());
+      text = parts.join("");
+    } catch (error) {
+      if (error?.message === "jwks_response_too_large") throw error;
+      throw new Error("invalid_jwks_json");
+    } finally {
+      reader.releaseLock();
+    }
+  } else {
+    text = await response.text();
+    if (Buffer.byteLength(text, "utf8") > maxBytes) throw new Error("jwks_response_too_large");
+  }
   try {
     return JSON.parse(text);
   } catch {
