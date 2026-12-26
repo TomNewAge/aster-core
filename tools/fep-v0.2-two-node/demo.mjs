@@ -38,7 +38,7 @@ async function startNode(definition) {
 }
 
 async function getRecord(node) {
-  const response = await fetch("http://127.0.0.1:" + node.port + "/record");
+  const response = await tlsFetch(node.origin + "/record", { method: "GET", headers: {} }, node.port);
   if (!response.ok) throw new Error("record_endpoint_unavailable");
   return response.json();
 }
@@ -121,7 +121,7 @@ try {
   Object.assign(A, recordA);
   Object.assign(B, recordB);
 
-  // Independent processes serve their own JWKS over separate loopback HTTP listeners.
+  // Independent processes serve their own JWKS over separate loopback HTTPS listeners.
   const resolverA = resolverFor(B, [anchorFor(B)]);
   const resolverB = resolverFor(A, [anchorFor(A)]);
 
