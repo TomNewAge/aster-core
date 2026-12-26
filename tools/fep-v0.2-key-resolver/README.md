@@ -5,7 +5,7 @@ This isolated reference component fetches a participant's public JWKS and applie
 ## Security behavior
 
 - Requires HTTPS and an exact same-origin JWKS URL.
-- Rejects redirects, unexpected content types, missing or excessive `Cache-Control: max-age`, oversized bodies, malformed key profiles, private JWK material and duplicate `kid` values.
+- Rejects redirects, unexpected content types, missing or excessive `Cache-Control: max-age`, oversized bodies (enforced during stream consumption with cancellation), malformed key profiles, private JWK material and duplicate `kid` values.
 - Uses ETag revalidation after cache expiry.
 - Distinguishes a missing key (`unknown_key`) from a fetch failure (`unavailable`).
 - Limits accepted freshness to 300 seconds.
