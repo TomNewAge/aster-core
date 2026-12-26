@@ -38,3 +38,5 @@ Phase 1 intentionally keeps the existing `prototypes/` and `docs/schemas/` paths
 - [FEP 0.2 Participant Lifecycle Reference Module](../../tools/fep-v0.2-participant-lifecycle/README.md) — deterministic state-transition evaluator; authorization and durable audit storage remain caller responsibilities.
 
 - [FEP 0.2 Participant Registry Reference Module](../../tools/fep-v0.2-participant-registry/README.md) — immutable in-memory participant registry and ordered audit-event reference; durable storage remains an adapter responsibility.
+
+- [FEP 0.2 Local Governance Reference Module](../../tools/fep-v0.2-governance/README.md) — participant-local roles, approval quorum, and governance decision evaluator; approval authentication remains an external responsibility.
