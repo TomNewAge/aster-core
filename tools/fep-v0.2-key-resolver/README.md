@@ -13,7 +13,7 @@ This isolated reference component fetches a participant's public JWKS and applie
 
 ## Important limitations
 
-This is not production-ready. Same-origin URL validation alone does not prevent DNS rebinding or access to private IP ranges. Deployments still need strict outbound network controls, DNS/IP validation at connection time, TLS verification, response streaming limits and operational monitoring. The reference resolver's timeout bounds the fetch promise, but production deployments should still enforce connection, header, body-read and total-request deadlines at the transport layer. The cache is process-local and volatile. The resolver does not authenticate organisational identity, verify JWS signatures, or decide whether a key may sign/verify; pass a successfully resolved key set to the separate policy evaluator. It does not provide trusted timestamps.
+This is not production-ready. Same-origin URL validation alone does not prevent DNS rebinding or access to private IP ranges. Deployments still need strict outbound network controls, DNS/IP validation at connection time, TLS verification, response streaming limits and operational monitoring. The reference resolver keeps its request deadline active through response-body consumption and aborts the request when the deadline is reached. Production deployments should additionally enforce connection, header and total-request deadlines at the transport layer. The cache is process-local and volatile. The resolver does not authenticate organisational identity, verify JWS signatures, or decide whether a key may sign/verify; pass a successfully resolved key set to the separate policy evaluator. It does not provide trusted timestamps.
 
 Run tests:
 
