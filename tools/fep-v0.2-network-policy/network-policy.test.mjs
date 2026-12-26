@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { classifyIpAddress, createPinnedLookup } from "./network-policy.mjs";
+
+test("accepts representative public IPv4 addresses", () => {
+  for (const address of ["1.1.1.1", "8.8.8.8", "93.184.216.34"]) {
+    assert.equal(classifyIpAddress(address).public, true, address);
+  }
+});
+
+test("rejects private, loopback, link-local, shared, documentation and reserved IPv4", () => {
+  for (const address of [
+    "0.0.0.0", "10.1.2.3", "100.64.0.1", "127.0.0.1", "169.254.1.1",
+    "172.16.0.1", "192.0.0.8", "192.0.2.1", "192.168.1.1",
+    "198.18.0.1", "198.51.100.1", "203.0.113.1", "224.0.0.1", "240.0.0.1"
+  ]) assert.equal(classifyIpAddress(address).public, false, address);
+});
+
+test("accepts IPv6 global unicast and rejects local, mapped, multicast and special-use ranges", () => {
+  for (const address of ["2606:4700:4700::1111", "2001:4860:4860::8888"]) {
+    assert.equal(classifyIpAddress(address).public, true, address);
+  }
+  for (const address of [
+    "::", "::1", "::ffff:192.0.2.1", "fc00::1", "fd00::1", "fe80::1",
+    "ff02::1", "2001:db8::1", "2002:c000:0201::1", "3fff::1"
+  ]) assert.equal(classifyIpAddress(address).public, false, address);
+});
+
+test("rejects invalid addresses", () => {
+  assert.equal(classifyIpAddress("not-an-ip").public, false);
+  assert.equal(classifyIpAddress("999.1.1.1").public, false);
+});
+
+test("rejects a mixed public and private DNS answer set", () => {
+  assert.throws(() => createPinnedLookup("node.example", ["1.1.1.1", "127.0.0.1"]), /dns_answer_not_public/);
+});
+
+test("pins vetted DNS answers and supports Node lookup all mode", () => {
+  const lookup = createPinnedLookup("node.example", [
+    { address: "1.1.1.1", family: 4 },
+    { address: "2606:4700:4700::1111", family: 6 },
+    { address: "1.1.1.1", family: 4 }
+  ]);
+  lookup("node.example", {}, (error, address, family) => {
+    assert.equal(error, null);
+    assert.equal(address, "1.1.1.1");
+    assert.equal(family, 4);
+  });
+  lookup("node.example", { all: true }, (error, addresses) => {
+    assert.equal(error, null);
+    assert.deepEqual(addresses, [
+      { address: "1.1.1.1", family: 4 },
+      { address: "2606:4700:4700::1111", family: 6 }
+    ]);
+  });
+});
+
+test("rejects hostname mismatch and empty DNS answer sets", () => {
+  const lookup = createPinnedLookup("node.example", ["1.1.1.1"]);
+  lookup("attacker.example", {}, error => assert.match(error.message, /dns_hostname_mismatch/));
+  assert.throws(() => createPinnedLookup("node.example", []), /dns_no_addresses/);
+});
