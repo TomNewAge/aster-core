@@ -118,6 +118,10 @@ try {
   const A = await startNode(definitions[0]);
   const B = await startNode(definitions[1]);
   const [recordA, recordB] = await Promise.all([getRecord(A), getRecord(B)]);
+  await assert.rejects(
+    () => tlsFetch("https://untrusted-name.example/record", { method: "GET", headers: {} }, A.port),
+    /certificate|hostname|altname/i
+  );
   Object.assign(A, recordA);
   Object.assign(B, recordB);
 
@@ -171,6 +175,7 @@ try {
     processes: [A.ready, B.ready],
     transport: "HTTPS/TLS between independent child processes via loopback address mapping",
     jwks: "fetched over HTTPS with certificate-chain and hostname verification",
+    tlsHostnameMismatch: "rejected",
     crossVerification: { A_verifies_B: bAtA.outcome, B_verifies_A: aAtB.outcome },
     tamperedRecord: tamperedResult.outcome,
     missingLocalTrustAnchor: unknownTrust.outcome,
