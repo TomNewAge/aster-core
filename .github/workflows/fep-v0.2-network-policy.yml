@@ -25,5 +25,16 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Generate ephemeral TLS test certificate
+        run: |
+          mkdir -p "$RUNNER_TEMP/fep-network-policy"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -keyout "$RUNNER_TEMP/fep-network-policy/key.pem" \
+            -out "$RUNNER_TEMP/fep-network-policy/cert.pem" \
+            -subj "/CN=node.example" \
+            -addext "subjectAltName=DNS:node.example"
       - name: Run network policy tests
+        env:
+          FEP_TEST_TLS_CERT: ${{ runner.temp }}/fep-network-policy/cert.pem
+          FEP_TEST_TLS_KEY: ${{ runner.temp }}/fep-network-policy/key.pem
         run: node --test tools/fep-v0.2-network-policy/network-policy.test.mjs
