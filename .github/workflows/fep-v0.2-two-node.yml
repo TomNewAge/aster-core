@@ -39,6 +39,13 @@ jobs:
       - name: Install verification engine dependencies
         working-directory: tools/fep-v0.2-verification
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund
+      - name: Generate local TLS test certificate
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/fep-test-key.pem -out /tmp/fep-test-ca.pem -days 1 -subj "/CN=FEP test CA" -addext "subjectAltName=DNS:node-a.example,DNS:node-b.example"
       - name: Run two-node federation demo
+        env:
+          FEP_TLS_CERT: /tmp/fep-test-ca.pem
+          FEP_TLS_KEY: /tmp/fep-test-key.pem
+          FEP_TLS_CA: /tmp/fep-test-ca.pem
         working-directory: .
         run: node tools/fep-v0.2-two-node/demo.mjs
