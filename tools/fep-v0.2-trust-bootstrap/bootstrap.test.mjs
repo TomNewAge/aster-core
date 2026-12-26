@@ -190,6 +190,9 @@ test("rejects unapproved, pending, expired and mismatched rotation approvals", (
   assert.equal(evaluateApprovedKeyRotation({
     ...rotationArgs, approval: { ...rotationApproval, next_fingerprint: fingerprint }
   }).reason, "rotation_approval_binding_invalid");
+  assert.equal(evaluateApprovedKeyRotation({
+    ...rotationArgs, approval: { ...rotationApproval, effective_at: "2026-12-25T08:00:00Z" }
+  }).reason, "rotation_effective_before_approval");
 });
 
 test("rejects a rotation if the current key no longer matches the local trust anchor", () => {
