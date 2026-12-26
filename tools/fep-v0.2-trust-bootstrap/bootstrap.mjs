@@ -108,3 +108,87 @@ export function evaluateParticipantTrust({
     fingerprint
   };
 }
+
+
+/**
+ * Evaluate an explicitly provisioned local key-rotation approval.
+ * This function does not authenticate the approver or mutate the trust anchor.
+ * The approval record must already have been authenticated and installed by
+ * the participant's independent local governance process.
+ */
+export function evaluateApprovedKeyRotation({
+  anchor,
+  participantId,
+  participantOrigin,
+  jwksUri,
+  currentJwk,
+  proposedJwk,
+  approval,
+  now = Date.now()
+}) {
+  if (!anchor || !approval || typeof participantId !== "string" ||
+      typeof participantOrigin !== "string" || typeof jwksUri !== "string" ||
+      !Number.isFinite(now)) {
+    return { outcome: "invalid", reason: "invalid_rotation_input" };
+  }
+  if (anchor.status !== "active") {
+    return { outcome: anchor.status === "suspended" ? "suspended" : "invalid",
+      reason: anchor.status === "suspended" ? "participant_trust_anchor_suspended" : "anchor_not_active" };
+  }
+  const origin = parseHttpsOrigin(participantOrigin);
+  const normalizedJwksUri = origin && sameOriginJwksUri(origin, jwksUri);
+  if (!origin || origin !== participantOrigin || !normalizedJwksUri ||
+      normalizedJwksUri !== jwksUri || anchor.participant_id !== participantId ||
+      anchor.origin !== origin || anchor.jwks_uri !== normalizedJwksUri) {
+    return { outcome: "invalid", reason: "rotation_participant_binding_mismatch" };
+  }
+  if (anchor.fingerprint_algorithm !== SHA256 ||
+      typeof anchor.key_fingerprint !== "string") {
+    return { outcome: "invalid", reason: "invalid_current_trust_anchor" };
+  }
+  let currentFingerprint;
+  let proposedFingerprint;
+  try {
+    currentFingerprint = ed25519JwkFingerprint(currentJwk);
+    proposedFingerprint = ed25519JwkFingerprint(proposedJwk);
+  } catch (error) {
+    return { outcome: "invalid", reason: error.message };
+  }
+  if (currentFingerprint !== anchor.key_fingerprint) {
+    return { outcome: "key_mismatch", reason: "current_key_does_not_match_anchor" };
+  }
+  if (proposedFingerprint === currentFingerprint) {
+    return { outcome: "invalid", reason: "rotation_key_must_be_new" };
+  }
+  if (approval.status !== "approved") {
+    return { outcome: "rotation_not_approved", reason: "explicit_local_approval_required" };
+  }
+  if (typeof approval.approval_id !== "string" || !approval.approval_id ||
+      approval.participant_id !== participantId ||
+      approval.origin !== origin || approval.jwks_uri !== normalizedJwksUri ||
+      approval.previous_fingerprint !== currentFingerprint ||
+      approval.next_fingerprint !== proposedFingerprint ||
+      !Number.isFinite(Date.parse(approval.approved_at)) ||
+      !Number.isFinite(Date.parse(approval.effective_at))) {
+    return { outcome: "invalid", reason: "rotation_approval_binding_invalid" };
+  }
+  const effectiveAt = Date.parse(approval.effective_at);
+  if (now < effectiveAt) {
+    return { outcome: "rotation_pending", reason: "rotation_not_yet_effective" };
+  }
+  if (approval.expires_at !== undefined) {
+    const expiresAt = Date.parse(approval.expires_at);
+    if (!Number.isFinite(expiresAt) || expiresAt <= now || expiresAt <= effectiveAt) {
+      return { outcome: "rotation_expired", reason: "rotation_approval_expired_or_invalid" };
+    }
+  }
+  return {
+    outcome: "rotation_approved",
+    reason: "explicit_local_rotation_approval_matches_both_keys",
+    approvalId: approval.approval_id,
+    previousFingerprint: currentFingerprint,
+    nextFingerprint: proposedFingerprint,
+    effectiveAt: new Date(effectiveAt).toISOString(),
+    requiresLocalAnchorUpdate: true
+  };
+}
