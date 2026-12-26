@@ -33,7 +33,7 @@ function sameOriginJwksUri(origin, value) {
   try {
     const url = new URL(value, origin);
     return url.protocol === "https:" && url.origin === origin &&
-      !url.username && !url.password && !url.hash ? url.href : null;
+      !url.username && !url.password && !url.search && !url.hash ? url.href : null;
   } catch {
     return null;
   }
