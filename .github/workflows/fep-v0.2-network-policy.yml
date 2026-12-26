@@ -1,0 +1,29 @@
+name: FEP 0.2 Network Policy Tests
+
+on:
+  push:
+    branches:
+      - docs/adr-0009-hybrid-federated-trust
+    paths:
+      - "tools/fep-v0.2-network-policy/**"
+      - ".github/workflows/fep-v0.2-network-policy.yml"
+  pull_request:
+    paths:
+      - "tools/fep-v0.2-network-policy/**"
+      - ".github/workflows/fep-v0.2-network-policy.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  network-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run network policy tests
+        run: node --test tools/fep-v0.2-network-policy/network-policy.test.mjs
