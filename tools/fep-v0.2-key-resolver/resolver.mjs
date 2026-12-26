@@ -181,7 +181,7 @@ export function createKeyResolver({
       } else {
         if (!response.ok) return { outcome: "unavailable", reason: "jwks_http_error" };
         const contentType = response.headers?.get?.("content-type") ?? "";
-        if (!/^application\\/(?:jwk-set\\+json|json)(?:\\s*;|$)/i.test(contentType)) {
+        if (!/^application\/(?:jwk-set\+json|json)(?:\s*;|$)/i.test(contentType)) {
           return { outcome: "invalid", reason: "unexpected_content_type" };
         }
         maxAge = parseCacheMaxAge(response.headers?.get?.("cache-control"));
