@@ -68,3 +68,73 @@ test("non-HTTPS and noncanonical origins are rejected", () => {
   assert.equal(evaluate({ participantOrigin: "http://node-b.example" }).outcome, "invalid");
   assert.equal(evaluate({ participantOrigin: "https://node-b.example/path" }).outcome, "invalid");
 });
+
+import { createKeyResolver } from "../fep-v0.2-key-resolver/resolver.mjs";
+import { createPinnedHttpsFetch } from "../fep-v0.2-network-policy/network-policy.mjs";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+
+test("JWKS retrieval, pinned transport and local participant trust compose into one fail-closed flow", async () => {
+  const publishedJwk = {
+    ...jwk,
+    use: "sig",
+    alg: "EdDSA",
+    fep_status: "active",
+    fep_not_before: "2026-12-01T00:00:00Z",
+    fep_not_after: "2027-01-01T00:00:00Z"
+  };
+  const publishedBody = JSON.stringify({ keys: [publishedJwk] });
+  let dnsCalls = 0;
+  let requestOptions;
+  const fetchImpl = createPinnedHttpsFetch({
+    resolveDns: async hostname => {
+      dnsCalls++;
+      assert.equal(hostname, "node-b.example");
+      return ["1.1.1.1"];
+    },
+    requestImpl: (_url, options, callback) => {
+      requestOptions = options;
+      const req = new EventEmitter();
+      req.end = () => {
+        const res = new PassThrough();
+        res.statusCode = 200;
+        res.headers = {
+          "content-type": "application/jwk-set+json",
+          "cache-control": "max-age=60"
+        };
+        callback(res);
+        res.end(publishedBody);
+      };
+      req.destroy = error => req.emit("error", error);
+      return req;
+    }
+  });
+  const resolver = createKeyResolver({ fetchImpl });
+  const resolved = await resolver.resolve({
+    participantOrigin: origin,
+    jwksUrl: jwksUri,
+    kid: publishedJwk.kid
+  });
+  assert.equal(resolved.outcome, "found");
+  const trusted = evaluateParticipantTrust({
+    trustAnchors: [{ ...anchor, key_fingerprint: ed25519JwkFingerprint(jwk) }],
+    participantId: "participant-b",
+    participantOrigin: origin,
+    jwksUri,
+    jwk: resolved.key
+  });
+  assert.equal(trusted.outcome, "trusted");
+  assert.equal(dnsCalls, 1);
+  assert.equal(requestOptions.servername, "node-b.example");
+  assert.equal(requestOptions.rejectUnauthorized, true);
+
+  const substituted = { ...resolved.key, x: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" };
+  const rejected = evaluateParticipantTrust({
+    trustAnchors: [anchor],
+    participantId: "participant-b",
+    participantOrigin: origin,
+    jwksUri,
+    jwk: substituted
+  });
+  assert.equal(rejected.outcome, "key_mismatch");
+});
