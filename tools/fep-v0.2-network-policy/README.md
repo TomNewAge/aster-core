@@ -41,3 +41,5 @@ const resolver = createKeyResolver({ fetchImpl });
 ```
 
 This adapter has not yet been validated against a production DNS infrastructure or a full adversarial TLS/SSRF test environment. Keep deployment egress restrictions enabled.
+
+The adapter also propagates an abort signal to the underlying HTTPS request. This is necessary for the resolver's request deadline to terminate an in-flight socket operation. The transport tests verify the abort path and hostname-bound lookup callback. They use an injected request implementation; they are not a substitute for an end-to-end TLS test against a real local HTTPS server.
