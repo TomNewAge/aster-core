@@ -50,7 +50,9 @@ function tlsFetch(logicalUrl, options, port) {
       hostname: parsed.hostname, port, path: parsed.pathname, method: options.method,
       headers: options.headers, ca: readFileSync(process.env.FEP_TLS_CA),
       servername: parsed.hostname, rejectUnauthorized: true,
-      lookup: (_hostname, _opts, callback) => callback(null, "127.0.0.1", 4)
+      lookup: (_hostname, options, callback) => options?.all
+        ? callback(null, [{ address: "127.0.0.1", family: 4 }])
+        : callback(null, "127.0.0.1", 4)
     }, (response) => {
       const chunks = [];
       response.on("data", (chunk) => chunks.push(chunk));
