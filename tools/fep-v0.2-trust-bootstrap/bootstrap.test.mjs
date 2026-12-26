@@ -138,3 +138,73 @@ test("JWKS retrieval, pinned transport and local participant trust compose into 
   });
   assert.equal(rejected.outcome, "key_mismatch");
 });
+
+
+import { evaluateApprovedKeyRotation } from "./bootstrap.mjs";
+
+const proposedJwk = {
+  ...jwk,
+  x: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+};
+const rotationApproval = {
+  approval_id: "rotation-2026-001",
+  status: "approved",
+  participant_id: "participant-b",
+  origin,
+  jwks_uri: jwksUri,
+  previous_fingerprint: fingerprint,
+  next_fingerprint: ed25519JwkFingerprint(proposedJwk),
+  approved_at: "2026-12-26T09:00:00Z",
+  effective_at: "2026-12-26T10:00:00Z",
+  expires_at: "2026-12-27T10:00:00Z"
+};
+const rotationArgs = {
+  anchor,
+  participantId: "participant-b",
+  participantOrigin: origin,
+  jwksUri,
+  currentJwk: jwk,
+  proposedJwk,
+  approval: rotationApproval,
+  now: Date.parse("2026-12-26T12:00:00Z")
+};
+
+test("accepts a proposed key only with a matching explicit local rotation approval", () => {
+  const result = evaluateApprovedKeyRotation(rotationArgs);
+  assert.equal(result.outcome, "rotation_approved");
+  assert.equal(result.requiresLocalAnchorUpdate, true);
+  assert.equal(result.previousFingerprint, fingerprint);
+  assert.equal(result.nextFingerprint, rotationApproval.next_fingerprint);
+});
+
+test("rejects unapproved, pending, expired and mismatched rotation approvals", () => {
+  assert.equal(evaluateApprovedKeyRotation({
+    ...rotationArgs, approval: { ...rotationApproval, status: "pending" }
+  }).outcome, "rotation_not_approved");
+  assert.equal(evaluateApprovedKeyRotation({
+    ...rotationArgs, now: Date.parse("2026-12-26T09:30:00Z")
+  }).outcome, "rotation_pending");
+  assert.equal(evaluateApprovedKeyRotation({
+    ...rotationArgs, now: Date.parse("2026-12-28T00:00:00Z")
+  }).outcome, "rotation_expired");
+  assert.equal(evaluateApprovedKeyRotation({
+    ...rotationArgs, approval: { ...rotationApproval, next_fingerprint: fingerprint }
+  }).reason, "rotation_approval_binding_invalid");
+});
+
+test("rejects a rotation if the current key no longer matches the local trust anchor", () => {
+  const result = evaluateApprovedKeyRotation({
+    ...rotationArgs,
+    currentJwk: proposedJwk
+  });
+  assert.equal(result.outcome, "key_mismatch");
+  assert.equal(result.reason, "current_key_does_not_match_anchor");
+});
+
+test("does not allow rotation while the participant trust anchor is suspended", () => {
+  const result = evaluateApprovedKeyRotation({
+    ...rotationArgs,
+    anchor: { ...anchor, status: "suspended" }
+  });
+  assert.equal(result.outcome, "suspended");
+});
