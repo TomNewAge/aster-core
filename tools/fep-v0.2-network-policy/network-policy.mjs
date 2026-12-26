@@ -110,7 +110,7 @@ export function createPinnedLookup(expectedHostname, answers) {
  * set, and pins the vetted addresses into the actual TLS socket connection.
  * TLS SNI and certificate hostname verification remain bound to the URL host.
  */
-export function createPinnedHttpsFetch({ resolveDns, requestImpl } = {}) {
+export function createPinnedHttpsFetch({ resolveDns, requestImpl, ca } = {}) {
   if (typeof resolveDns !== "function") throw new Error("resolve_dns_required");
   return async function pinnedHttpsFetch(input, init = {}) {
     const { request: httpsRequest } = await import("node:https");
@@ -132,6 +132,7 @@ export function createPinnedHttpsFetch({ resolveDns, requestImpl } = {}) {
         // socket address lookup is pinned to the vetted answer set.
         servername: hostname,
         rejectUnauthorized: true,
+        ...(ca ? { ca } : {}),
         lookup
       }, (res) => {
         const headers = new Headers();
