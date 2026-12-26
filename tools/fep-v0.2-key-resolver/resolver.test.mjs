@@ -186,3 +186,26 @@ test("rejects invalid request timeout configuration", () => {
   assert.throws(() => createKeyResolver({ timeoutMs: 0 }), /invalid_timeout_ms/);
   assert.throws(() => createKeyResolver({ timeoutMs: 60001 }), /invalid_timeout_ms/);
 });
+
+test("cancels a streaming JWKS body as soon as the byte limit is exceeded", async () => {
+  let cancelled = false;
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("{"));
+      controller.enqueue(new Uint8Array(64));
+    },
+    cancel() { cancelled = true; }
+  });
+  const resolver = createKeyResolver({
+    maxResponseBytes: 32,
+    fetchImpl: async () => ({
+      status: 200, ok: true,
+      headers: headers({ "content-type": "application/json", "cache-control": "max-age=60" }),
+      body: stream
+    })
+  });
+  const result = await resolver.resolve(args);
+  assert.equal(result.outcome, "invalid");
+  assert.equal(result.reason, "jwks_response_too_large");
+  assert.equal(cancelled, true);
+});
