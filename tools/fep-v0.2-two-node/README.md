@@ -7,7 +7,7 @@ This demonstrator launches two independent Node.js child processes. Each process
 ## What it demonstrates
 
 - Two independently launched Node.js processes, each generating its own Ed25519 key pair and participant identifier.
-- Separate loopback HTTP listeners serving each node's JWKS and record/proof.
+- Separate HTTPS/TLS listeners serving each node's JWKS and record/proof, using a local test certificate with explicit DNS subject alternative names.
 - A local trust anchor for each remote participant, binding participant ID, HTTPS origin, same-origin JWKS URI, and SHA-256 public-key fingerprint.
 - Bidirectional proof verification through the existing FEP verification engine.
 - One-way trust semantics: a participant without a local trust anchor is rejected as unknown.
@@ -32,11 +32,11 @@ The GitHub Actions workflow `.github/workflows/fep-v0.2-two-node.yml` runs this 
 
 This is a deterministic-structure, synthetic integration demonstration, not a production federation deployment.
 
-- The two services communicate over loopback HTTP. A test-only adapter maps the protocol's logical HTTPS participant origins to the local HTTP ports because the reference resolver correctly requires HTTPS origins.
-- TLS is not exercised; this is not an HTTPS deployment test.
+- The two services communicate over HTTPS/TLS. The test harness maps the logical participant hostnames to loopback addresses while preserving certificate-chain and hostname verification against a locally generated test CA.
+- This exercises TLS verification in a controlled local fixture, not public certificate issuance, production TLS termination, certificate rotation, or a real external network.
 - The two participant services are independent child processes, but they run on one test host and are orchestrated by one parent process.
 - The trust-anchor records are constructed locally in the demonstration. The code does not authenticate the human or institutional process that approves an anchor.
-- No DNS/IP egress protections, TLS deployment, service authentication, rate limiting, persistent audit log, key storage, or operational monitoring is exercised.
+- No production DNS/IP egress protections, service authentication, rate limiting, persistent audit log, production key storage, or operational monitoring is exercised.
 - Generated private keys are ephemeral test material and are not written to fixtures or logs.
 - The demonstration does not establish legal identity, institutional authority, factual truth, consent, or broader participant reputation.
 
@@ -44,4 +44,4 @@ A successful workflow establishes only that this local, synthetic, separate-proc
 
 ## Next engineering gate
 
-The next step is transport hardening: add TLS-capable test fixtures, explicit origin and endpoint failure cases, key substitution tests against fetched JWKS, and bounded request/response behavior. Production DNS/IP egress protections and authenticated trust-anchor provisioning remain separate requirements. Deployment hardening and an authenticated trust-anchor provisioning process remain separate requirements.
+The next step is transport hardening: add production-grade DNS/IP egress controls, explicit origin and endpoint failure cases, key substitution tests against fetched JWKS, and bounded request/response behavior. Production DNS/IP egress protections and authenticated trust-anchor provisioning remain separate requirements. Deployment hardening and an authenticated trust-anchor provisioning process remain separate requirements.
