@@ -45,6 +45,7 @@ test("unknown participant and duplicate anchors fail closed", () => {
 test("participant origin and JWKS URI must match the local anchor", () => {
   assert.equal(evaluate({ participantOrigin: "https://imposter.example", jwksUri: "https://imposter.example/.well-known/jwks.json" }).reason, "participant_origin_mismatch");
   assert.equal(evaluate({ jwksUri: "https://imposter.example/jwks.json" }).reason, "jwks_uri_must_be_canonical_same_origin_https");
+  assert.equal(evaluate({ jwksUri: `${jwksUri}?token=ambiguous` }).reason, "jwks_uri_must_be_canonical_same_origin_https");
 });
 
 test("unexpected key substitution is rejected", () => {
