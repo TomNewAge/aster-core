@@ -156,3 +156,79 @@ test("pinned HTTPS adapter rejects a DNS hostname mismatch before request creati
   await assert.rejects(fetchPinned("https://node.example/keys"), /stop_after_lookup_assertion/);
   assert.equal(requestCalls, 1);
 });
+
+import { readFile } from "node:fs/promises";
+import { request as realHttpsRequest, createServer } from "node:https";
+
+test("pinned HTTPS adapter completes a real TLS exchange with a trusted test certificate", {
+  skip: !process.env.FEP_TEST_TLS_CERT || !process.env.FEP_TEST_TLS_KEY
+}, async () => {
+  const cert = await readFile(process.env.FEP_TEST_TLS_CERT);
+  const key = await readFile(process.env.FEP_TEST_TLS_KEY);
+  const server = createServer({ cert, key }, (_req, res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end('{"node":"A","transport":"TLS"}');
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const port = server.address().port;
+  try {
+    const fetchPinned = createPinnedHttpsFetch({
+      resolveDns: async hostname => {
+        assert.equal(hostname, "node.example");
+        return ["1.1.1.1"];
+      },
+      ca: cert,
+      // Test-only socket routing: preserve the adapter's vetted lookup
+      // assertion, then route the TLS handshake to the local fixture server.
+      requestImpl: (url, options, callback) => {
+        options.lookup(url.hostname, {}, (error, address, family) => {
+          assert.equal(error, null);
+          assert.equal(address, "1.1.1.1");
+          assert.equal(family, 4);
+        });
+        return realHttpsRequest(url, {
+          ...options,
+          port,
+          lookup: (_hostname, _lookupOptions, done) => done(null, "127.0.0.1", 4)
+        }, callback);
+      }
+    });
+    const response = await fetchPinned("https://node.example/record");
+    assert.equal(response.status, 200);
+    assert.deepEqual(await new Response(response.body).json(), {
+      node: "A", transport: "TLS"
+    });
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test("pinned HTTPS adapter rejects a real TLS certificate hostname mismatch", {
+  skip: !process.env.FEP_TEST_TLS_CERT || !process.env.FEP_TEST_TLS_KEY
+}, async () => {
+  const cert = await readFile(process.env.FEP_TEST_TLS_CERT);
+  const key = await readFile(process.env.FEP_TEST_TLS_KEY);
+  const server = createServer({ cert, key }, (_req, res) => res.end("should-not-be-trusted"));
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const port = server.address().port;
+  try {
+    const fetchPinned = createPinnedHttpsFetch({
+      resolveDns: async () => ["1.1.1.1"],
+      ca: cert,
+      requestImpl: (url, options, callback) => realHttpsRequest(url, {
+        ...options,
+        port,
+        lookup: (_hostname, _lookupOptions, done) => done(null, "127.0.0.1", 4)
+      }, callback)
+    });
+    await assert.rejects(fetchPinned("https://wrong.example/record"));
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
