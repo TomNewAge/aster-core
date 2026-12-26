@@ -113,7 +113,7 @@ export function createPinnedLookup(expectedHostname, answers) {
 export function createPinnedHttpsFetch({ resolveDns, requestImpl } = {}) {
   if (typeof resolveDns !== "function") throw new Error("resolve_dns_required");
   return async function pinnedHttpsFetch(input, init = {}) {
-    const { request: httpsRequest } = await import("node:https");
+    const { request: httpsRequest } = await import("node:https");\n    const { Readable } = await import("node:stream");
     const request = requestImpl ?? httpsRequest;
     let url;
     try { url = new URL(input); } catch { throw new Error("invalid_https_url"); }
