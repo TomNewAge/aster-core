@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { request as httpsRequest } from "node:https";
+import { readFileSync } from "node:fs";
 import { generateKeyPairSync } from "node:crypto";
 import { once } from "node:events";
 import { createKeyResolver } from "../fep-v0.2-key-resolver/resolver.mjs";
@@ -41,6 +43,30 @@ async function getRecord(node) {
   return response.json();
 }
 
+function tlsFetch(logicalUrl, options, port) {
+  const parsed = new URL(logicalUrl);
+  return new Promise((resolve, reject) => {
+    const request = httpsRequest({
+      hostname: parsed.hostname, port, path: parsed.pathname, method: options.method,
+      headers: options.headers, ca: readFileSync(process.env.FEP_TLS_CA),
+      servername: parsed.hostname, rejectUnauthorized: true,
+      lookup: (_hostname, _opts, callback) => callback(null, "127.0.0.1", 4)
+    }, (response) => {
+      const chunks = [];
+      response.on("data", (chunk) => chunks.push(chunk));
+      response.on("end", () => resolve(new Response(Buffer.concat(chunks), {
+        status: response.statusCode, headers: response.headers
+      })));
+      response.on("error", reject);
+    });
+    const abort = () => request.destroy(new Error("request_aborted"));
+    if (options.signal?.aborted) abort();
+    else options.signal?.addEventListener("abort", abort, { once: true });
+    request.on("error", reject);
+    request.end();
+  });
+}
+
 function resolverFor(node, localTrustAnchors, fault = "none") {
   const portByHost = new Map(definitions.map((entry) => [new URL(entry.origin).host, entry.port]));
   const baseResolver = createKeyResolver({
@@ -48,13 +74,9 @@ function resolverFor(node, localTrustAnchors, fault = "none") {
       const parsed = new URL(logicalUrl);
       const port = portByHost.get(parsed.host);
       if (!port) throw new Error("unknown_test_node");
-      // Logical HTTPS participant URLs are mapped to loopback HTTP only inside this test harness.
+      // Resolve the logical HTTPS hostname to loopback while retaining TLS hostname verification.
       if (fault === "unavailable") throw new Error("simulated_remote_unavailable");
-      const response = await fetch("http://127.0.0.1:" + port + parsed.pathname, {
-        method: options.method,
-        headers: options.headers,
-        redirect: "error"
-      });
+      const response = await tlsFetch(logicalUrl, options, port);
       if (fault !== "substitute-key" || !response.ok) return response;
       const body = await response.json();
       const { publicKey: substitutePublicKey } = generateKeyPairSync("ed25519");
@@ -145,17 +167,17 @@ try {
   assert.equal(unknownTrust.outcome, "unknown_participant");
 
   console.log(JSON.stringify({
-    demo: "FEP 0.2 separate-process two-node HTTP federation",
+    demo: "FEP 0.2 separate-process two-node TLS federation",
     processes: [A.ready, B.ready],
-    transport: "loopback HTTP between independent child processes",
-    jwks: "fetched over HTTP through a test-only logical-HTTPS adapter",
+    transport: "HTTPS/TLS between independent child processes via loopback address mapping",
+    jwks: "fetched over HTTPS with certificate-chain and hostname verification",
     crossVerification: { A_verifies_B: bAtA.outcome, B_verifies_A: aAtB.outcome },
     tamperedRecord: tamperedResult.outcome,
     missingLocalTrustAnchor: unknownTrust.outcome,
     substitutedPublicKey: substitutedKey.outcome,
     remoteUnavailable: unavailable.outcome,
     data: "synthetic only",
-    limitations: ["No TLS; no external network; no production DNS/egress controls"]
+    limitations: ["Local test CA only; no external network; no production DNS/egress controls"]
   }, null, 2));
 } finally {
   for (const child of nodes) child.kill("SIGTERM");
