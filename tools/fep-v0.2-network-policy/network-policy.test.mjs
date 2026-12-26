@@ -123,3 +123,36 @@ test("pinned HTTPS adapter passes vetted lookup and preserves TLS hostname verif
   });
   capturedOptions.lookup("attacker.example", {}, error => assert.match(error.message, /dns_hostname_mismatch/));
 });
+
+test("pinned HTTPS adapter aborts an in-flight request when its signal is cancelled", async () => {
+  let destroyed = false;
+  const fetchPinned = createPinnedHttpsFetch({
+    resolveDns: async () => ["1.1.1.1"],
+    requestImpl: () => {
+      const req = new EventEmitter();
+      req.end = () => {};
+      req.destroy = () => { destroyed = true; req.emit("error", new Error("request_aborted")); };
+      return req;
+    }
+  });
+  const controller = new AbortController();
+  const pending = fetchPinned("https://node.example/keys", { signal: controller.signal });
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(pending, /request_aborted/);
+  assert.equal(destroyed, true);
+});
+
+test("pinned HTTPS adapter rejects a DNS hostname mismatch before request creation", async () => {
+  let requestCalls = 0;
+  const fetchPinned = createPinnedHttpsFetch({
+    resolveDns: async () => ["1.1.1.1"],
+    requestImpl: (_url, options) => {
+      requestCalls++;
+      options.lookup("attacker.example", {}, error => assert.match(error.message, /dns_hostname_mismatch/));
+      throw new Error("stop_after_lookup_assertion");
+    }
+  });
+  await assert.rejects(fetchPinned("https://node.example/keys"), /stop_after_lookup_assertion/);
+  assert.equal(requestCalls, 1);
+});
