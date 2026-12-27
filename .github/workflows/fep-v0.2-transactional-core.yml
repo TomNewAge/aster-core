@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run transactional federation tests
-        run: node --test tools/fep-v0.2-transactional-core/transactional-core.test.mjs
+      - name: Run transactional federation and consistency tests
+        run: node --test tools/fep-v0.2-transactional-core/transactional-core.test.mjs tools/fep-v0.2-transactional-core/consistency-engine.test.mjs
       - name: Run dependent registry and audit tests
         run: node --test tools/fep-v0.2-participant-registry/registry.test.mjs tools/fep-v0.2-participant-registry/file-store.test.mjs tools/fep-v0.2-audit-transparency/audit.test.mjs tools/fep-v0.2-audit-transparency/audit-store.test.mjs
