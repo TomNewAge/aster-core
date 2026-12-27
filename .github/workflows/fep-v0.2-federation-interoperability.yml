@@ -1,7 +1,9 @@
-name: FEP 0.2 Federation Interoperability Tests
+name: FEP 0.2 Three-Process Witness Interoperability
 
 on:
   push:
+    branches:
+      - docs/adr-0009-hybrid-federated-trust
     paths:
       - "tools/fep-v0.2-federation-interoperability/**"
       - "tools/fep-v0.2-witness-network/**"
@@ -12,13 +14,29 @@ on:
       - "tools/fep-v0.2-witness-network/**"
       - ".github/workflows/fep-v0.2-federation-interoperability.yml"
 
+permissions:
+  contents: read
+
 jobs:
-  federation-interoperability:
+  three-process-federation:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
-      - name: Run three-participant interoperability tests
+          node-version: "20"
+      - name: Generate local TLS test certificate
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes \
+            -keyout /tmp/fep-witness-key.pem \
+            -out /tmp/fep-witness-ca.pem -days 1 \
+            -subj "/CN=FEP witness test CA" \
+            -addext "subjectAltName=DNS:witness-a.example,DNS:witness-b.example,DNS:witness-c.example"
+      - name: Run three-process HTTPS federation test
+        env:
+          FEP_TLS_CERT: /tmp/fep-witness-ca.pem
+          FEP_TLS_KEY: /tmp/fep-witness-key.pem
+          FEP_TLS_CA: /tmp/fep-witness-ca.pem
+        run: node tools/fep-v0.2-federation-interoperability/demo.mjs
+      - name: Run in-process reference tests
         run: node --test tools/fep-v0.2-federation-interoperability/scenario.test.mjs
