@@ -45,3 +45,20 @@ test("rejects duplicate participant and witness identities", () => {
       { ...participants[2], witnessId: "witness-a" }]
   }).reason, "three_distinct_witnesses_required");
 });
+
+test("reports the exact competing witness identities", () => {
+  const result = runThreeParticipantScenario({
+    ...input, divergentWitnessId: "witness-c"
+  });
+  assert.equal(result.outcome, "conflict");
+  assert.equal(result.comparison.validStatementCount, 3);
+  assert.equal(result.comparison.conflicts[0].competingHeads.length, 2);
+});
+test("rejects malformed checkpoint and observation time", () => {
+  assert.equal(runThreeParticipantScenario({
+    ...input, checkpoint: { ...checkpoint, headHash: "not-a-hash" }
+  }).outcome, "invalid");
+  assert.equal(runThreeParticipantScenario({
+    ...input, observedAt: "not-a-date"
+  }).outcome, "invalid");
+});
