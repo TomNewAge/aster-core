@@ -30,7 +30,7 @@ This is not a database, distributed registry, or production trust service.
 The registry is an in-memory value and is lost when the process exits. A
 production adapter must provide durable transactional writes, concurrency
 control, uniqueness constraints, append-only audit retention, backup/recovery,
-access control, and authenticated governance approvals. The module does not
+access control, authenticated governance approvals, and operational recovery procedures. The module does not
 authenticate actors or approval evidence, fetch JWKS, or verify key ownership.
 Only public metadata and fingerprints belong here; never store private keys.
 
