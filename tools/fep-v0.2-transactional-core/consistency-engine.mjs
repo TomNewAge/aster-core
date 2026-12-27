@@ -104,14 +104,12 @@ export async function inspectFederationConsistency({ walPath, registryStore, aud
   }
   for (let i = 0; i < records.length; i += 1) {
     const record = records[i];
-    if (!same(record.registry.events, records[i - 1]?.registry.events
-      ? record.registry.events.slice(0, -1) : record.registry.events.slice(0, 0))) {
-      // The full snapshots must extend the preceding committed event history.
-      const prior = records[i - 1]?.registry.events ?? [];
-      if (!same(record.registry.events.slice(0, prior.length), prior)) {
-        issues.push(issue("wal_registry_history_not_monotonic", "critical", { sequence: i + 1 }));
-        break;
-      }
+    // Each committed registry snapshot must extend the preceding event history.
+    const prior = records[i - 1]?.registry.events ?? [];
+    if (!same(record.registry.events.slice(0, prior.length), prior) ||
+        record.registry.events.length !== prior.length + 1) {
+      issues.push(issue("wal_registry_history_not_monotonic", "critical", { sequence: i + 1 }));
+      break;
     }
     const lastEvent = record.registry.events.at(-1);
     if (!same(lastEvent, record.auditEvent) ||
