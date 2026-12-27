@@ -19,6 +19,10 @@ different head, which must be reported as a conflict.
 - Agreement produces \`consistent\`; competing heads for the same log and
   entry count produce \`conflict\`.
 
+## Interpretation of results
+
+A `consistent` result means the tested statements verified against the supplied local key directory and agreed on the checkpoint head for the compared log and entry count. A `conflict` result proves that trusted statements disagree; it does not identify which witness is correct. The harness does not implement a majority-vote resolution.
+
 ## Limitations
 
 This is an in-process synthetic orchestration test. It does not create three
