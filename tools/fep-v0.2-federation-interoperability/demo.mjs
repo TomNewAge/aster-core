@@ -96,6 +96,11 @@ try {
     ]
   }, null, 2));
 } finally {
-  for (const child of nodes) child.kill("SIGTERM");
-  await Promise.all(nodes.map(child => once(child, "exit").catch(() => undefined)));
+  const exits = nodes.map(child => child.exitCode !== null || child.signalCode !== null
+    ? Promise.resolve()
+    : new Promise(resolve => child.once("exit", resolve)));
+  for (const child of nodes) {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+  }
+  await Promise.all(exits);
 }
