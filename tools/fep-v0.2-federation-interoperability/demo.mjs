@@ -72,7 +72,8 @@ try {
   const divergentStatements = await Promise.all([
     tlsGet(started[0]), tlsGet(divergentNode), tlsGet(started[2])
   ]);
-  const conflict = compareWitnessStatements(divergentStatements, trustedKeys);
+  const divergentTrust = { ...trustedKeys, [divergentNode.id]: divergentNode.ready.publicKeyPem };
+  const conflict = compareWitnessStatements(divergentStatements, divergentTrust);
   assert.equal(conflict.outcome, "conflict");
   assert.equal(conflict.validStatementCount, 3);
 
