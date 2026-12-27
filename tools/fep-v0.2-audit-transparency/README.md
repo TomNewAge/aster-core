@@ -1,7 +1,6 @@
 # FEP 0.2 Audit and Transparency Reference Module
 
-This module provides an in-memory SHA-256 hash-chained audit log for normalized
-participant lifecycle and governance events.
+This module provides an in-memory SHA-256 hash-chained audit log and a separate local durable append-only JSONL adapter for normalized participant lifecycle and governance events.
 
 ## Integrity model
 
@@ -22,9 +21,14 @@ an operator from rewriting the entire log and presenting a new head, nor does
 it prove who created an event or whether its claims are true.
 
 The checkpoint is not signed, externally witnessed, or independently
-published by this module. Production transparency requires authenticated
-checkpoint signatures, independent witnesses or monitors, durable append-only
-storage, retention and backup controls, and a defined consistency protocol.
+published by this module. The file adapter appends one verified hash-chain
+record at a time, fsyncs each append, uses a single-host exclusive lock, and
+fails closed on malformed, altered, reordered, or truncated records. It does
+not provide multi-host locking, signed checkpoints, independent witnesses,
+external publication, backup, or rollback protection against a privileged
+operator. Production transparency still requires authenticated checkpoint
+signatures, independent witnesses or monitors, durable backup and retention,
+and a defined consistency protocol.
 A hash chain is not a substitute for governance approval authentication.
 
 ## Privacy
@@ -37,8 +41,7 @@ publish minimal proofs and metadata, not private participant data.
 ## Run tests
 
 \`\`\`sh
-node --test tools/fep-v0.2-audit-transparency/audit.test.mjs
+node --test tools/fep-v0.2-audit-transparency/audit.test.mjs tools/fep-v0.2-audit-transparency/audit-store.test.mjs
 \`\`\`
 
-This is an in-memory reference module, not a production transparency log,
-external timestamping service, or security certification.
+The file adapter is a single-host reference implementation, not a distributed production transparency log, external timestamping service, or security certification.
