@@ -1,0 +1,28 @@
+name: FEP 0.2 Transactional Federation Core Tests
+
+on:
+  push:
+    paths:
+      - "tools/fep-v0.2-transactional-core/**"
+      - "tools/fep-v0.2-participant-registry/**"
+      - "tools/fep-v0.2-audit-transparency/**"
+      - ".github/workflows/fep-v0.2-transactional-core.yml"
+  pull_request:
+    paths:
+      - "tools/fep-v0.2-transactional-core/**"
+      - "tools/fep-v0.2-participant-registry/**"
+      - "tools/fep-v0.2-audit-transparency/**"
+      - ".github/workflows/fep-v0.2-transactional-core.yml"
+
+jobs:
+  transactional-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run transactional federation tests
+        run: node --test tools/fep-v0.2-transactional-core/transactional-core.test.mjs
+      - name: Run dependent registry and audit tests
+        run: node --test tools/fep-v0.2-participant-registry/registry.test.mjs tools/fep-v0.2-participant-registry/file-store.test.mjs tools/fep-v0.2-audit-transparency/audit.test.mjs tools/fep-v0.2-audit-transparency/audit-store.test.mjs
