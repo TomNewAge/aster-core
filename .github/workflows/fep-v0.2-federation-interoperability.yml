@@ -1,0 +1,24 @@
+name: FEP 0.2 Federation Interoperability Tests
+
+on:
+  push:
+    paths:
+      - "tools/fep-v0.2-federation-interoperability/**"
+      - "tools/fep-v0.2-witness-network/**"
+      - ".github/workflows/fep-v0.2-federation-interoperability.yml"
+  pull_request:
+    paths:
+      - "tools/fep-v0.2-federation-interoperability/**"
+      - "tools/fep-v0.2-witness-network/**"
+      - ".github/workflows/fep-v0.2-federation-interoperability.yml"
+
+jobs:
+  federation-interoperability:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run three-participant interoperability tests
+        run: node --test tools/fep-v0.2-federation-interoperability/scenario.test.mjs
