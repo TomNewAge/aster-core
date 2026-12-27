@@ -19,4 +19,4 @@ jobs:
         with:
           node-version: "22"
       - name: Run audit and transparency tests
-        run: node --test tools/fep-v0.2-audit-transparency/audit.test.mjs
+        run: node --test tools/fep-v0.2-audit-transparency/audit.test.mjs tools/fep-v0.2-audit-transparency/audit-store.test.mjs
