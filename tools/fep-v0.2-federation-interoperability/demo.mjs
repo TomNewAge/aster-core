@@ -68,7 +68,9 @@ try {
   assert.equal(consistent.outcome, "consistent");
   assert.equal(consistent.validStatementCount, 3);
 
-  const divergentNode = await startNode(definitions[1], true);
+  // Run the divergent witness as a replacement instance on a free port;
+  // the original witness process remains available for the availability check.
+  const divergentNode = await startNode({ ...definitions[1], port: 4204 }, true);
   const divergentStatements = await Promise.all([
     tlsGet(started[0]), tlsGet(divergentNode), tlsGet(started[2])
   ]);
