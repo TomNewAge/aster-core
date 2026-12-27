@@ -1,0 +1,22 @@
+name: FEP 0.2 Independent Witness Network Tests
+
+on:
+  push:
+    paths:
+      - "tools/fep-v0.2-witness-network/**"
+      - ".github/workflows/fep-v0.2-witness-network.yml"
+  pull_request:
+    paths:
+      - "tools/fep-v0.2-witness-network/**"
+      - ".github/workflows/fep-v0.2-witness-network.yml"
+
+jobs:
+  witness-network:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run independent witness tests
+        run: node --test tools/fep-v0.2-witness-network/witness.test.mjs
