@@ -1,0 +1,22 @@
+name: FEP 0.2 Audit Transparency Tests
+
+on:
+  push:
+    paths:
+      - "tools/fep-v0.2-audit-transparency/**"
+      - ".github/workflows/fep-v0.2-audit-transparency.yml"
+  pull_request:
+    paths:
+      - "tools/fep-v0.2-audit-transparency/**"
+      - ".github/workflows/fep-v0.2-audit-transparency.yml"
+
+jobs:
+  audit-transparency:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run audit and transparency tests
+        run: node --test tools/fep-v0.2-audit-transparency/audit.test.mjs
