@@ -40,3 +40,5 @@ Phase 1 intentionally keeps the existing `prototypes/` and `docs/schemas/` paths
 - [FEP 0.2 Participant Registry Reference Module](../../tools/fep-v0.2-participant-registry/README.md) — immutable in-memory participant registry and ordered audit-event reference; durable storage remains an adapter responsibility.
 
 - [FEP 0.2 Local Governance Reference Module](../../tools/fep-v0.2-governance/README.md) — participant-local roles, approval quorum, and governance decision evaluator; approval authentication remains an external responsibility.
+
+- [FEP 0.2 Audit and Transparency Reference Module](../../tools/fep-v0.2-audit-transparency/README.md) — SHA-256 hash-chained audit events and deterministic checkpoint descriptors; external witnessing and durable storage remain out of scope.
