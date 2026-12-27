@@ -108,7 +108,9 @@ export function createTransactionalFederationCore({
       }
       const saved = await registryStore.save(record.registry, currentRegistry.revision);
       if (saved.outcome !== "saved") return saved;
-    } else if (!same(currentEvents.slice(0, expectedEvents.length), expectedEvents)) {
+    } else if (!same(currentEvents.slice(0, expectedEvents.length), expectedEvents) ||
+        (currentEvents.length === expectedEvents.length &&
+         !same(currentRegistry.registry, record.registry))) {
       return { outcome: "conflict", reason: "registry_projection_diverged" };
     }
     await faultInjector("after_registry_projection", record);
