@@ -21,4 +21,4 @@ jobs:
         with:
           node-version: "22"
       - name: Run participant registry tests
-        run: node --test tools/fep-v0.2-participant-registry/registry.test.mjs
+        run: node --test tools/fep-v0.2-participant-registry/registry.test.mjs tools/fep-v0.2-participant-registry/file-store.test.mjs
