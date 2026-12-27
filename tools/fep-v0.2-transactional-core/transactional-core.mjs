@@ -97,7 +97,7 @@ export function createTransactionalFederationCore({
     }
   }
 
-  async function project(record) {
+  async function project(record, totalTransactions) {
     const currentRegistry = await registryStore.load();
     if (currentRegistry.outcome !== "valid") return currentRegistry;
     const expectedEvents = record.registry.events;
@@ -117,6 +117,9 @@ export function createTransactionalFederationCore({
 
     const currentAudit = await auditStore.load();
     if (currentAudit.outcome !== "valid") return currentAudit;
+    if (currentAudit.log.entries.length > totalTransactions) {
+      return { outcome: "conflict", reason: "audit_projection_ahead_of_wal" };
+    }
     const auditEvent = record.auditEvent;
     const eventIndex = record.sequence - 1;
     const existing = currentAudit.log.entries[eventIndex];
@@ -155,7 +158,7 @@ export function createTransactionalFederationCore({
     const wal = await readWal();
     if (wal.outcome !== "valid") return wal;
     for (const record of wal.records) {
-      const projected = await project(record);
+      const projected = await project(record, wal.records.length);
       if (projected.outcome !== "projected") return {
         outcome: "recovery_required", reason: "projection_reconciliation_failed",
         transactionId: record.transactionId, detail: projected
@@ -195,7 +198,7 @@ export function createTransactionalFederationCore({
         const committed = await appendWal(record);
         if (committed.outcome !== "committed") return committed;
         await faultInjector("after_wal_fsync", record);
-        const projected = await project(record);
+        const projected = await project(record, wal.records.length);
         if (projected.outcome !== "projected") return {
           outcome: "committed_pending_recovery", transactionId: record.transactionId,
           detail: projected
