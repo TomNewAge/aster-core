@@ -37,11 +37,13 @@ function decodeWal(raw) {
     const body = { sequence: i, transactionId: record?.transactionId,
       previousHash: record?.previousHash, registry: record?.registry,
       auditEvent: record?.auditEvent };
+    let expectedHash;
+    try { expectedHash = hash(body); } catch { return { outcome: "invalid", reason: "wal_record_not_canonical", failedSequence: i }; }
     if (!record || record.sequence !== i ||
         typeof record.transactionId !== "string" || !record.transactionId ||
         record.previousHash !== previousHash ||
         typeof record.auditEvent?.eventId !== "string" ||
-        record.recordHash !== hash(body)) {
+        record.recordHash !== expectedHash) {
       return { outcome: "invalid", reason: "wal_chain_or_record_invalid", failedSequence: i };
     }
     previousHash = record.recordHash;
@@ -98,31 +100,34 @@ export function createTransactionalFederationCore({
   async function project(record) {
     const currentRegistry = await registryStore.load();
     if (currentRegistry.outcome !== "valid") return currentRegistry;
-    if (same(currentRegistry.registry, record.registry)) {
-      // Registry projection already reflects this committed WAL record.
-    } else {
-      const expectedEvents = record.registry.events;
-      const currentEvents = currentRegistry.registry.events;
-      if (currentEvents.length > expectedEvents.length ||
-          !same(expectedEvents.slice(0, currentEvents.length), currentEvents)) {
+    const expectedEvents = record.registry.events;
+    const currentEvents = currentRegistry.registry.events;
+    if (currentEvents.length < expectedEvents.length) {
+      if (!same(expectedEvents.slice(0, currentEvents.length), currentEvents)) {
         return { outcome: "conflict", reason: "registry_projection_diverged" };
       }
       const saved = await registryStore.save(record.registry, currentRegistry.revision);
       if (saved.outcome !== "saved") return saved;
+    } else if (!same(currentEvents.slice(0, expectedEvents.length), expectedEvents)) {
+      return { outcome: "conflict", reason: "registry_projection_diverged" };
     }
+    await faultInjector("after_registry_projection", record);
 
     const currentAudit = await auditStore.load();
     if (currentAudit.outcome !== "valid") return currentAudit;
-    if (currentAudit.log.entries.length > record.registry.events.length) {
-      return { outcome: "conflict", reason: "audit_projection_ahead" };
-    }
     const auditEvent = record.auditEvent;
-    const existing = currentAudit.log.entries.find(e => e.event.eventId === auditEvent.eventId);
+    const eventIndex = record.sequence - 1;
+    const existing = currentAudit.log.entries[eventIndex];
     if (existing) {
-      if (!same(existing.event, { ...auditEvent, sequence: existing.sequence })) {
-        return { outcome: "conflict", reason: "audit_event_diverged" };
+      if (existing.event.eventId !== auditEvent.eventId ||
+          existing.entryHash !== hash({ sequence: existing.sequence,
+            previousHash: existing.previousHash, event: existing.event })) {
+        return { outcome: "conflict", reason: "audit_projection_diverged" };
       }
     } else {
+      if (currentAudit.log.entries.length !== eventIndex) {
+        return { outcome: "conflict", reason: "audit_projection_sequence_gap" };
+      }
       const appended = await auditStore.append(auditEvent);
       if (appended.outcome !== "appended") return appended;
     }
