@@ -43,6 +43,8 @@ Phase 1 intentionally keeps the existing `prototypes/` and `docs/schemas/` paths
 
 - [FEP 0.2 Audit and Transparency Reference Module](../../tools/fep-v0.2-audit-transparency/README.md) — SHA-256 hash-chained audit events, deterministic checkpoint descriptors, and a local durable append-only JSONL adapter with fsynced writes and integrity verification; distributed storage and external witnessing remain out of scope.
 
+- [FEP 0.2 Transactional Federation Core](../../tools/fep-v0.2-transactional-core/README.md) — WAL-first lifecycle transactions with crash recovery and registry/audit projection reconciliation; single-host reference implementation.
+
 - [FEP 0.2 Independent Witness Network Reference Module](../../tools/fep-v0.2-witness-network/README.md) — Ed25519-signed checkpoint observations and conflict detection against locally trusted witness keys.
 
 - [FEP 0.2 Federation Interoperability Scenario](../../tools/fep-v0.2-federation-interoperability/README.md) — synthetic three-participant / three-witness checkpoint agreement and conflict detection.
