@@ -62,7 +62,7 @@ test("detects a valid-but-divergent registry projection without overwriting it",
   assert.equal(report.outcome, "inconsistent");
   assert.ok(report.issues.some(x => x.code === "registry_differs_from_wal_head"));
   const repair = await repairFederationConsistency({ ...f, core: f.core });
-  assert.equal(repair.outcome, "inconsistent");
+  assert.equal(repair.outcome, "recovery_failed");
   assert.equal((await f.registryStore.load()).registry.participants[0].state, "SUSPENDED");
 });
 
