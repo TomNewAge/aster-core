@@ -1,40 +1,55 @@
-# FEP 0.2 Federation Interoperability Scenario
+# FEP 0.2 Federation Interoperability
 
-This module orchestrates a synthetic three-participant / three-witness
-checkpoint comparison using the independent witness statement implementation.
+This module contains two complementary checks: an in-process reference scenario
+and a three-process HTTPS witness interoperability demonstration.
 
-## Scenario
+## Three-process HTTPS demonstration
 
-Three participants each operate a distinct witness identity and Ed25519 key.
-Each witness signs an observation for the same audit log checkpoint. The
-scenario verifies all statements against a local public-key directory and
-compares the observed heads. A negative mode makes one witness attest a
-different head, which must be reported as a conflict.
+The executable demonstration starts three separate Node.js child processes.
+Each process generates its own ephemeral Ed25519 witness key, signs an
+observation of a synthetic audit checkpoint, and serves the signed statement
+over HTTPS. The orchestrator retrieves each statement through TLS with
+certificate-chain and hostname verification, then verifies and compares the
+statements using the witness-network implementation.
 
-## What this validates
+It exercises:
+- three separately running witness processes and three distinct keypairs;
+- signed checkpoint statements exchanged over HTTPS;
+- a consistent checkpoint across all three witnesses;
+- a divergent checkpoint statement, reported as a conflict;
+- an unavailable endpoint, which must fail rather than be treated as agreement.
 
-- Three distinct participant IDs and witness IDs are required.
-- Each witness signs with its own generated Ed25519 keypair.
-- All statements are verified against the locally constructed witness directory.
-- Agreement produces \`consistent\`; competing heads for the same log and
-  entry count produce \`conflict\`.
+For this local test, the orchestrator receives each public key from the process
+startup channel and builds a local trust directory. This is explicit test
+provisioning, not automatic trust-on-first-use or institutional enrollment.
 
-## Interpretation of results
+## In-process reference scenario
 
-A `consistent` result means the tested statements verified against the supplied local key directory and agreed on the checkpoint head for the compared log and entry count. A `conflict` result proves that trusted statements disagree; it does not identify which witness is correct. The harness does not implement a majority-vote resolution.
+`scenario.mjs` orchestrates three synthetic participants and witnesses in one
+process. It checks input validation, statement signing, trust-directory
+verification, agreement, and conflict reporting. It is not a network transport
+test.
+
+## Interpretation
+
+A `consistent` result means the tested statements verified against the supplied
+local public-key directory and agreed on the checkpoint head for the compared
+log and entry count. A `conflict` result means trusted statements disagree; it
+does not identify which witness is correct. The implementation does not apply
+majority-vote resolution.
 
 ## Limitations
 
-This is an in-process synthetic orchestration test. It does not create three
-independent organizations, machines, networks, or trust domains. The keys are
-ephemeral test keys, and the trusted witness directory is constructed inside
-the scenario. It does not implement network transport, persistent witness
-enrollment, quorum policy, anti-equivocation gossip, or production key
-management. A real multi-organization test must deploy separately operated
-instances and exchange signed statements over authenticated transport.
+The HTTPS demonstration uses a local test CA, loopback address mapping, and
+ephemeral test keys. It does not prove public-network DNS pinning, independent
+organizational control, authenticated institutional enrollment, durable key
+storage, quorum governance, anti-equivocation gossip, or production operations.
+The test startup channel is not a production trust-bootstrap mechanism.
+All checkpoint and participant data are synthetic.
 
-## Run tests
+## Run
 
-\`\`\`sh
+```sh
+node tools/fep-v0.2-federation-interoperability/demo.mjs
 node --test tools/fep-v0.2-federation-interoperability/scenario.test.mjs
-\`\`\`
+```
