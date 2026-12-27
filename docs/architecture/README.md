@@ -42,3 +42,5 @@ Phase 1 intentionally keeps the existing `prototypes/` and `docs/schemas/` paths
 - [FEP 0.2 Local Governance Reference Module](../../tools/fep-v0.2-governance/README.md) — participant-local roles, approval quorum, and governance decision evaluator; approval authentication remains an external responsibility.
 
 - [FEP 0.2 Audit and Transparency Reference Module](../../tools/fep-v0.2-audit-transparency/README.md) — SHA-256 hash-chained audit events and deterministic checkpoint descriptors; external witnessing and durable storage remain out of scope.
+
+- [FEP 0.2 Independent Witness Network Reference Module](../../tools/fep-v0.2-witness-network/README.md) — Ed25519-signed checkpoint observations and conflict detection against locally trusted witness keys.
