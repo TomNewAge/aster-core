@@ -49,7 +49,7 @@ export function signRecoveryPolicyTransition(statement:RecoveryPolicyTransitionS
   const signatures=approvals.map(item=>{
     if(!validVersion(item.authority_id)||seen.has(item.authority_id)) throw new TypeError("approval authority IDs must be unique");
     seen.add(item.authority_id);
-    const key=typeof item.private_key==="string"?createPrivateKey(item.private_key):item.private_key;
+    const key=typeof item.private_key==="string"||Buffer.isBuffer(item.private_key)?createPrivateKey(item.private_key):item.private_key;
     if(key.asymmetricKeyType!=="ed25519") throw new TypeError("policy approvals require Ed25519 keys");
     return {authority_id:item.authority_id,signature:signBytes(null,payload,key).toString("base64url")};
   });
