@@ -4,6 +4,16 @@ import type { SyncTarget } from "./sync.js";
 
 export type LocalRecordState = "active" | "withdrawn" | "removed";
 
+export interface ParticipantHealth {
+  participantId: string;
+  lastAttemptAt: string | null;
+  lastSuccessAt: string | null;
+  consecutiveFailures: number;
+  nextRetryAt: string | null;
+  lastError: string | null;
+  lastEventsProcessed: number;
+}
+
 export interface StoredRecord {
   participantId: string;
   key: string;
@@ -43,6 +53,15 @@ export class SqliteSyncStore {
         last_change_sequence INTEGER NOT NULL,
         PRIMARY KEY (participant_id, record_key)
       );
+      CREATE TABLE IF NOT EXISTS fep_participant_health (
+        participant_id TEXT PRIMARY KEY,
+        last_attempt_at TEXT,
+        last_success_at TEXT,
+        consecutive_failures INTEGER NOT NULL DEFAULT 0,
+        next_retry_at TEXT,
+        last_error TEXT,
+        last_events_processed INTEGER NOT NULL DEFAULT 0
+      );
       CREATE TABLE IF NOT EXISTS fep_sync_checkpoints (
         participant_id TEXT PRIMARY KEY,
         checkpoint TEXT NOT NULL,
@@ -68,6 +87,62 @@ export class SqliteSyncStore {
       ON CONFLICT(participant_id) DO UPDATE SET
         checkpoint = excluded.checkpoint, updated_at = excluded.updated_at
     `).run(participantId, checkpoint, new Date().toISOString());
+  }
+
+  getHealth(participantId: string): ParticipantHealth {
+    this.assertParticipantId(participantId);
+    const row = this.database.prepare(`
+      SELECT last_attempt_at, last_success_at, consecutive_failures, next_retry_at,
+             last_error, last_events_processed
+      FROM fep_participant_health WHERE participant_id = ?
+    `).get(participantId) as Record<string, unknown> | undefined;
+    return {
+      participantId,
+      lastAttemptAt: row?.last_attempt_at == null ? null : String(row.last_attempt_at),
+      lastSuccessAt: row?.last_success_at == null ? null : String(row.last_success_at),
+      consecutiveFailures: row ? Number(row.consecutive_failures) : 0,
+      nextRetryAt: row?.next_retry_at == null ? null : String(row.next_retry_at),
+      lastError: row?.last_error == null ? null : String(row.last_error),
+      lastEventsProcessed: row ? Number(row.last_events_processed) : 0
+    };
+  }
+
+  listHealth(): ParticipantHealth[] {
+    const rows = this.database.prepare(
+      "SELECT participant_id FROM fep_participant_health ORDER BY participant_id"
+    ).all() as Array<{ participant_id: string }>;
+    return rows.map(({ participant_id }) => this.getHealth(participant_id));
+  }
+
+  recordSyncSuccess(participantId: string, at: string, eventsProcessed: number): void {
+    this.assertParticipantId(participantId);
+    this.database.prepare(`
+      INSERT INTO fep_participant_health
+        (participant_id, last_attempt_at, last_success_at, consecutive_failures,
+         next_retry_at, last_error, last_events_processed)
+      VALUES (?, ?, ?, 0, NULL, NULL, ?)
+      ON CONFLICT(participant_id) DO UPDATE SET
+        last_attempt_at = excluded.last_attempt_at,
+        last_success_at = excluded.last_success_at,
+        consecutive_failures = 0, next_retry_at = NULL,
+        last_error = NULL, last_events_processed = excluded.last_events_processed
+    `).run(participantId, at, at, eventsProcessed);
+  }
+
+  recordSyncFailure(participantId: string, at: string, error: string, nextRetryAt: string): ParticipantHealth {
+    this.assertParticipantId(participantId);
+    const failures = this.getHealth(participantId).consecutiveFailures + 1;
+    this.database.prepare(`
+      INSERT INTO fep_participant_health
+        (participant_id, last_attempt_at, last_success_at, consecutive_failures,
+         next_retry_at, last_error, last_events_processed)
+      VALUES (?, ?, NULL, ?, ?, ?, 0)
+      ON CONFLICT(participant_id) DO UPDATE SET
+        last_attempt_at = excluded.last_attempt_at,
+        consecutive_failures = excluded.consecutive_failures,
+        next_retry_at = excluded.next_retry_at, last_error = excluded.last_error
+    `).run(participantId, at, failures, nextRetryAt, error);
+    return this.getHealth(participantId);
   }
 
   /** Return a SyncTarget scoped to one participant origin/identity. */
