@@ -130,9 +130,9 @@ test("rejects a same-size fork and a forged external receipt", async () => {
     participant_id: forkPayload.participant_id, publication_sha256: peerAuditPublicationDigest(forkPayload),
     tree_size: forkStatement.tree_size, merkle_root: forkStatement.merkle_root, issued_at: "2026-12-29T10:00:00.000Z"
   }, external.privateKey);
-  await assert.rejects(() => s.acceptExternalPublication({ ...forkPayload, receipt: forkReceipt }), /does not match local Merkle prefix/);
+  assert.throws(() => s.acceptExternalPublication({ ...forkPayload, receipt: forkReceipt }), /does not match local Merkle prefix/);
   const forged = structuredClone(original);
   forged.receipt.signature = "Zm9yZ2Vk";
-  await assert.rejects(() => s.acceptExternalPublication(forged), /receipt signature or digest invalid/);
+  assert.throws(() => s.acceptExternalPublication(forged), /receipt signature or digest invalid/);
   source.close(); merkle.close();
 });
