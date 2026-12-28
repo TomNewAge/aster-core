@@ -72,6 +72,28 @@ The coordinator persists per-participant health metadata: last attempt, last suc
 
 `getHealth(participantId)` and `listHealth()` expose this state for monitoring. The coordinator does not create timers or schedule recurring jobs; a host worker decides when to call it again.
 
+## Federation observability and diagnostic export
+
+The coordinator exposes `getDiagnostics()` and `exportDiagnostics()`. The report is versioned as `aster-fep-observability` `0.1-alpha` and includes registered participant counts, health classifications, last-success freshness, consecutive failures, retry times, last errors, and the sum of events processed in each participant's last successful run.
+
+Health classifications are policy-derived, not authoritative reachability proofs:
+- `healthy`: a successful sync falls within the configured freshness threshold and the participant is below the failure threshold.
+- `degraded`: the last success is stale or its timestamp cannot be interpreted.
+- `offline`: the configured consecutive-failure threshold is reached before a successful recovery.
+- `unknown`: no successful sync is known and the failure threshold has not been reached.
+
+Example JSON export:
+
+```ts
+const diagnostics = coordinator.getDiagnostics({
+  freshnessThresholdMs: 15 * 60_000,
+  offlineAfterFailures: 3
+});
+const json = coordinator.exportDiagnostics();
+```
+
+These metrics describe observations made by this consumer. They are not a federation-wide availability SLA, and event totals are per participant's most recent successful run rather than a historical throughput time series.
+
 
 ## Optional publisher extension client
 
