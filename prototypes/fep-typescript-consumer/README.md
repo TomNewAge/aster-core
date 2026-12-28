@@ -430,3 +430,14 @@ provisioning, independence, threshold governance, secure key custody, and
 out-of-band identity checks remain deployment responsibilities. A threshold
 signature proves approval by the configured keys, not that those authorities
 are honest or that the participant's real-world identity is established.
+
+
+Recovery application is deliberately separate from evidence verification.
+After a matching verification succeeds and the effective time is reached,
+`applyVerifiedKeyRecovery` applies the change in one SQLite transaction:
+it registers the new key, revokes the old key when still active, and records
+the recovery decision. A deterministic recovery identifier and unique
+database constraint make replay of the same statement idempotent; reuse of
+that identifier for different statement bytes is rejected. This local guard
+does not prevent replay across independent installations or provide a
+globally witnessed audit trail.
