@@ -64,6 +64,7 @@ export function createSignedKeyTransition(
   oldPrivateKey: KeyLike | string,
   newPrivateKey: KeyLike | string
 ): SignedKeyTransition {
+  serializeKeyTransitionStatement(statement);
   return {
     statement,
     old_key_signature: signStatement(statement, oldPrivateKey),
