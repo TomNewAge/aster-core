@@ -294,3 +294,42 @@ organizational authority, domain ownership, or trustworthiness, and it does
 not attest to any FEP record. Key provisioning and revocation remain
 operator-controlled. This format is experimental and may change before any
 interoperability commitment.
+
+
+### Experimental signed-record envelope
+
+The `signed-record.ts` module adds an experimental Ed25519 attestation
+envelope for an individual FEP record. It binds the participant ID, key ID,
+record ID, record revision, SHA-256 digest, issue time and expiry time.
+The digest is calculated over the UTF-8 bytes of the exact
+`JSON.stringify(record)` representation used by this TypeScript package.
+The envelope itself is serialized in a fixed property order and the signature
+covers those exact UTF-8 bytes.
+
+This is a package-local alpha encoding, not RFC 8785/JCS and not a
+protocol-wide canonicalization rule. Cross-language implementations must not
+assume that independently serialized JSON will produce the same digest.
+A future interoperable profile must specify canonical record bytes and test
+vectors before signatures can be exchanged reliably across implementations.
+
+Example:
+
+```ts
+import {
+  createSignedRecordEnvelope,
+  signRecordEnvelope,
+  verifySignedRecord
+} from "./signed-record.js";
+
+const envelope = createSignedRecordEnvelope(record, keyId, issuedAt, expiresAt);
+const signature = signRecordEnvelope(envelope, privateKey);
+const result = verifySignedRecord(store, record, envelope, signature);
+```
+
+Verification checks the record's publisher ID, record ID and revision against
+the envelope, recomputes the digest, enforces the validity window, and checks
+the participant-scoped public key registry and signature. A valid result
+supports integrity and key-possession verification for this exact local
+serialization. It does not prove that the record's claims are true, establish
+legal identity or organizational authority, or make the envelope normative
+FEP 0.1. The format is experimental and may change.
