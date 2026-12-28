@@ -103,14 +103,14 @@ test("cross-node import rejects altered proofs, wrong witness keys and rollback 
   const envelope=exportTransparencyCheckpoint(source,participant,1);
   receiver.registerPolicyWitness(participant,"w1",pem(wrong.publicKey));
   receiver.createPolicyWitnessSet(participant,"exchange-v1",1,["w1"]);
-  assert.equal(verifyExportedTransparencyCheckpoint(receiver,envelope,now).reason,"witness_verification_failed");
+  const wrongWitness=verifyExportedTransparencyCheckpoint(receiver,envelope,now); assert.equal(wrongWitness.valid,false); if(!wrongWitness.valid)assert.equal(wrongWitness.reason,"witness_verification_failed");
   receiver.close();
 
   const trustedReceiver=new SqliteSyncStore();
   trustedReceiver.registerPolicyWitness(participant,"w1",pem(key.publicKey));
   trustedReceiver.createPolicyWitnessSet(participant,"exchange-v1",1,["w1"]);
-  assert.equal(verifyExportedTransparencyCheckpoint(trustedReceiver,envelope,now,{sequence:2,entryHash:"c".repeat(64)}).reason,"rollback_detected");
-  assert.equal(verifyExportedTransparencyCheckpoint(trustedReceiver,{...envelope,log_entries:[{...envelope.log_entries[0],entryHash:"d".repeat(64)}]},now).reason,"invalid_log_proof");
-  assert.equal(verifyExportedTransparencyCheckpoint(trustedReceiver,envelope,now,{sequence:1,entryHash:"e".repeat(64)}).reason,"trusted_head_conflict");
+  const rollback=verifyExportedTransparencyCheckpoint(trustedReceiver,envelope,now,{sequence:2,entryHash:"c".repeat(64)}); assert.equal(rollback.valid,false); if(!rollback.valid)assert.equal(rollback.reason,"rollback_detected");
+  const invalidLog=verifyExportedTransparencyCheckpoint(trustedReceiver,{...envelope,log_entries:[{...envelope.log_entries[0],entryHash:"d".repeat(64)}]},now); assert.equal(invalidLog.valid,false); if(!invalidLog.valid)assert.equal(invalidLog.reason,"invalid_log_proof");
+  const conflict=verifyExportedTransparencyCheckpoint(trustedReceiver,envelope,now,{sequence:1,entryHash:"e".repeat(64)}); assert.equal(conflict.valid,false); if(!conflict.valid)assert.equal(conflict.reason,"trusted_head_conflict");
   trustedReceiver.close();source.close();
 });
