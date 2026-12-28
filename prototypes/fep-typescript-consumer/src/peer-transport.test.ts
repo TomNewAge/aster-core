@@ -56,7 +56,7 @@ test("two independent Node processes mutually authenticate a trust-message excha
    verifyPeerSignature:(id,key,payload,signature)=>({valid:id==="peer:A"&&key==="key-A"&&
     verify(null,Buffer.from(payload),peerPublic,Buffer.from(signature,"base64url"))}),
    responseKeyId:"key-B",responsePrivateKey:responsePrivate});
-  server.listen(0,"127.0.0.1",()=>process.stdout.write(String(server.address().port)+"\\n"));
+  server.listen(0,"127.0.0.1",()=>process.stdout.write("ASTER_PORT="+String(server.address().port)+"\\n"));
   process.on("SIGTERM",()=>{server.close(()=>{replay.close();process.exit(0)});server.closeAllConnections();});
  `;
  const dir=mkdtempSync(join(tmpdir(),"aster-peer-process-")),db=join(dir,"receiver.sqlite");
