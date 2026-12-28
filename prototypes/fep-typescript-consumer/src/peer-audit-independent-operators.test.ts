@@ -142,7 +142,8 @@ test("two independently running receipt operators reach quorum and recover their
     assert.equal(first.receipt.statement.publisher_id, "operator-a");
     assert.equal((await publisher.fetchLatest(participant))?.checkpoint.statement.tree_size, 1);
     await stopOperator(operators[0]);
-    const restartedA = await startOperator(configs[0], ports[0]);\n    operators[0] = restartedA;
+    const restartedA = await startOperator(configs[0], ports[0]);
+    operators[0] = restartedA;
     assert.equal((await publisher.fetchLatest(participant))?.checkpoint.statement.tree_size, 1);
   } finally {
     await Promise.all(operators.map(stopOperator));
