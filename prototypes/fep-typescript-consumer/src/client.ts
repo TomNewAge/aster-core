@@ -14,6 +14,7 @@ export interface DiscoveryDocument {
   records_endpoint: string;
   supported_record_types: RecordType[];
   supported_visibility: string[];
+  extensions?: { change_feed?: { version: string; endpoint: string; cursor_pagination: boolean; scope: string } };
   capabilities: {
     list_records: boolean;
     retrieve_record: boolean;
@@ -41,6 +42,23 @@ export interface RecordList {
   next_cursor: string | null;
 }
 
+export interface FepChange {
+  sequence: number;
+  key: string;
+  id: string;
+  type: RecordType;
+  operation: "upsert" | "withdrawn" | "removed";
+  revision: number;
+  updated_at: string;
+}
+
+export interface FepChangeList {
+  protocol: "aster-fep";
+  protocol_version: string;
+  items: FepChange[];
+  next_cursor: string | null;
+  checkpoint: string;
+}
 export interface HumanityRecord {
   schema_version: string;
   id: string;
@@ -175,6 +193,33 @@ export class FepClient {
     return result;
   }
 
+  async listChanges(options: { limit?: number; cursor?: string } = {}): Promise<FepChangeList> {
+    if (!this.discovery) throw new FepError("Call discover() before using the read API");
+    const extension = this.discovery.extensions?.change_feed;
+    if (!extension || extension.version !== "0.1-alpha" || !extension.cursor_pagination) {
+      throw new FepError("Participant does not advertise the experimental change-feed extension");
+    }
+    const url = sameOriginUrl(extension.endpoint, this.origin, this.allowLoopbackHttp);
+    if (url.pathname !== "/federation/v1/changes") throw new FepError("Change-feed endpoint does not match the advertised contract");
+    if (options.limit !== undefined) url.searchParams.set("limit", String(options.limit));
+    if (options.cursor !== undefined) url.searchParams.set("cursor", options.cursor);
+    const response = await request(url, { Accept: "application/json" });
+    if (!response.ok) throw new FepError("FEP change-feed request failed", response.status);
+    const result = parseJson<FepChangeList>(await response.text(), response.status);
+    if (result.protocol !== "aster-fep" || result.protocol_version !== "0.1" ||
+        !Array.isArray(result.items) || typeof result.checkpoint !== "string" ||
+        !(result.next_cursor === null || typeof result.next_cursor === "string")) {
+      throw new FepError("FEP change-feed response does not match the advertised extension");
+    }
+    for (const item of result.items) {
+      if (!Number.isSafeInteger(item.sequence) || item.sequence < 1 || !KEY_PATTERN.test(item.key) ||
+          !RECORD_TYPES.has(item.type) || !["upsert", "withdrawn", "removed"].includes(item.operation) ||
+          !Number.isSafeInteger(item.revision) || item.revision < 1 || typeof item.updated_at !== "string") {
+        throw new FepError("FEP change feed contains an invalid event");
+      }
+    }
+    return result;
+  }
   async getRecord(key: string, etag?: string): Promise<{ record: HumanityRecord | null; etag?: string; notModified: boolean }> {
     if (!KEY_PATTERN.test(key)) throw new FepError("Invalid FEP record key");
     const url = new URL(`/federation/v1/records/${key}`, this.origin);
