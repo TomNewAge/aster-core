@@ -213,6 +213,8 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
                 return self.discovery()
             if path == "/federation/v1/records":
                 return self.list_records(parse_qs(parsed.query))
+            if path == "/federation/v1/changes":
+                return self.list_changes(parse_qs(parsed.query))
             prefix = "/federation/v1/records/"
             if path.startswith(prefix):
                 key = path[len(prefix):]
@@ -228,6 +230,7 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
                 "participant": {"id": participant_id, "name": participant_name},
                 "origin": origin,
                 "records_endpoint": origin.rstrip("/") + "/federation/v1/records",
+                "extensions": {"change_feed": {"version": "0.1-alpha", "endpoint": origin.rstrip("/") + "/federation/v1/changes", "cursor_pagination": True, "scope": "public-record-state-changes"}},
                 "supported_record_types": sorted(TYPES),
                 "supported_visibility": ["public", "unlisted"],
                 "capabilities": {
@@ -293,6 +296,36 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
                 "next_cursor": next_cursor
             }, {"Cache-Control": "public, max-age=30"})
 
+        def list_changes(self, query):
+            try:
+                limit = int(query.get("limit", ["25"])[0])
+                if not 1 <= limit <= 100:
+                    raise ValueError("invalid limit")
+                cursor_text = query.get("cursor", [None])[0]
+                after_sequence = 0
+                if cursor_text:
+                    if len(cursor_text) > 128:
+                        raise ValueError("cursor too long")
+                    padded = cursor_text + "=" * (-len(cursor_text) % 4)
+                    decoded = base64.b64decode(padded.encode(), altchars=b"-_", validate=True).decode("ascii")
+                    if not decoded.isdigit() or len(decoded) > 18:
+                        raise ValueError("invalid cursor")
+                    after_sequence = int(decoded)
+            except (ValueError, TypeError, UnicodeDecodeError, binascii.Error):
+                return self.send_error_json(400, "invalid_query", "One or more change-feed query parameters are invalid.")
+            rows = store.list_changes(after_sequence, limit)
+            has_more = len(rows) > limit
+            rows = rows[:limit]
+            items = [{"sequence": row["sequence"], "key": row["record_key"], "id": row["record_id"],
+                      "type": row["record_type"], "operation": row["operation"],
+                      "revision": row["revision"], "updated_at": row["updated_at"]} for row in rows]
+            next_cursor = None
+            if has_more and rows:
+                next_cursor = base64.urlsafe_b64encode(str(rows[-1]["sequence"]).encode("ascii")).decode("ascii").rstrip("=")
+            self.send_json(200, {"protocol": "aster-fep", "protocol_version": "0.1",
+                                 "items": items, "next_cursor": next_cursor,
+                                 "checkpoint": rows[-1]["sequence"] if rows else after_sequence},
+                           {"Cache-Control": "no-store"})
         def is_not_modified(self, etag: str, last_modified: str) -> bool:
             supplied_etags = self.headers.get("If-None-Match")
             if supplied_etags is not None:
