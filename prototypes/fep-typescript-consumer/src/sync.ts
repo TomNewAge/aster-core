@@ -6,6 +6,11 @@ export interface SyncTarget {
   remove(key: string, reason: "withdrawn" | "removed", change: FepChange): Promise<void> | void;
 }
 
+export interface AppliedSyncEvent {
+  change: FepChange;
+  appliedAs: "upsert" | "withdrawn" | "removed";
+}
+
 export interface SyncResult {
   checkpoint: string;
   eventsProcessed: number;
@@ -23,7 +28,7 @@ export async function synchronizeChanges(
   client: Pick<FepClient, "listChanges" | "getRecord">,
   target: SyncTarget,
   checkpoint: string,
-  options: { limit?: number; maxPages?: number } = {},
+  options: { limit?: number; maxPages?: number; onEventApplied?: (event: AppliedSyncEvent) => Promise<void> | void } = {},
 ): Promise<SyncResult> {
   const limit = options.limit ?? 50;
   const maxPages = options.maxPages ?? 10;
@@ -41,20 +46,26 @@ export async function synchronizeChanges(
     for (const change of page.items) {
       if (change.sequence <= previousSequence) throw new Error("Change feed sequence is not strictly increasing within the page");
       previousSequence = change.sequence;
+      let appliedAs: AppliedSyncEvent["appliedAs"];
       if (change.operation === "upsert") {
         const result = await client.getRecord(change.key);
         if (!result.record) throw new Error(`Record ${change.key} was not returned for an upsert event`);
         // The record may have changed again after this event was emitted.
         if (result.record.status === "withdrawn") {
           await target.remove(change.key, "withdrawn", change);
+          appliedAs = "withdrawn";
         } else if (result.record.visibility !== "public") {
           await target.remove(change.key, "removed", change);
+          appliedAs = "removed";
         } else {
           await target.upsert(change.key, result.record, change);
+          appliedAs = "upsert";
         }
       } else {
         await target.remove(change.key, change.operation, change);
+        appliedAs = change.operation;
       }
+      await options.onEventApplied?.({ change, appliedAs });
       eventsProcessed += 1;
     }
     pagesProcessed += 1;
