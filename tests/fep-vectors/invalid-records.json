@@ -1,0 +1,203 @@
+{
+  "suite": "ASTER-CORE FEP 0.1 shared invalid-record vectors",
+  "version": "0.1.0",
+  "records": [
+    {
+      "case_id": "invalid-unknown-type",
+      "description": "Record type is not one of the four FEP 0.1 types.",
+      "expected_error": "Unsupported or missing record type",
+      "record": {
+        "type": "person"
+      }
+    },
+    {
+      "case_id": "invalid-id-uri",
+      "description": "The common record id is not a URI.",
+      "expected_error": "Record schema validation failed",
+      "record": {
+        "schema_version": "0.1",
+        "id": "not a URI",
+        "type": "need",
+        "publisher": {
+          "id": "https://vectors.example/org",
+          "name": "Vector Organisation"
+        },
+        "title": "Volunteer translation support",
+        "summary": "A synthetic need for language support.",
+        "language": "en",
+        "status": "active",
+        "visibility": "public",
+        "created_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-01T10:00:00Z",
+        "revision": 1,
+        "details": {
+          "category": "skills",
+          "priority": "normal",
+          "fulfillment_mode": "volunteer"
+        }
+      }
+    },
+    {
+      "case_id": "invalid-timestamp-timezone",
+      "description": "updated_at has no explicit timezone.",
+      "expected_error": "Record schema validation failed",
+      "record": {
+        "schema_version": "0.1",
+        "id": "https://vectors.example/records/need/1",
+        "type": "need",
+        "publisher": {
+          "id": "https://vectors.example/org",
+          "name": "Vector Organisation"
+        },
+        "title": "Volunteer translation support",
+        "summary": "A synthetic need for language support.",
+        "language": "en",
+        "status": "active",
+        "visibility": "public",
+        "created_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-01T10:00:00",
+        "revision": 1,
+        "details": {
+          "category": "skills",
+          "priority": "normal",
+          "fulfillment_mode": "volunteer"
+        }
+      }
+    },
+    {
+      "case_id": "invalid-visibility",
+      "description": "Visibility is outside the FEP 0.1 enum.",
+      "expected_error": "Record schema validation failed",
+      "record": {
+        "schema_version": "0.1",
+        "id": "https://vectors.example/records/need/1",
+        "type": "need",
+        "publisher": {
+          "id": "https://vectors.example/org",
+          "name": "Vector Organisation"
+        },
+        "title": "Volunteer translation support",
+        "summary": "A synthetic need for language support.",
+        "language": "en",
+        "status": "active",
+        "visibility": "private",
+        "created_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-01T10:00:00Z",
+        "revision": 1,
+        "details": {
+          "category": "skills",
+          "priority": "normal",
+          "fulfillment_mode": "volunteer"
+        }
+      }
+    },
+    {
+      "case_id": "invalid-need-details-category",
+      "description": "Need category is outside the schema enum.",
+      "expected_error": "Record schema validation failed",
+      "record": {
+        "schema_version": "0.1",
+        "id": "https://vectors.example/records/need/1",
+        "type": "need",
+        "publisher": {
+          "id": "https://vectors.example/org",
+          "name": "Vector Organisation"
+        },
+        "title": "Volunteer translation support",
+        "summary": "A synthetic need for language support.",
+        "language": "en",
+        "status": "active",
+        "visibility": "public",
+        "created_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-01T10:00:00Z",
+        "revision": 1,
+        "details": {
+          "category": "money",
+          "priority": "normal",
+          "fulfillment_mode": "volunteer"
+        }
+      }
+    },
+    {
+      "case_id": "invalid-initiative-details",
+      "description": "Initiative is missing required goals.",
+      "expected_error": "Record schema validation failed",
+      "record": {
+        "schema_version": "0.1",
+        "id": "https://vectors.example/records/initiative/1",
+        "type": "initiative",
+        "publisher": {
+          "id": "https://vectors.example/org",
+          "name": "Vector Organisation"
+        },
+        "title": "Community learning initiative",
+        "summary": "A synthetic initiative for interoperability testing.",
+        "language": "en",
+        "status": "active",
+        "visibility": "public",
+        "created_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-01T10:00:00Z",
+        "revision": 1,
+        "details": {
+          "focus_areas": [
+            "education"
+          ],
+          "delivery_mode": "hybrid"
+        }
+      }
+    },
+    {
+      "case_id": "invalid-offer-mode",
+      "description": "Offer mode is outside the schema enum.",
+      "expected_error": "Record schema validation failed",
+      "record": {
+        "schema_version": "0.1",
+        "id": "https://vectors.example/records/offer/1",
+        "type": "offer",
+        "publisher": {
+          "id": "https://vectors.example/org",
+          "name": "Vector Organisation"
+        },
+        "title": "Workshop facilitation",
+        "summary": "A synthetic offer of facilitation skills.",
+        "language": "en",
+        "status": "active",
+        "visibility": "public",
+        "created_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-01T10:00:00Z",
+        "revision": 1,
+        "details": {
+          "category": "skills",
+          "offer_mode": "maybe"
+        }
+      }
+    },
+    {
+      "case_id": "invalid-resource-url",
+      "description": "Resource URL is not a URI.",
+      "expected_error": "Record schema validation failed",
+      "record": {
+        "schema_version": "0.1",
+        "id": "https://vectors.example/records/resource/1",
+        "type": "resource",
+        "publisher": {
+          "id": "https://vectors.example/org",
+          "name": "Vector Organisation"
+        },
+        "title": "Open learning guide",
+        "summary": "A synthetic open knowledge resource.",
+        "language": "en",
+        "status": "active",
+        "visibility": "public",
+        "created_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-01T10:00:00Z",
+        "revision": 1,
+        "details": {
+          "resource_type": "knowledge",
+          "access_mode": "open",
+          "resource_url": "not a uri"
+        }
+      }
+    }
+  ]
+}
