@@ -1107,7 +1107,7 @@ The HTTP receiver is now deployable as a standalone process. The deployment kit 
 - `src/peer-audit-receipt-server.ts` loads a strict operator config, initializes the persisted witness registry once, and refuses a mismatch between configured and already-persisted witness IDs, keys or threshold.
 - `QuorumPeerAuditExternalPublisher` fans publication out to independent operators. A write requires the configured number of durable acknowledgements **and** the pinned primary operator. A read requires quorum, verifies every member receipt against that operator’s separately pinned Ed25519 public key, and compares tree size, root and exact publication digest; null-vs-present and any divergence fail closed.
 - The receiver exposes authenticated/mTLS-protected `GET /healthz`, `GET /v1/monitor` and `GET /v1/alerts?limit=100`. It bounds request/header timeouts and body size, and rejects duplicate or non-monotonic audit-sequence mappings before signing a receipt. Stale replays, same-size split views and invalid extensions are persisted as security events for external alerting.
-- Peer outbox state transitions and their audit events are committed atomically. Manual dead-letter replay and the authenticated operator-attribution event share one transaction, so an audit-write failure rolls back the replay.
+- Delivery completion, retry scheduling, circuit-open deferral and manual dead-letter replay are committed atomically with their corresponding audit events. Manual replay and the authenticated operator-attribution event share one transaction, so an audit-write failure rolls back the replay.
 
 ### Witness and key custody
 
