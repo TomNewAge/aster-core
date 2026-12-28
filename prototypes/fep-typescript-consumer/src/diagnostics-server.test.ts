@@ -27,6 +27,8 @@ test("serves local health, participant and federation diagnostic endpoints", asy
     const monitorHtml = await monitor.text();
     assert.match(monitorHtml, /Federation Monitor/);
     assert.match(monitorHtml, /auto-refresh every 30 seconds/);
+    assert.match(monitorHtml, /Applied event timeline/);
+    assert.match(monitorHtml, /\/events\?participantId=/);
 
     const health = await fetch(`${base}/healthz`);
     assert.equal(health.status, 200);
