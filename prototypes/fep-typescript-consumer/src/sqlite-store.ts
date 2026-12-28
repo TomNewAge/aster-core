@@ -193,6 +193,14 @@ export class SqliteSyncStore {
         created_at TEXT NOT NULL,
         PRIMARY KEY (participant_id, log_sequence)
       );
+      CREATE TABLE IF NOT EXISTS fep_imported_transparency_checkpoints (
+        participant_id TEXT NOT NULL,
+        log_sequence INTEGER NOT NULL,
+        log_head_hash TEXT NOT NULL,
+        envelope_json TEXT NOT NULL,
+        imported_at TEXT NOT NULL,
+        PRIMARY KEY (participant_id, log_sequence)
+      );
       CREATE TABLE IF NOT EXISTS fep_recovery_policy_heads (
         participant_id TEXT PRIMARY KEY,
         active_policy_version TEXT NOT NULL,
@@ -692,6 +700,32 @@ export class SqliteSyncStore {
       .all(participantId) as Array<Record<string,unknown>>;
     return rows.map(row=>({participantId,logSequence:Number(row.log_sequence),logHeadHash:String(row.log_head_hash),
       statementJson:String(row.statement_json),attestationJson:String(row.attestation_json),createdAt:String(row.created_at)}));
+  }
+
+  saveImportedTransparencyCheckpoint(participantId:string,logSequence:number,logHeadHash:string,envelopeJson:string,importedAt=new Date().toISOString()):{saved:boolean} {
+    this.assertParticipantId(participantId);
+    if(!Number.isSafeInteger(logSequence)||logSequence<1||!/^[a-f0-9]{64}$/.test(logHeadHash)||
+      typeof envelopeJson!=="string"||!Number.isFinite(Date.parse(importedAt))||new Date(importedAt).toISOString()!==importedAt)
+      throw new TypeError("invalid imported transparency checkpoint");
+    const prior=this.database.prepare("SELECT log_head_hash,envelope_json FROM fep_imported_transparency_checkpoints WHERE participant_id=? AND log_sequence=?")
+      .get(participantId,logSequence) as {log_head_hash:string;envelope_json:string}|undefined;
+    if(prior){
+      if(prior.log_head_hash!==logHeadHash||prior.envelope_json!==envelopeJson)throw new Error("conflicting imported checkpoint for participant sequence");
+      return {saved:false};
+    }
+    this.database.prepare("INSERT INTO fep_imported_transparency_checkpoints (participant_id,log_sequence,log_head_hash,envelope_json,imported_at) VALUES (?, ?, ?, ?, ?)")
+      .run(participantId,logSequence,logHeadHash,envelopeJson,importedAt);
+    return {saved:true};
+  }
+
+  getImportedTransparencyCheckpoint(participantId:string,logSequence:number):{
+    participantId:string;logSequence:number;logHeadHash:string;envelopeJson:string;importedAt:string
+  }|null {
+    this.assertParticipantId(participantId);
+    const row=this.database.prepare("SELECT log_sequence,log_head_hash,envelope_json,imported_at FROM fep_imported_transparency_checkpoints WHERE participant_id=? AND log_sequence=?")
+      .get(participantId,logSequence) as Record<string,unknown>|undefined;
+    return row?{participantId,logSequence:Number(row.log_sequence),logHeadHash:String(row.log_head_hash),
+      envelopeJson:String(row.envelope_json),importedAt:String(row.imported_at)}:null;
   }
 
   initializeRecoveryPolicyHead(participantId: string, policyVersion: string, bootstrapSha256: string, activatedAt: string): { applied: boolean } {
