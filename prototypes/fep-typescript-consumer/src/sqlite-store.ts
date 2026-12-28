@@ -666,6 +666,7 @@ export class SqliteSyncStore {
         .run(participantId,policyVersion,activatedAt);
       this.database.prepare("INSERT INTO fep_recovery_policy_transitions (transition_sha256,participant_id,from_version,to_version,effective_at,applied_at) VALUES (?, ?, ?, ?, ?, ?)")
         .run(bootstrapSha256,participantId,"__genesis__",policyVersion,activatedAt,activatedAt);
+      this.appendPolicyTransparencyEntry(participantId,"policy_bootstrap",bootstrapSha256,activatedAt);
       this.database.exec("COMMIT");
       return {applied:true};
     } catch(error) { this.database.exec("ROLLBACK"); throw error; }
@@ -750,6 +751,7 @@ export class SqliteSyncStore {
         .run(toVersion,appliedAt,participantId);
       this.database.prepare("INSERT INTO fep_recovery_policy_transitions (transition_sha256,participant_id,from_version,to_version,effective_at,applied_at) VALUES (?, ?, ?, ?, ?, ?)")
         .run(transitionSha256,participantId,fromVersion,toVersion,effectiveAt,appliedAt);
+      this.appendPolicyTransparencyEntry(participantId,"policy_transition",transitionSha256,appliedAt);
       this.database.exec("COMMIT");
       return {applied:true,transitionSha256};
     } catch(error) { this.database.exec("ROLLBACK"); throw error; }
