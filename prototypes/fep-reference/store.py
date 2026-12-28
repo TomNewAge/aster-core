@@ -34,6 +34,13 @@ class RecordStore:
             """)
             db.execute("CREATE INDEX IF NOT EXISTS idx_records_updated ON records(updated_at, record_key)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_records_type_visibility ON records(record_type, visibility)")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS record_changes (
+                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    record_key TEXT NOT NULL, record_id TEXT NOT NULL, record_type TEXT NOT NULL,
+                    operation TEXT NOT NULL, revision INTEGER NOT NULL, updated_at TEXT NOT NULL
+                )
+            """)
 
     def connect(self):
         db = sqlite3.connect(self.database, timeout=10)
@@ -44,6 +51,7 @@ class RecordStore:
         record = dict(record)
         record["updated_at"] = _utc_timestamp(record["updated_at"])
         with self.connect() as db:
+            previous = db.execute("SELECT visibility FROM records WHERE record_key=?", (record_key,)).fetchone()
             db.execute("""
                 INSERT INTO records(record_key, record_id, record_type, visibility, updated_at, revision, body)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -59,6 +67,17 @@ class RecordStore:
                 record["updated_at"], record.get("revision", 1),
                 json.dumps(record, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
             ))
+            was_public = previous is not None and previous["visibility"] == "public"
+            is_public = record["visibility"] == "public"
+            if was_public or is_public:
+                operation = "withdrawn" if record.get("status") == "withdrawn" else ("removed" if was_public and not is_public else "upsert")
+                db.execute("INSERT INTO record_changes(record_key, record_id, record_type, operation, revision, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                           (record_key, record["id"], record["type"], operation, record.get("revision", 1), record["updated_at"]))
+
+    def list_changes(self, after_sequence=0, limit=25):
+        with self.connect() as db:
+            rows = db.execute("SELECT sequence, record_key, record_id, record_type, operation, revision, updated_at FROM record_changes WHERE sequence > ? ORDER BY sequence ASC LIMIT ?", (after_sequence, limit + 1)).fetchall()
+        return [dict(row) for row in rows]
 
     def get(self, record_key: str):
         with self.connect() as db:
