@@ -1,5 +1,6 @@
 import { createHash, sign, type KeyLike } from "node:crypto";
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { DatabaseSync } from "node:sqlite";
 import type { DistributedTrustMessage, DistributedTrustStore, DistributedTrustResult } from "./distributed-trust-sync.js";
 import { receiveDistributedTrustMessage } from "./distributed-trust-sync.js";
@@ -84,6 +85,7 @@ export function createPeerTransportServer(options:PeerTransportOptions):Server{
     if(message.sender_participant_id!==sender||message.recipient_participant_id!==options.localParticipantId){
       json(res,403,{error:"participant_binding_mismatch"});return;
     }
+    if(!options.replayStore.claimNonce(sender,nonce,current.toISOString())){json(res,409,{error:"replayed_nonce"});return;}
     const previous=options.replayStore.getMessage(sender,message.message_id);
     if(previous){
       if(previous.bodySha256!==digest){json(res,409,{error:"message_id_conflict"});return;}
@@ -93,7 +95,6 @@ export function createPeerTransportServer(options:PeerTransportOptions):Server{
       const auth=signResponse(200,responseBody,options.localParticipantId,options.responseKeyId,options.responsePrivateKey,responseTimestamp,nonce);
       json(res,200,{result:parsed.result,duplicate:true,auth});return;
     }
-    if(!options.replayStore.claimNonce(sender,nonce,current.toISOString())){json(res,409,{error:"replayed_nonce"});return;}
     const result=receiveDistributedTrustMessage(options.store,message,options.localParticipantId,current);
     const responseBody=JSON.stringify({result});
     const responseTimestamp=current.toISOString(),responseNonce=nonce;
@@ -116,7 +117,8 @@ export async function sendDistributedTrustMessage(url:string,message:Distributed
   const nonce=b64((await import("node:crypto")).randomBytes(24));
   const signature=b64(sign(null,Buffer.from(canonical("POST",path,timestamp,nonce,body)),options.privateKey));
   const response=await new Promise<{status:number;body:string}>( (resolve,reject)=>{
-    const req=httpRequest(target,{method:"POST",headers:{"content-type":"application/json","content-length":Buffer.byteLength(body),
+    const requestFn=target.protocol==="https:"?httpsRequest:httpRequest;
+    const req=requestFn(target,{method:"POST",headers:{"content-type":"application/json","content-length":Buffer.byteLength(body),
       "x-aster-sender":options.participantId,"x-aster-key-id":options.keyId,"x-aster-timestamp":timestamp,"x-aster-nonce":nonce,"x-aster-signature":signature},
       timeout:options.timeoutMs??10_000},r=>{let data="";r.setEncoding("utf8");r.on("data",chunk=>data+=chunk);r.on("end",()=>resolve({status:r.statusCode??0,body:data}));});
     req.on("timeout",()=>req.destroy(new Error("peer_timeout")));req.on("error",reject);req.end(body);
