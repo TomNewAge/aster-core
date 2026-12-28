@@ -66,7 +66,11 @@ const results = await coordinator.synchronizeAll({ limit: 50, maxPages: 10 });
 // Inspect each result's status; failed participants retain their previous checkpoint.
 ```
 
-The coordinator does not schedule recurring jobs or retry indefinitely. A host application remains responsible for choosing the cadence and retry policy.
+### Participant health and retry policy
+
+The coordinator persists per-participant health metadata: last attempt, last successful sync, consecutive failures, last error, processed-event count, and next retry time. Failed runs use bounded exponential backoff (default: 1 second base, capped at 5 minutes). A participant whose retry time has not arrived returns `status: "deferred"` without making a network request. Set `force: true` for an explicit operator-triggered retry. A successful run clears the failure count and retry schedule.
+
+`getHealth(participantId)` and `listHealth()` expose this state for monitoring. The coordinator does not create timers or schedule recurring jobs; a host worker decides when to call it again.
 
 
 ## Optional publisher extension client
