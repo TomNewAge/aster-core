@@ -12,6 +12,7 @@ This package contains an independent TypeScript read client for FEP 0.1 and a na
 - Enforce same-origin endpoint URLs and HTTPS, with loopback HTTP allowed only when explicitly enabled for local tests.
 - List records and validate origin-local record references.
 - Retrieve records and support ETag conditional requests.
+- Consume the separately advertised experimental change-feed extension with cursor-based pagination and resumable checkpoints.
 - Never automatically fetch links embedded in records.
 - Reject invalid record keys and restricted records in the unauthenticated profile.
 
@@ -37,7 +38,7 @@ npm install
 npm test
 ```
 
-Tests include local TypeScript consumer fixtures, shared FEP test vectors, Python reference server → TypeScript consumer exchange, and TypeScript publisher client → Python reference publisher API → TypeScript read-back. The integration uses synthetic records, an isolated SQLite database, loopback HTTP and a temporary test token.
+Tests include local TypeScript consumer fixtures, shared FEP test vectors, Python reference server → TypeScript consumer exchange including change-feed pagination, and TypeScript publisher client → Python reference publisher API → TypeScript read-back. The integration uses synthetic records, an isolated SQLite database, loopback HTTP and a temporary test token.
 
 ## Shared FEP test vectors
 
