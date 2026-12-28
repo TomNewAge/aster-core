@@ -21,10 +21,12 @@ export interface PeerIncident {
 }
 
 export class PeerGovernance {
-  private readonly now: () => number;\n  private readonly reliability?: PeerReliability;
+  private readonly now: () => number;
+  private readonly reliability?: PeerReliability;
   private readonly thresholds: Required<PeerGovernanceThresholds>;
   constructor(readonly store: PeerReliabilityStore, options: { now?: () => number; thresholds?: PeerGovernanceThresholds; reliability?: PeerReliability } = {}) {
-    this.now = options.now ?? Date.now;\n    this.reliability = options.reliability;
+    this.now = options.now ?? Date.now;
+    this.reliability = options.reliability;
     this.thresholds = { silentAfterMs: options.thresholds?.silentAfterMs ?? 15 * 60_000,
       pendingWarning: options.thresholds?.pendingWarning ?? 25, deadWarning: options.thresholds?.deadWarning ?? 1,
       failureWindowMs: options.thresholds?.failureWindowMs ?? 5 * 60_000 };
@@ -38,7 +40,8 @@ export class PeerGovernance {
     `);
   }
   inspectPeer(peerId: string): PeerHealthReport {
-    const observedAt = this.now(), stored = this.store.metrics(peerId);\n    const metrics: PeerMetrics = this.reliability ? this.reliability.metrics(peerId) : { ...stored, circuitState: "closed", circuitFailures: 0, circuitOpenedUntil: null };
+    const observedAt = this.now(), stored = this.store.metrics(peerId);
+    const metrics: PeerMetrics = this.reliability ? this.reliability.metrics(peerId) : { ...stored, circuitState: "closed", circuitFailures: 0, circuitOpenedUntil: null };
     const latest = this.store.audit(peerId, 1)[0]?.occurredAt ?? null;
     const reasons: string[] = [];
     if (latest === null || observedAt - latest > this.thresholds.silentAfterMs) reasons.push("no_recent_activity");
