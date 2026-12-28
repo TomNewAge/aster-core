@@ -57,7 +57,7 @@ test("two independent Node processes mutually authenticate a trust-message excha
     verify(null,Buffer.from(payload),peerPublic,Buffer.from(signature,"base64url"))}),
    responseKeyId:"key-B",responsePrivateKey:responsePrivate});
   server.listen(0,"127.0.0.1",()=>process.stdout.write(String(server.address().port)+"\\n"));
-  process.on("SIGTERM",()=>server.close(()=>{replay.close();process.exit(0)}));
+  process.on("SIGTERM",()=>{server.close(()=>{replay.close();process.exit(0)});server.closeAllConnections();});
  `;
  const dir=mkdtempSync(join(tmpdir(),"aster-peer-process-")),db=join(dir,"receiver.sqlite");
  const child=spawn(process.execPath,["--input-type=module","-e",script],{env:{...process.env,
@@ -83,7 +83,9 @@ test("two independent Node processes mutually authenticate a trust-message excha
   assert.equal(result.result.accepted,false);
   assert.equal(result.result.reason,"invalid_checkpoint");
  }finally{
-  child.kill("SIGTERM");await Promise.race([once(child,"exit"),new Promise(resolve=>setTimeout(resolve,2000))]);
+  child.kill("SIGTERM");
+  const exited=await Promise.race([once(child,"exit").then(()=>true),new Promise<boolean>(resolve=>setTimeout(()=>resolve(false),2000))]);
+  if(!exited){child.kill("SIGKILL");await once(child,"exit");}
   rmSync(dir,{recursive:true,force:true});
  }
 });
