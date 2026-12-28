@@ -120,5 +120,5 @@ export function verifySignedRecord(
   return result.valid === true
     ? { valid: true, reason: "valid", participantId: envelope.participant_id, keyId: envelope.key_id,
         recordId: envelope.record_id, recordRevision: envelope.record_revision }
-    : { valid: false, reason: result.reason };
+    : { valid: false, reason: result.reason === "valid" ? "invalid_signature" : result.reason };
 }
