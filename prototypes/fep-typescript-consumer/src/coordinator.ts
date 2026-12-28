@@ -63,7 +63,15 @@ export class SyncCoordinator {
     return this.store.listSyncHistory(participantId, limit);
   }
 
-  getAppliedEvents(participantId: string, limit = 100) {\n    return this.store.listAppliedEvents(participantId, limit);\n  }\n\n  getSyncMetrics(since?: string) {
+  getAppliedEvents(participantId: string, limit = 100) {
+    return this.store.listAppliedEvents(participantId, limit);
+  }
+
+  auditParticipant(participantId: string) {
+    return this.store.auditParticipant(participantId);
+  }
+
+  getSyncMetrics(since?: string) {
     return this.store.getSyncMetrics(since);
   }
 
