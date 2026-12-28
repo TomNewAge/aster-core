@@ -71,6 +71,14 @@ export class SyncCoordinator {
     return this.store.verifyProjectionProvenance(participantId);
   }
 
+  saveProvenanceCheck(participantId: string, checkedAt?: string) {
+    return this.store.saveProvenanceCheck(participantId, checkedAt);
+  }
+
+  listProvenanceChecks(participantId: string, limit = 50) {
+    return this.store.listProvenanceChecks(participantId, limit);
+  }
+
   auditParticipant(participantId: string) {
     return this.store.auditParticipant(participantId);
   }
