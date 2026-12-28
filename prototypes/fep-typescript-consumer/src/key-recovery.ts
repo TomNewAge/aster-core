@@ -26,7 +26,7 @@ export interface SignedKeyRecovery {
 }
 export type RecoveryVerification =
   | { valid: true; reason: "valid"; participantId: string; oldKeyId: string; newKeyId: string; validAuthorityCount: number; threshold: number }
-  | { valid: false; reason: "invalid_statement" | "invalid_policy" | "not_yet_valid" | "expired" | "key_digest_mismatch" | "new_key_proof_invalid" | "insufficient_authorities" };
+  | { valid: false; reason: "invalid_statement" | "invalid_policy" | "not_yet_valid" | "not_yet_effective" | "expired" | "key_digest_mismatch" | "new_key_proof_invalid" | "insufficient_authorities" };
 
 const FIELDS = ["schema","version","participant_id","old_key_id","new_key_id","new_public_key_sha256","issued_at","effective_at","expires_at","reason"];
 function canonicalTime(field: string, value: unknown): asserts value is string {
@@ -92,7 +92,7 @@ export function verifyKeyRecovery(recovery: SignedKeyRecovery, newPublicKeyPem: 
   } catch { return {valid:false,reason:"invalid_statement"}; }
   const s = recovery.statement;
   if (now.getTime() < Date.parse(s.issued_at)) return {valid:false,reason:"not_yet_valid"};
-  if (now.getTime() >= Date.parse(s.expires_at)) return {valid:false,reason:"expired"};
+  if (now.getTime() >= Date.parse(s.expires_at)) return {valid:false,reason:"expired"};\n  if (now.getTime() < Date.parse(s.effective_at)) return {valid:false,reason:"not_yet_effective"};
   if (digestRecoveryPublicKey(newPublicKeyPem) !== s.new_public_key_sha256) return {valid:false,reason:"key_digest_mismatch"};
   const validProof = verifyBytes(null,payload,newKey,Buffer.from(recovery.new_key_proof,"base64url"));
   if (!validProof) return {valid:false,reason:"new_key_proof_invalid"};
@@ -107,4 +107,23 @@ export function verifyKeyRecovery(recovery: SignedKeyRecovery, newPublicKeyPem: 
   if (counted.size < policy.threshold) return {valid:false,reason:"insufficient_authorities"};
   return {valid:true,reason:"valid",participantId:s.participant_id,oldKeyId:s.old_key_id,newKeyId:s.new_key_id,
     validAuthorityCount:counted.size,threshold:policy.threshold};
+}
+
+/** Apply only a successfully verified recovery; the store enforces atomicity and replay protection. */
+export function applyVerifiedKeyRecovery(
+  store: { applyRecoveredParticipantKey(recoveryId:string,participantId:string,oldKeyId:string,newKeyId:string,
+    newPublicKeyPem:string,statementSha256:string,effectiveAt:string,reason:string):{applied:boolean;recoveryId:string} },
+  recovery: SignedKeyRecovery,
+  verification: RecoveryVerification,
+  newPublicKeyPem: string
+): { applied: boolean; recoveryId: string } {
+  if (!verification.valid || verification.participantId !== recovery.statement.participant_id ||
+      verification.oldKeyId !== recovery.statement.old_key_id || verification.newKeyId !== recovery.statement.new_key_id) {
+    throw new Error("a matching valid recovery verification is required");
+  }
+  const payload = serializeKeyRecoveryStatement(recovery.statement);
+  const statementSha256 = createHash("sha256").update(payload,"utf8").digest("hex");
+  const recoveryId = createHash("sha256").update("ASTER-FEP-RECOVERY\\0"+payload,"utf8").digest("hex");
+  return store.applyRecoveredParticipantKey(recoveryId,recovery.statement.participant_id,recovery.statement.old_key_id,
+    recovery.statement.new_key_id,newPublicKeyPem,statementSha256,recovery.statement.effective_at,recovery.statement.reason);
 }
