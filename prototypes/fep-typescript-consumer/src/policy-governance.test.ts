@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { SqliteSyncStore } from "./sqlite-store.js";
-import { applyRecoveryPolicyBootstrap, signRecoveryPolicyBootstrap } from "./policy-bootstrap.js";
+import { applyRecoveryPolicyBootstrap, signRecoveryPolicyBootstrap, verifyRecoveryPolicyBootstrap } from "./policy-bootstrap.js";
 import { applyRecoveryPolicyTransition, digestRecoveryPolicy, signRecoveryPolicyTransition,
   verifyRecoveryPolicyTransition, type RecoveryPolicyTransitionStatement } from "./policy-governance.js";
 
@@ -60,3 +60,24 @@ test("rejects policy transition with insufficient old-policy approvals or altere
     {valid:false,reason:"target_policy_digest_mismatch"});
   store.close();
 });
+
+test("rejects unsigned bootstrap and prevents implicit activation on policy creation",()=>{
+  const store=new SqliteSyncStore(),a=generateKeyPairSync("ed25519");
+  const participant="participant:bootstrap";
+  store.registerRecoveryAuthority(participant,"a",pem(a.publicKey));
+  store.createRecoveryPolicy(participant,"genesis",1,["a"]);
+  assert.equal(store.getActiveRecoveryPolicyVersion(participant),null);
+  const statement={schema:"aster-fep-recovery-policy-bootstrap" as const,version:"0.1-alpha" as const,
+    participant_id:participant,policy_version:"genesis",
+    policy_sha256:digestRecoveryPolicy(store.getRecoveryPolicy(participant,"genesis")!),
+    issued_at:"2026-12-29T00:00:00.000Z",expires_at:"2026-12-30T00:00:00.000Z"};
+  const unsigned=signRecoveryPolicyBootstrap(statement,[]);
+  assert.deepEqual((awaitlessVerify(store,unsigned)).reason,"insufficient_approvals");
+  const signed=signRecoveryPolicyBootstrap(statement,[{authority_id:"a",private_key:a.privateKey}]);
+  applyRecoveryPolicyBootstrap(store,signed,new Date("2026-12-29T01:00:00.000Z"));
+  assert.equal(store.getActiveRecoveryPolicyVersion(participant),"genesis");
+  store.close();
+});
+function awaitlessVerify(store:SqliteSyncStore,bootstrap:Parameters<typeof signRecoveryPolicyBootstrap>[0] extends never ? never : ReturnType<typeof signRecoveryPolicyBootstrap>) {
+  return verifyRecoveryPolicyBootstrap(store,bootstrap,new Date("2026-12-29T01:00:00.000Z"));
+}
