@@ -1,6 +1,7 @@
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import type { FepChange, HumanityRecord } from "./client.js";
 import { SqliteSyncStore } from "./sqlite-store.js";
 
@@ -28,6 +29,10 @@ test("stores participant-scoped records and checkpoints", () => {
   assert.equal(store.getRecord("https://participant.example", "need-alpha")?.record?.title, record.title);
   assert.equal(store.getRecord("https://other.example", "need-alpha"), null);
   assert.equal(store.listActive("https://participant.example").length, 1);
+  const stored = store.getRecord("https://participant.example", "need-alpha")!;
+  assert.equal(stored.sourceOperation, "upsert");
+  assert.ok(stored.observedAt.length > 0);
+  assert.equal(stored.contentSha256, createHash("sha256").update(JSON.stringify(record), "utf8").digest("hex"));
   store.close();
 });
 
@@ -40,6 +45,8 @@ test("keeps tombstones and does not let replayed older events overwrite newer st
   const tombstone = store.getRecord("https://participant.example", "need-alpha");
   assert.equal(tombstone?.state, "withdrawn");
   assert.equal(tombstone?.record, null);
+  assert.equal(tombstone?.contentSha256, null);
+  assert.equal(tombstone?.sourceOperation, "withdrawn");
   assert.equal(store.listActive("https://participant.example").length, 0);
 
   target.upsert("need-alpha", { ...record, revision: 2 }, event(4, 2));
@@ -90,5 +97,18 @@ test("migrates an existing applied-event table and preserves legacy rows", () =>
   const rows = store.listAppliedEvents("https://participant.example");
   assert.equal(rows.length, 1);
   assert.equal(rows[0].result, "applied");
+  store.close();
+});
+
+
+test("migrates projection provenance columns on an existing local records table", () => {
+  const database = new DatabaseSync(":memory:");
+  database.exec("CREATE TABLE fep_local_records (participant_id TEXT NOT NULL, record_key TEXT NOT NULL, record_id TEXT NOT NULL, record_type TEXT NOT NULL, revision INTEGER NOT NULL, status TEXT NOT NULL, visibility TEXT NOT NULL, updated_at TEXT NOT NULL, state TEXT NOT NULL, body_json TEXT, last_change_sequence INTEGER NOT NULL, PRIMARY KEY (participant_id, record_key))");
+  database.prepare("INSERT INTO fep_local_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run("https://participant.example", "need-alpha", record.id, "need", 2, "active", "public", record.updated_at, "active", JSON.stringify(record), 3);
+  const store = new SqliteSyncStore(database);
+  const stored = store.getRecord("https://participant.example", "need-alpha");
+  assert.equal(stored?.sourceOperation, "upsert");
+  assert.equal(stored?.observedAt, "");
+  assert.equal(stored?.contentSha256, null);
   store.close();
 });
