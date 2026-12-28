@@ -561,3 +561,24 @@ are genuinely separate from the participant's operator and recovery
 authorities. This prototype does not yet provide network witness discovery,
 external transparency logs, cross-node consistency proofs, trusted timestamp
 services or protection against a compromised local database.
+
+
+### Policy transparency log (experimental)
+
+Successful policy bootstrap and policy-transition activations are now recorded
+in a participant-scoped append-only hash chain in SQLite. Each entry contains
+a monotonically increasing sequence, event type, subject SHA-256 digest,
+observation timestamp, previous-entry hash and its own SHA-256 hash. The log
+entry is written in the same SQLite transaction as the policy-head update.
+
+`listPolicyTransparencyLog(participantId)` exports the local entries and
+`verifyPolicyTransparencyLog(participantId)` checks sequence continuity,
+previous-hash linkage and each entry digest. The test suite includes a
+tampering case that changes a stored timestamp and expects verification to
+fail.
+
+This is tamper-evident only relative to a trusted copy of a previously
+observed chain head. An administrator able to rewrite the database can
+recompute the entire chain. The log is not yet externally witnessed or
+replicated, does not provide inclusion proofs or consistency proofs, and
+does not by itself prove that an event was truthful or independently observed.
