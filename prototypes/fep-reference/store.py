@@ -66,7 +66,7 @@ class RecordStore:
         return json.loads(row["body"]) if row else None
 
     def list_public(self, record_type=None, updated_since=None, limit=25, after_key=None):
-        clauses = ["visibility = 'public'"]
+        clauses = ["visibility = 'public'", "json_extract(body, '$.status') != 'withdrawn'"]
         params: list[Any] = []
         if record_type:
             clauses.append("record_type = ?")
