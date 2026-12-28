@@ -101,7 +101,7 @@ test("two independently running receipt operators reach quorum and recover their
       tls: { keyFile: "../secrets/" + id + "-server.key", certFile: "../secrets/" + id + "-server.crt",
         caFile: "../secrets/ca.crt", allowedClientFingerprints: [cert.clientFingerprint] },
       receiptSigningKeyFile: "../secrets/" + id + "-receipt.key",
-      witnessRegistry: { participantId: participant, setVersion, threshold: 2,
+      witnessRegistry: { participantIds: [participant], setVersion, threshold: 2,
         witnesses: witnesses.map(w => ({ id: w.id, publicKeyFile: "../secrets/" + w.id + ".pub.pem" })) } };
     const path = join(configDir, id + ".json");
     writeFileSync(path, JSON.stringify(value));
