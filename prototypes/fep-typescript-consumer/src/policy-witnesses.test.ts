@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { SqliteSyncStore } from "./sqlite-store.js";
+import { digestRecoveryPolicy } from "./policy-governance.js";
+import { signRecoveryPolicyBootstrap } from "./policy-bootstrap.js";
+import { applyWitnessedRecoveryPolicyBootstrap } from "./witnessed-policy-activation.js";
 import { digestPolicyOperation, signPolicyWitnessAttestation, verifyPolicyWitnessAttestation,
   type PolicyWitnessStatement } from "./policy-witnesses.js";
 
@@ -57,7 +60,6 @@ test("witnessed bootstrap requires both authority approval and independent witne
   store.registerPolicyWitness(participant,"w1",pem(w1.publicKey));
   store.registerPolicyWitness(participant,"w2",pem(w2.publicKey));
   store.createPolicyWitnessSet(participant,"witness-v1",2,["w1","w2"]);
-  const {digestRecoveryPolicy,signRecoveryPolicyBootstrap}=awaitlessBootstrapImports();
   const statement={schema:"aster-fep-recovery-policy-bootstrap" as const,version:"0.1-alpha" as const,
     participant_id:participant,policy_version:"genesis",policy_sha256:digestRecoveryPolicy(store.getRecoveryPolicy(participant,"genesis")!),
     issued_at:"2026-12-29T00:00:00.000Z",expires_at:"2026-12-30T00:00:00.000Z"};
@@ -69,7 +71,6 @@ test("witnessed bootstrap requires both authority approval and independent witne
     issued_at:"2026-12-29T00:00:00.000Z",expires_at:"2026-12-30T00:00:00.000Z"};
   const attestation=signPolicyWitnessAttestation(witnessStatement,[
     {witness_id:"w1",private_key:w1.privateKey},{witness_id:"w2",private_key:w2.privateKey}]);
-  const {applyWitnessedRecoveryPolicyBootstrap}=awaitlessWitnessedImport();
   applyWitnessedRecoveryPolicyBootstrap(store,bootstrap,attestation,new Date("2026-12-29T01:00:00.000Z"));
   assert.equal(store.getActiveRecoveryPolicyVersion(participant),"genesis");
   store.close();
