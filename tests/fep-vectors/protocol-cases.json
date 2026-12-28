@@ -1,0 +1,39 @@
+{
+  "suite": "ASTER-CORE FEP 0.1 shared protocol vectors",
+  "version": "0.1.0",
+  "cases": [
+    {
+      "case_id": "protocol-unknown-record",
+      "method": "GET",
+      "path": "/federation/v1/records/does-not-exist",
+      "expected_status": 404,
+      "expected_error_code": "record_not_found"
+    },
+    {
+      "case_id": "protocol-unsupported-type-filter",
+      "method": "GET",
+      "path": "/federation/v1/records?type=person",
+      "expected_status": 400
+    },
+    {
+      "case_id": "protocol-malformed-cursor",
+      "method": "GET",
+      "path": "/federation/v1/records?cursor=%25%25%25",
+      "expected_status": 400,
+      "expected_error_code": "invalid_query"
+    },
+    {
+      "case_id": "protocol-invalid-key-too-long",
+      "method": "GET",
+      "path": "/federation/v1/records/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected_status": 400
+    },
+    {
+      "case_id": "protocol-restricted-record",
+      "method": "GET",
+      "path": "/federation/v1/records/restricted-vector",
+      "setup": "Insert a record with visibility=restricted and key=restricted-vector.",
+      "expected_status": 404
+    }
+  ]
+}
