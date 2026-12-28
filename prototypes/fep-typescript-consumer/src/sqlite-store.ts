@@ -23,6 +23,19 @@ export interface SyncRunHistory {
   error: string | null;
 }
 
+export interface AppliedEventHistory {
+  participantId: string;
+  sequence: number;
+  key: string;
+  recordId: string;
+  recordType: HumanityRecord["type"];
+  operation: FepChange["operation"];
+  appliedAs: "upsert" | "withdrawn" | "removed";
+  revision: number;
+  updatedAt: string;
+  observedAt: string;
+}
+
 export interface StoredRecord {
   participantId: string;
   key: string;
@@ -82,6 +95,22 @@ export class SqliteSyncStore {
       );
       CREATE INDEX IF NOT EXISTS idx_fep_sync_history_participant_time
         ON fep_sync_history (participant_id, finished_at DESC);
+      CREATE TABLE IF NOT EXISTS fep_applied_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        participant_id TEXT NOT NULL,
+        sequence INTEGER NOT NULL,
+        record_key TEXT NOT NULL,
+        record_id TEXT NOT NULL,
+        record_type TEXT NOT NULL,
+        operation TEXT NOT NULL CHECK (operation IN ('upsert', 'withdrawn', 'removed')),
+        applied_as TEXT NOT NULL CHECK (applied_as IN ('upsert', 'withdrawn', 'removed')),
+        revision INTEGER NOT NULL,
+        updated_at TEXT NOT NULL,
+        observed_at TEXT NOT NULL,
+        UNIQUE (participant_id, sequence)
+      );
+      CREATE INDEX IF NOT EXISTS idx_fep_applied_events_participant_time
+        ON fep_applied_events (participant_id, id DESC);
       CREATE TABLE IF NOT EXISTS fep_sync_checkpoints (
         participant_id TEXT PRIMARY KEY,
         checkpoint TEXT NOT NULL,
@@ -228,6 +257,40 @@ export class SqliteSyncStore {
       totals: { runs: total.runs, successes: total.successes, errors: total.errors,
         eventsProcessed: total.eventsProcessed, averageDurationMs: total.averageDurationMs },
       participants };
+  }
+
+  appendAppliedEvent(participantId: string, event: FepChange, appliedAs: AppliedEventHistory["appliedAs"], observedAt = new Date().toISOString()): void {
+    this.assertParticipantId(participantId);
+    this.database.prepare(`
+      INSERT INTO fep_applied_events
+        (participant_id, sequence, record_key, record_id, record_type, operation,
+         applied_as, revision, updated_at, observed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(participant_id, sequence) DO NOTHING
+    `).run(participantId, event.sequence, event.key, event.id, event.type, event.operation,
+      appliedAs, event.revision, event.updated_at, observedAt);
+  }
+
+  listAppliedEvents(participantId: string, limit = 100): AppliedEventHistory[] {
+    this.assertParticipantId(participantId);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+      throw new RangeError("event limit must be between 1 and 1000");
+    }
+    const rows = this.database.prepare(`
+      SELECT participant_id, sequence, record_key, record_id, record_type, operation,
+             applied_as, revision, updated_at, observed_at
+      FROM fep_applied_events WHERE participant_id = ?
+      ORDER BY id DESC LIMIT ?
+    `).all(participantId, limit) as Array<Record<string, unknown>>;
+    return rows.map(row => ({
+      participantId: String(row.participant_id), sequence: Number(row.sequence),
+      key: String(row.record_key), recordId: String(row.record_id),
+      recordType: row.record_type as HumanityRecord["type"],
+      operation: row.operation as FepChange["operation"],
+      appliedAs: row.applied_as as AppliedEventHistory["appliedAs"],
+      revision: Number(row.revision), updatedAt: String(row.updated_at),
+      observedAt: String(row.observed_at)
+    }));
   }
 
   /** Return a SyncTarget scoped to one participant origin/identity. */
