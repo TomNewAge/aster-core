@@ -36,6 +36,8 @@ jobs:
       - name: Install TypeScript consumer dependencies
         working-directory: prototypes/fep-typescript-consumer
         run: npm install
+      - name: Validate deployment certificate script inputs
+        run: sh deployment/peer-audit/test-rotate-mtls-certificate.sh
       - name: Build and run unit plus Python interoperability tests
         working-directory: prototypes/fep-typescript-consumer
         run: npm test
