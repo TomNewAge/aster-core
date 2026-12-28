@@ -1,6 +1,6 @@
 import type { SignedMerkleCheckpoint } from "./merkle-checkpoint.js";
 import type { MerkleConsistencyProof } from "./merkle-transparency.js";
-import { observeTrustedMerkleCheckpoint, type TrustedHeadResult, type TrustedMerkleHeadStore } from "./trusted-merkle-head.js";
+import { observeTrustedMerkleCheckpoint, type TrustedMerkleHead, type TrustedMerkleHeadStore } from "./trusted-merkle-head.js";
 
 export interface DistributedTrustMessage {
   schema:"aster-fep-trust-sync"; version:"0.1-alpha"; message_id:string;
@@ -14,7 +14,7 @@ export interface DistributedTrustStore extends TrustedMerkleHeadStore {
   }|null;
 }
 export type DistributedTrustResult =
- | {accepted:true;messageId:string;senderParticipantId:string;head:TrustedHeadResult extends {accepted:true;head:infer H}?H:never;status:"accepted_genesis"|"accepted_extension"|"duplicate"}
+ | {accepted:true;messageId:string;senderParticipantId:string;head:TrustedMerkleHead;status:"accepted_genesis"|"accepted_extension"|"duplicate"}
  | {accepted:false;messageId:string|null;reason:"invalid_message"|"wrong_recipient"|"sender_mismatch"|"invalid_checkpoint"|"witness_verification_failed"|"rollback_detected"|"fork_detected"|"invalid_consistency_proof"|"concurrent_update"};
 
 const ISO=(v:unknown):v is string=>typeof v==="string"&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
@@ -31,7 +31,7 @@ export function createDistributedTrustMessage(input:{
 }
 export function receiveDistributedTrustMessage(store:DistributedTrustStore,message:DistributedTrustMessage,
   recipientParticipantId:string,now=new Date()):DistributedTrustResult {
-  const fail=(reason:DistributedTrustResult extends infer _ ? "invalid_message"|"wrong_recipient"|"sender_mismatch"|"invalid_checkpoint"|"witness_verification_failed"|"rollback_detected"|"fork_detected"|"invalid_consistency_proof"|"concurrent_update":never):DistributedTrustResult=>
+  const fail=(reason:"invalid_message"|"wrong_recipient"|"sender_mismatch"|"invalid_checkpoint"|"witness_verification_failed"|"rollback_detected"|"fork_detected"|"invalid_consistency_proof"|"concurrent_update"):DistributedTrustResult=>
     ({accepted:false,messageId:typeof message?.message_id==="string"?message.message_id:null,reason});
   if(!message||typeof message!=="object"||message.schema!=="aster-fep-trust-sync"||message.version!=="0.1-alpha"||
     typeof message.message_id!=="string"||!message.message_id.trim()||!ISO(message.sent_at)||
