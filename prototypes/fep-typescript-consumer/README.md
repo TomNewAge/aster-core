@@ -450,3 +450,28 @@ The verification and SQLite mutation are still separate operations, so
 deployments must protect policy integrity and serialize policy changes with
 recovery application. The local store's transaction and replay key protect
 the mutation itself, not the authority-policy source.
+
+
+### Versioned recovery authority registry (experimental)
+
+The local SQLite store now supports a participant-scoped recovery authority
+registry and immutable, versioned recovery policy snapshots. An operator
+registers Ed25519 authority public keys, then creates a policy version with a
+threshold and an explicit set of currently active authority IDs. The policy
+snapshot copies the public keys into its own immutable versioned record;
+subsequent registry changes do not silently rewrite an existing policy.
+
+Recovery statements include `policy_version`, binding their signatures to
+the exact policy version intended by the participant. Registry-backed
+verification and application resolve that version from SQLite rather than
+accepting an arbitrary policy object. Policy versions cannot be overwritten.
+A new policy must use a new version identifier.
+
+Revoking an authority prevents it from being included in newly created policy
+versions. Existing snapshots remain unchanged for audit reproducibility; this
+means emergency compromise handling must create and activate a replacement
+policy version and operationally prevent use of the compromised version.
+The current alpha does not yet implement signed policy activation, a
+participant-side policy head, authority independence proofs, or a globally
+consistent policy transition protocol. The registry is local operator-managed
+state, not a distributed governance consensus system.
