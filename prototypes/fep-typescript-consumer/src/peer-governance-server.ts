@@ -1,10 +1,16 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { timingSafeEqual } from "node:crypto";
 import type { PeerGovernance } from "./peer-observability.js";
+import { PeerGovernanceSecurity, type PeerGovernanceCredential } from "./peer-governance-security.js";
 
 export interface PeerGovernanceServerOptions {
   /** Bearer secret; minimum 32 UTF-8 bytes. Never expose this to browser storage. */
   operatorToken: string;
+  operatorId?: string;
+  adminToken?: string;
+  adminId?: string;
+  credentials?: PeerGovernanceCredential[];
+  rateLimitWindowMs?: number;
+  rateLimitMaxRequests?: number;
   host?: "127.0.0.1" | "::1" | "localhost";
   port?: number;
   maxBodyBytes?: number;
@@ -23,12 +29,6 @@ function json(response: ServerResponse, status: number, value: unknown): void {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'" });
   response.end(JSON.stringify(value));
-}
-function authorized(request: IncomingMessage, expected: Buffer): boolean {
-  const header = request.headers.authorization;
-  if (typeof header !== "string" || !header.startsWith("Bearer ")) return false;
-  const supplied = Buffer.from(header.slice(7), "utf8");
-  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
 async function readBody(request: IncomingMessage, maxBytes: number): Promise<unknown> {
   const chunks: Buffer[] = []; let size = 0;
@@ -51,7 +51,9 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
   if (Buffer.byteLength(options.operatorToken ?? "", "utf8") < 32) throw new RangeError("operatorToken must contain at least 32 UTF-8 bytes");
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError("invalid port");
   if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 128 || maxBodyBytes > 65536) throw new RangeError("invalid maxBodyBytes");
-  const expected = Buffer.from(options.operatorToken, "utf8");
+  const security = new PeerGovernanceSecurity({ operatorToken: options.operatorToken, operatorId: options.operatorId,
+    adminToken: options.adminToken, adminId: options.adminId, credentials: options.credentials,
+    windowMs: options.rateLimitWindowMs, maxRequests: options.rateLimitMaxRequests });
   return createServer(async (request, response) => {
     response.setHeader("X-Content-Type-Options", "nosniff");
     const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
@@ -63,7 +65,15 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
       response.end(CONSOLE_HTML); return;
     }
     if (!path.startsWith("/peer-governance/api/")) return json(response, 404, { error: "not_found" });
-    if (!authorized(request, expected)) return json(response, 401, { error: "unauthorized" });
+    const authorization = request.headers.authorization;
+    const token = typeof authorization === "string" && authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+    const principal = security.authenticate(token);
+    const client = request.socket.remoteAddress ?? "unknown";
+    const limit = security.limit(principal ? `${client}:${principal.tokenId}` : `${client}:unauthenticated`);
+    if (!limit.allowed) { response.setHeader("Retry-After", String(limit.retryAfterSeconds)); return json(response, 429, { error: "rate_limited" }); }
+    if (!principal) return json(response, 401, { error: "unauthorized" });
+    response.setHeader("RateLimit-Limit", String(options.rateLimitMaxRequests ?? 60));
+    response.setHeader("RateLimit-Remaining", String(limit.remaining));
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     try {
       if (request.method === "GET" && path === "/peer-governance/api/summary") return json(response, 200, { schema: "aster-peer-governance-summary", summary: governance.summary() });
@@ -80,6 +90,17 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
       if (request.method === "GET" && path === "/peer-governance/api/dead-letters") {
         return json(response, 200, { schema: "aster-peer-dead-letters", items: governance.deadLetters(url.searchParams.get("peerId") ?? undefined) });
       }
+      if (request.method === "POST" && path === "/peer-governance/api/tokens/rotate") {
+        if (principal.role !== "administrator") return json(response, 403, { error: "forbidden" });
+        if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) return json(response, 415, { error: "application_json_required" });
+        const body = await readBody(request, maxBodyBytes) as Record<string, unknown>;
+        if (typeof body.operatorId !== "string" || Object.keys(body).some(k => k !== "operatorId")) return json(response, 400, { error: "invalid_rotation_request" });
+        const rotated = security.rotate(principal, body.operatorId);
+        governance.store.recordAudit("system:governance", null, "operator_token_rotated",
+          { actorId: principal.operatorId, actorRole: principal.role, targetOperatorId: rotated.operatorId }, Date.now());
+        return json(response, 200, { schema: "aster-peer-token-rotation", operatorId: rotated.operatorId, token: rotated.token,
+          warning: "Store this token now; it is returned only once and is process-local." });
+      }
       if (request.method === "POST" && path === "/peer-governance/api/dead-letters/retry") {
         if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) return json(response, 415, { error: "application_json_required" });
         const body = await readBody(request, maxBodyBytes) as Record<string, unknown>;
@@ -87,6 +108,8 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
             typeof body.messageId !== "string" || !body.messageId.trim() || body.messageId.length > 256 ||
             Object.keys(body).some(k => k !== "peerId" && k !== "messageId")) return json(response, 400, { error: "invalid_replay_request" });
         const item = governance.retryDeadLetter(body.peerId, body.messageId);
+        governance.store.recordAudit(body.peerId, body.messageId, "operator_action",
+          { action: "dead_letter_manual_replay", operatorId: principal.operatorId, role: principal.role, tokenId: principal.tokenId }, Date.now());
         return json(response, 200, { schema: "aster-peer-dead-letter-replay", item });
       }
       return json(response, 404, { error: "not_found" });
