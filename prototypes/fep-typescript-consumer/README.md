@@ -710,3 +710,28 @@ root distribution, checkpoint-to-root migration and multi-node fork
 resolution remain future work. An inclusion proof establishes membership
 under a root; by itself it does not prove that the root is the latest,
 globally consistent or honest view of the log.
+
+
+### Signed Merkle checkpoints and compact cross-node proofs (experimental)
+
+The prototype now adds `src/merkle-checkpoint.ts`, which connects the Merkle
+inclusion primitives to the existing independent witness registry. A signed
+Merkle checkpoint binds the participant, tree size, transparency-log head
+hash, Merkle root and validity window. Its statement digest is attested by
+the configured Ed25519 witness quorum.
+
+`createSignedMerkleCheckpoint()` first verifies the local hash chain and
+builds a Merkle root over the ordered transparency entry hashes.
+`createPortableMerkleInclusionProof()` creates a compact audit path for one
+entry under that checkpoint. A receiving node can call
+`verifyPortableMerkleInclusionProof()` using its independently provisioned
+witness-set snapshot; it does not need the sender's full log prefix.
+
+This is an additive experimental proof format. It does not replace the
+existing full-prefix checkpoint exchange, and the Merkle checkpoint is not
+yet persisted through the existing checkpoint database API. The receiver
+must already trust the witness keys and separately establish trust in the
+checkpoint root. Inclusion proves membership under that signed root, not
+that the root is the latest or globally consistent view. Merkle consistency
+proofs, durable trusted-head management, external root publication and
+fork-resolution remain open work.
