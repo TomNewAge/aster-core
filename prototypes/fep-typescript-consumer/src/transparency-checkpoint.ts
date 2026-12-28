@@ -96,3 +96,83 @@ export function verifyPersistedTransparencyCheckpoint(store:TransparencyCheckpoi
     return verifyTransparencyCheckpoint(store,{statement,witness_attestation},now);
   } catch{return {valid:false,reason:"invalid_statement"};}
 }
+
+export interface ExportedTransparencyCheckpoint {
+  schema:"aster-fep-transparency-checkpoint-export";
+  version:"0.1-alpha";
+  checkpoint:SignedTransparencyCheckpoint;
+  log_entries:Array<{sequence:number;eventType:"policy_bootstrap"|"policy_transition";subjectSha256:string;
+    occurredAt:string;previousHash:string;entryHash:string}>;
+}
+export interface ImportedCheckpointStore extends Pick<TransparencyCheckpointStore,
+  "getPolicyWitnessSet"|"saveImportedTransparencyCheckpoint"> {}
+export interface TrustedTransparencyHead {sequence:number;entryHash:string}
+export type ExchangeVerification=
+  | {valid:true;participantId:string;sequence:number;headHash:string;witnessCount:number;threshold:number}
+  | {valid:false;reason:"invalid_envelope"|"invalid_log_proof"|"checkpoint_head_mismatch"|"witness_verification_failed"|"rollback_detected"|"trusted_head_conflict";witnessReason?:string};
+
+export function exportTransparencyCheckpoint(store:TransparencyCheckpointStore,participantId:string,
+  sequence:number):ExportedTransparencyCheckpoint {
+  const saved=store.getTransparencyCheckpoint(participantId,sequence);
+  if(!saved)throw new Error("transparency checkpoint not found");
+  const checkpoint:SignedTransparencyCheckpoint={statement:JSON.parse(saved.statementJson) as TransparencyCheckpointStatement,
+    witness_attestation:JSON.parse(saved.attestationJson) as SignedPolicyWitnessAttestation};
+  const all=store.listPolicyTransparencyLog(participantId);
+  if(!Number.isSafeInteger(sequence)||sequence<1||all.length<sequence)throw new Error("transparency log sequence is unavailable");
+  const log_entries=all.slice(0,sequence);
+  const proof=verifyExportedLog(participantId,log_entries);
+  if(!proof.valid||proof.headHash!==checkpoint.statement.log_head_hash)throw new Error("stored checkpoint no longer matches its log proof");
+  return {schema:"aster-fep-transparency-checkpoint-export",version:"0.1-alpha",checkpoint,log_entries};
+}
+
+function verifyExportedLog(participantId:string,entries:ExportedTransparencyCheckpoint["log_entries"]):
+  {valid:true;headHash:string}|{valid:false} {
+  if(!Array.isArray(entries)||entries.length===0)return {valid:false};
+  let previousHash="0".repeat(64),expected=1;
+  for(const entry of entries){
+    if(!entry||entry.sequence!==expected||
+      !["policy_bootstrap","policy_transition"].includes(entry.eventType)||
+      !/^[a-f0-9]{64}$/.test(entry.subjectSha256)||
+      !canonicalTime(entry.occurredAt)||entry.previousHash!==previousHash||!/^[a-f0-9]{64}$/.test(entry.entryHash))return {valid:false};
+    const canonical=JSON.stringify({participant_id:participantId,sequence:entry.sequence,event_type:entry.eventType,
+      subject_sha256:entry.subjectSha256,occurred_at:entry.occurredAt,previous_hash:entry.previousHash});
+    const digest=policySubjectDigest(canonical);
+    if(digest!==entry.entryHash)return {valid:false};
+    previousHash=entry.entryHash;expected++;
+  }
+  return {valid:true,headHash:previousHash};
+}
+export function verifyExportedTransparencyCheckpoint(store:Pick<TransparencyCheckpointStore,"getPolicyWitnessSet">,
+  envelope:ExportedTransparencyCheckpoint,now=new Date(),trustedHead?:TrustedTransparencyHead):ExchangeVerification {
+  try {
+    if(!envelope||envelope.schema!=="aster-fep-transparency-checkpoint-export"||envelope.version!=="0.1-alpha"||
+      !envelope.checkpoint||!Array.isArray(envelope.log_entries)||!(now instanceof Date)||!Number.isFinite(now.getTime()))
+      return {valid:false,reason:"invalid_envelope"};
+    const s=envelope.checkpoint.statement,serialized=serializeTransparencyCheckpoint(s);
+    const proof=verifyExportedLog(s.participant_id,envelope.log_entries);
+    if(!proof.valid)return {valid:false,reason:"invalid_log_proof"};
+    if(envelope.log_entries.length!==s.log_sequence||envelope.log_entries.at(-1)?.entryHash!==s.log_head_hash||
+      proof.headHash!==s.log_head_hash)return {valid:false,reason:"checkpoint_head_mismatch"};
+    if(trustedHead){
+      if(!Number.isSafeInteger(trustedHead.sequence)||trustedHead.sequence<1||!/^[a-f0-9]{64}$/.test(trustedHead.entryHash))
+        return {valid:false,reason:"invalid_envelope"};
+      if(s.log_sequence<trustedHead.sequence)return {valid:false,reason:"rollback_detected"};
+      if(s.log_sequence===trustedHead.sequence&&s.log_head_hash!==trustedHead.entryHash)return {valid:false,reason:"trusted_head_conflict"};
+      if(s.log_sequence>trustedHead.sequence&&envelope.log_entries[trustedHead.sequence-1]?.entryHash!==trustedHead.entryHash)
+        return {valid:false,reason:"trusted_head_conflict"};
+    }
+    const witness=verifyPolicyWitnessAttestation(store,envelope.checkpoint.witness_attestation,
+      {participantId:s.participant_id,subjectType:"transparency_checkpoint",subjectSha256:policySubjectDigest(serialized)},now);
+    if(!witness.valid)return {valid:false,reason:"witness_verification_failed",witnessReason:witness.reason};
+    return {valid:true,participantId:s.participant_id,sequence:s.log_sequence,headHash:s.log_head_hash,
+      witnessCount:witness.witnessCount,threshold:witness.threshold};
+  }catch{return {valid:false,reason:"invalid_envelope"};}
+}
+export function importTransparencyCheckpoint(store:ImportedCheckpointStore,envelope:ExportedTransparencyCheckpoint,
+  now=new Date(),trustedHead?:TrustedTransparencyHead):ExchangeVerification {
+  const result=verifyExportedTransparencyCheckpoint(store,envelope,now,trustedHead);
+  if(!result.valid)return result;
+  const serialized=JSON.stringify(envelope);
+  store.saveImportedTransparencyCheckpoint(result.participantId,result.sequence,result.headHash,serialized,now.toISOString());
+  return result;
+}
