@@ -58,6 +58,8 @@ All publisher routes require `Authorization: Bearer <token>`. The token is a sha
 - `PUT /publisher/v1/records/{record_key}` — replace an owned record. Requires `If-Match: "revision"`; stable record ID cannot change; revision and timestamp are advanced by the server.
 - `DELETE /publisher/v1/records/{record_key}` — logically withdraw an owned record by setting `status: withdrawn`. Requires the current `If-Match` revision. This is not physical erasure.
 
+Updates and withdrawals use optimistic concurrency: a missing `If-Match` returns HTTP 428, and a stale revision returns HTTP 412 without overwriting the newer record. Successful updates and withdrawals increment the revision and return the new revision as the publisher response ETag. Withdrawn records remain retrievable by their known key with their withdrawn status, but are excluded from public collection listings.
+
 Requests must use `application/json` and bodies are limited to 256 KiB. The discovery document reports `publisher_api: true` only when a token is configured; FEP's standard `write_api` capability remains false because this publisher interface is a local implementation extension, not part of FEP 0.1.
 
 ## Tests
