@@ -170,3 +170,13 @@ The command writes a machine-readable JSON report to stdout and exits non-zero w
 The harness is intentionally conservative: it does not claim that skipped checks passed; it does not infer that a participant is non-conformant merely because its public collection is empty; it does not test the optional publisher extension; and it does not replace full JSON Schema validation, DNS/IP SSRF review, identity verification, safeguarding review or a complete normative conformance suite. Its current checks are an alpha diagnostic profile and should be versioned as the protocol profile matures.
 
 The alpha.2 harness also walks a multi-page collection (up to ten pages), checks that cursor traversal does not repeat record keys, and probes malformed cursors and invalid record keys. Pagination is reported as skipped when the participant has no second page at a page size of one; this is not counted as a pass.
+
+
+### Aggregated synchronization metrics
+
+The local diagnostics server exposes `GET /metrics` and the optional
+`since` query parameter (canonical ISO-8601 UTC timestamp). It returns
+global and per-participant run counts, successes, errors, processed events,
+average run duration, and the most recent successful run. Metrics are derived
+from the local append-only sync history; they are not a measure of remote
+participant availability.
