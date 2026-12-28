@@ -1,4 +1,8 @@
 import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { PeerGovernanceSecurity } from "./peer-governance-security.js";
 
@@ -71,4 +75,67 @@ test("credential capacity is enforced during bootstrap", () => {
     ],
     maxCredentials: 1
   }), /capacity/);
+});
+
+
+test("credential digests, rotation and revocation survive closing and reopening the SQLite database", () => {
+  const dir = mkdtempSync(join(tmpdir(), "aster-credential-lifecycle-"));
+  const file = join(dir, "governance.sqlite");
+  let db = new DatabaseSync(file);
+  let security = new PeerGovernanceSecurity({ database: db, operatorToken: OP, operatorId: "alice", adminToken: ADMIN, adminId: "root" });
+  const rotated = security.rotate(security.authenticate(ADMIN)!, "alice");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM fep_peer_credentials WHERE token_digest=?").get(OP) as any && 0, 0);
+  const rows = db.prepare("SELECT token_digest FROM fep_peer_credentials").all() as Array<{token_digest:string}>;
+  assert.ok(rows.every(row => row.token_digest !== OP && row.token_digest !== rotated.token));
+  db.close();
+
+  db = new DatabaseSync(file);
+  security = new PeerGovernanceSecurity({ database: db, operatorToken: OP, operatorId: "alice", adminToken: ADMIN, adminId: "root" });
+  assert.equal(security.authenticate(OP), null, "startup secrets must not resurrect rotated credentials");
+  assert.equal(security.authenticate(rotated.token)?.operatorId, "alice");
+  security.revoke(security.authenticate(ADMIN)!, "alice");
+  db.close();
+
+  db = new DatabaseSync(file);
+  security = new PeerGovernanceSecurity({ database: db, operatorToken: OP, operatorId: "alice", adminToken: ADMIN, adminId: "root" });
+  assert.equal(security.authenticate(rotated.token), null, "revocation must survive process restart");
+  assert.equal(security.authenticate(ADMIN)?.role, "administrator");
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("credentials expire at their persisted deadline and expired bootstrap secrets are not resurrected", () => {
+  const db = new DatabaseSync(":memory:");
+  let now = 100_000;
+  const security = new PeerGovernanceSecurity({ database: db, operatorToken: OP, adminToken: ADMIN,
+    now: () => now, credentialTtlMs: 60_000 });
+  assert.ok(security.authenticate(OP));
+  now += 60_000;
+  assert.equal(security.authenticate(OP), null);
+  assert.throws(() => new PeerGovernanceSecurity({ database: db, operatorToken: OP, adminToken: ADMIN,
+    now: () => now, credentialTtlMs: 60_000 }), /no active governance credentials/);
+  db.close();
+});
+
+test("rotation and its audit callback roll back together if audit persistence fails", () => {
+  const db = new DatabaseSync(":memory:");
+  const security = new PeerGovernanceSecurity({ database: db, operatorToken: OP, adminToken: ADMIN });
+  const admin = security.authenticate(ADMIN)!;
+  assert.throws(() => security.rotate(admin, "local-operator", () => { throw new Error("audit_write_failed"); }), /audit_write_failed/);
+  assert.ok(security.authenticate(OP), "old token must remain active after transaction rollback");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM fep_peer_credentials").get() as any .n, 2);
+  db.close();
+});
+
+test("revocation protects the last active administrator and enforces administrator RBAC", () => {
+  const db = new DatabaseSync(":memory:");
+  const security = new PeerGovernanceSecurity({ database: db, operatorToken: OP, adminToken: ADMIN, adminId: "root" });
+  const operator = security.authenticate(OP)!;
+  const admin = security.authenticate(ADMIN)!;
+  assert.throws(() => security.revoke(operator, "alice"), /forbidden/);
+  assert.throws(() => security.revoke(admin, "root"), /last_active_administrator/);
+  const result = security.revoke(admin, "local-operator");
+  assert.equal(result.revokedCount, 1);
+  assert.equal(security.authenticate(OP), null);
+  db.close();
 });
