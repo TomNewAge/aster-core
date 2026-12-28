@@ -14,6 +14,8 @@ export class PeerReplayStore {
   readonly db:DatabaseSync;
   constructor(database:DatabaseSync|string=":memory:"){
     this.db=typeof database==="string"?new DatabaseSync(database):database;
+    this.db.exec("PRAGMA busy_timeout=5000;");
+    if(typeof database==="string"&&database!==":memory:")this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;");
     this.db.exec(`CREATE TABLE IF NOT EXISTS fep_peer_nonces(
       sender_id TEXT NOT NULL, nonce TEXT NOT NULL, seen_at TEXT NOT NULL,
       PRIMARY KEY(sender_id,nonce));
@@ -23,8 +25,8 @@ export class PeerReplayStore {
       PRIMARY KEY(sender_id,message_id));`);
   }
   claimNonce(senderId:string,nonce:string,at:string):boolean{
-    try{this.db.prepare("INSERT INTO fep_peer_nonces(sender_id,nonce,seen_at) VALUES(?,?,?)").run(senderId,nonce,at);return true;}
-    catch{return false;}
+    const result=this.db.prepare("INSERT INTO fep_peer_nonces(sender_id,nonce,seen_at) VALUES(?,?,?) ON CONFLICT(sender_id,nonce) DO NOTHING").run(senderId,nonce,at);
+    return Number(result.changes)===1;
   }
   getMessage(senderId:string,messageId:string):{bodySha256:string;responseJson:string}|null{
     const r=this.db.prepare("SELECT body_sha256,response_json FROM fep_peer_messages WHERE sender_id=? AND message_id=?")
