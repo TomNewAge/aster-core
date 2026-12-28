@@ -183,7 +183,7 @@ The Python reference tests validate records against the checked-in JSON Schemas 
 ## Security and conformance boundaries
 
 - Redirects are rejected; the configured participant origin is the only accepted endpoint origin.
-- Same-origin checks and redirect rejection do not replace DNS/IP-level SSRF protections for a public deployment.
+- Consumer and conformance responses are capped at 1 MiB, redirects are rejected and advertised URLs must remain same-origin. These controls do not replace DNS/IP-level SSRF protections: do not expose the client or probe as a public fetch service for untrusted targets without resolver/IP allowlists and outbound network restrictions.
 - The TypeScript client validates the common record envelope, not every type-specific JSON Schema.
 - The bearer token is a single operator credential in the Python prototype, not a complete multi-user authorization system.
 - Logical withdrawal changes record status; it is not physical erasure.
