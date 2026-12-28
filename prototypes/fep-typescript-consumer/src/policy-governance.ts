@@ -92,14 +92,18 @@ export function applyRecoveryPolicyTransition(
     getActiveRecoveryPolicyVersion(participantId:string):string|null;
     activateRecoveryPolicyTransition(participantId:string,fromVersion:string,toVersion:string,transitionSha256:string,
       effectiveAt:string,appliedAt?:string):{applied:boolean;transitionSha256:string};
+    getPolicyWitnessSet(participantId:string,version:string):{threshold:number;witnesses:Array<{witness_id:string;public_key_pem:string}>}|null;
   },
-  transition:SignedRecoveryPolicyTransition,
+  transition:SignedRecoveryPolicyTransition,witnesses:SignedPolicyWitnessAttestation,
   now=new Date()
 ):{applied:boolean;transitionSha256:string}{
   const result=verifyRecoveryPolicyTransition(store,transition,now);
   if(!result.valid)throw new Error("policy transition verification failed: "+result.reason);
   const payload=serializeRecoveryPolicyTransition(transition.statement);
   const digest=createHash("sha256").update(payload,"utf8").digest("hex");
+  const witnessResult=verifyPolicyWitnessAttestation(store,witnesses,
+    {participantId:result.participantId,subjectType:"policy_transition",subjectSha256:digest},now);
+  if(!witnessResult.valid)throw new Error("policy transition witness verification failed: "+witnessResult.reason);
   return store.activateRecoveryPolicyTransition(result.participantId,result.fromVersion,result.toVersion,digest,
     transition.statement.effective_at,now.toISOString());
 }
