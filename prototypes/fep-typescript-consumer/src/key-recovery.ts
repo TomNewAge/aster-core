@@ -141,3 +141,19 @@ export function verifyKeyRecoveryFromRegistry(
   if (!policy) return {valid:false,reason:"invalid_policy"};
   return verifyKeyRecovery(recovery,newPublicKeyPem,policy,now);
 }
+
+/** Verify and apply using the immutable policy version named in the signed statement. */
+export function applyKeyRecoveryFromRegistry(
+  store: {
+    getRecoveryPolicy(participantId:string,policyVersion:string): RecoveryPolicy | null;
+    applyRecoveredParticipantKey(recoveryId:string,participantId:string,oldKeyId:string,newKeyId:string,
+      newPublicKeyPem:string,statementSha256:string,effectiveAt:string,reason:string):{applied:boolean;recoveryId:string};
+  },
+  recovery: SignedKeyRecovery,
+  newPublicKeyPem: string,
+  now = new Date()
+): { applied: boolean; recoveryId: string } {
+  const policy = store.getRecoveryPolicy(recovery.statement.participant_id,recovery.statement.policy_version);
+  if (!policy) throw new Error("referenced recovery policy version does not exist");
+  return applyVerifiedKeyRecovery(store,recovery,newPublicKeyPem,policy,now);
+}
