@@ -117,7 +117,7 @@ export function verifySignedRecord(
   if (now.getTime() < Date.parse(envelope.issued_at)) return { valid: false, reason: "not_yet_valid" };
   if (now.getTime() >= Date.parse(envelope.expires_at)) return { valid: false, reason: "expired" };
   const result = store.verifyParticipantSignature(envelope.participant_id, envelope.key_id, payload, signatureBase64Url);
-  return result.valid
+  return result.valid === true
     ? { valid: true, reason: "valid", participantId: envelope.participant_id, keyId: envelope.key_id,
         recordId: envelope.record_id, recordRevision: envelope.record_revision }
     : { valid: false, reason: result.reason };
