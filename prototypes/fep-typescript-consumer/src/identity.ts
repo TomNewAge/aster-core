@@ -63,7 +63,7 @@ export function signParticipantIdentityStatement(
   statement: ParticipantIdentityStatement,
   privateKey: KeyLike | string
 ): string {
-  const key = typeof privateKey === "string" ? createPrivateKey(privateKey) : privateKey;
+  const key = typeof privateKey === "string" || Buffer.isBuffer(privateKey) ? createPrivateKey(privateKey) : privateKey;
   if (key.asymmetricKeyType !== "ed25519") throw new TypeError("only Ed25519 private keys are supported");
   return signBytes(null, Buffer.from(serializeParticipantIdentityStatement(statement), "utf8"), key).toString("base64url");
 }
