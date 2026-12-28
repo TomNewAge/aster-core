@@ -34,7 +34,7 @@ export function signRecoveryPolicyBootstrap(statement:RecoveryPolicyBootstrapSta
   return {statement,approvals:approvals.map(a=>{
     if(!/^[A-Za-z0-9._:-]{1,128}$/.test(a.authority_id)||seen.has(a.authority_id))throw new TypeError("duplicate or invalid bootstrap authority");
     seen.add(a.authority_id);
-    const key=typeof a.private_key==="string"?createPrivateKey(a.private_key):a.private_key;
+    const key=typeof a.private_key==="string"||Buffer.isBuffer(a.private_key)?createPrivateKey(a.private_key):a.private_key;
     if(key.asymmetricKeyType!=="ed25519")throw new TypeError("bootstrap approvals require Ed25519");
     return {authority_id:a.authority_id,signature:sign(null,payload,key).toString("base64url")};
   })};
