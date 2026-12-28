@@ -98,7 +98,7 @@ test("does not re-add a record that was withdrawn after its upsert event", async
 
 
 test("records applied event provenance only after a local operation succeeds", async () => {
-  const events: Array<{ sequence: number; appliedAs: string }> = [];
+  const events: Array<{ sequence: number; appliedAs: string; result: string }> = [];
   const client = {
     listChanges: async () => ({ protocol: "aster-fep" as const, protocol_version: "0.1" as const,
       items: [change(10), change(11, "withdrawn")], next_cursor: null, checkpoint: "cp-11" }),
@@ -106,10 +106,10 @@ test("records applied event provenance only after a local operation succeeds", a
   };
   const target: SyncTarget = { upsert: () => undefined, remove: () => undefined };
   const result = await synchronizeChanges(client, target, "", {
-    onEventApplied: ({ change: item, appliedAs }) => events.push({ sequence: item.sequence, appliedAs })
+    onEventApplied: ({ change: item, appliedAs, result }) => events.push({ sequence: item.sequence, appliedAs, result })
   });
   assert.equal(result.eventsProcessed, 2);
-  assert.deepEqual(events, [{ sequence: 10, appliedAs: "upsert" }, { sequence: 11, appliedAs: "withdrawn" }]);
+  assert.deepEqual(events, [{ sequence: 10, appliedAs: "upsert", result: "applied" }, { sequence: 11, appliedAs: "withdrawn", result: "applied" }]);
 });
 
 test("does not report an event as applied when the local operation fails", async () => {
@@ -124,4 +124,13 @@ test("does not report an event as applied when the local operation fails", async
     onEventApplied: () => { journalCalls += 1; }
   }), /write failed/);
   assert.equal(journalCalls, 0);
+});
+
+
+test("marks a stale local operation as ignored rather than applied", async () => {
+  const client = { listChanges: async () => ({ protocol: "aster-fep" as const, protocol_version: "0.1" as const, items: [change(12)], next_cursor: null, checkpoint: "cp-12" }), getRecord: async () => ({ record, etag: undefined, notModified: false }) };
+  const target: SyncTarget = { upsert: () => false, remove: () => false };
+  const events: string[] = [];
+  await synchronizeChanges(client, target, "", { onEventApplied: ({ result }) => events.push(result) });
+  assert.deepEqual(events, ["ignored_stale"]);
 });
