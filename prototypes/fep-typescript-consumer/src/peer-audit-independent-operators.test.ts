@@ -20,23 +20,29 @@ const privatePem = (key: ReturnType<typeof generateKeyPairSync>["privateKey"]) =
   key.export({ type: "pkcs8", format: "pem" }).toString();
 function makeCertificates(dir: string) {
   const run = (args: string[]) => execFileSync("openssl", args, { stdio: "pipe" });
-  run(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", join(dir, "ca.key"),
-    "-out", join(dir, "ca.crt"), "-subj", "/CN=ASTER-Independent-Test-CA", "-days", "2"]);
-  const roles = ["operator-a", "operator-b", "client"];
-  for (const role of roles) {
+  for (const id of ["a", "b"])
+    run(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", join(dir, "ca-" + id + ".key"),
+      "-out", join(dir, "ca-" + id + ".crt"), "-subj", "/CN=ASTER-Operator-" + id.toUpperCase() + "-CA", "-days", "2"]);
+  for (const role of ["operator-a", "operator-b", "client-a", "client-b"]) {
+    const id = role.endsWith("-a") ? "a" : "b";
     run(["req", "-newkey", "rsa:2048", "-nodes", "-keyout", join(dir, role + ".key"),
       "-out", join(dir, role + ".csr"), "-subj", "/CN=ASTER-" + role]);
-    writeFileSync(join(dir, role + ".ext"), role === "client" ? "extendedKeyUsage=clientAuth\n" :
-      "subjectAltName=IP:127.0.0.1,DNS:localhost\nextendedKeyUsage=serverAuth\n");
-    run(["x509", "-req", "-in", join(dir, role + ".csr"), "-CA", join(dir, "ca.crt"),
-      "-CAkey", join(dir, "ca.key"), "-CAcreateserial", "-out", join(dir, role + ".crt"),
+    writeFileSync(join(dir, role + ".ext"), role.startsWith("client")
+      ? "extendedKeyUsage=clientAuth\\n"
+      : "subjectAltName=IP:127.0.0.1,DNS:localhost\\nextendedKeyUsage=serverAuth\\n");
+    run(["x509", "-req", "-in", join(dir, role + ".csr"), "-CA", join(dir, "ca-" + id + ".crt"),
+      "-CAkey", join(dir, "ca-" + id + ".key"), "-CAcreateserial", "-out", join(dir, role + ".crt"),
       "-days", "1", "-extfile", join(dir, role + ".ext")]);
   }
   return {
-    ca: readFileSync(join(dir, "ca.crt"), "utf8"),
-    clientCert: readFileSync(join(dir, "client.crt"), "utf8"),
-    clientKey: readFileSync(join(dir, "client.key"), "utf8"),
-    clientFingerprint: new X509Certificate(readFileSync(join(dir, "client.crt"))).fingerprint256
+    caA: readFileSync(join(dir, "ca-a.crt"), "utf8"),
+    caB: readFileSync(join(dir, "ca-b.crt"), "utf8"),
+    clientACert: readFileSync(join(dir, "client-a.crt"), "utf8"),
+    clientAKey: readFileSync(join(dir, "client-a.key"), "utf8"),
+    clientAFingerprint: new X509Certificate(readFileSync(join(dir, "client-a.crt"))).fingerprint256,
+    clientBCert: readFileSync(join(dir, "client-b.crt"), "utf8"),
+    clientBKey: readFileSync(join(dir, "client-b.key"), "utf8"),
+    clientBFingerprint: new X509Certificate(readFileSync(join(dir, "client-b.crt"))).fingerprint256
   };
 }
 async function freePort(): Promise<number> {
@@ -85,9 +91,12 @@ test("two independently running receipt operators reach quorum and recover their
     writeFileSync(join(secrets, receipt.id + "-server.key"), readFileSync(join(secrets, receipt.id + ".key")), { mode: 0o600 });
     writeFileSync(join(secrets, receipt.id + "-server.crt"), readFileSync(join(secrets, receipt.id + ".crt")));
   }
-  writeFileSync(join(secrets, "ca.crt"), cert.ca);
-  writeFileSync(join(secrets, "client.key"), cert.clientKey, { mode: 0o600 });
-  writeFileSync(join(secrets, "client.crt"), cert.clientCert);
+  writeFileSync(join(secrets, "ca-a.crt"), cert.caA);
+  writeFileSync(join(secrets, "ca-b.crt"), cert.caB);
+  writeFileSync(join(secrets, "client-a.key"), cert.clientAKey, { mode: 0o600 });
+  writeFileSync(join(secrets, "client-a.crt"), cert.clientACert);
+  writeFileSync(join(secrets, "client-b.key"), cert.clientBKey, { mode: 0o600 });
+  writeFileSync(join(secrets, "client-b.crt"), cert.clientBCert);
   const tokenA = "operator-a-test-token-with-sufficient-entropy-012345";
   const tokenB = "operator-b-test-token-with-sufficient-entropy-987654";
   writeFileSync(join(secrets, "operator-a.token"), tokenA, { mode: 0o600 });
@@ -99,7 +108,7 @@ test("two independently running receipt operators reach quorum and recover their
     const value = { publisherId: id, bearerTokenFile: "secrets/" + id + ".token",
       database: "data/" + id + ".sqlite", host: "127.0.0.1", port,
       tls: { keyFile: "secrets/" + id + "-server.key", certFile: "secrets/" + id + "-server.crt",
-        caFile: "secrets/ca.crt", allowedClientFingerprints: [cert.clientFingerprint] },
+        caFile: "secrets/ca-" + (id === "operator-a" ? "a" : "b") + ".crt", allowedClientFingerprints: [id === "operator-a" ? cert.clientAFingerprint : cert.clientBFingerprint] },
       receiptSigningKeyFile: "secrets/" + id + "-receipt.key",
       witnessRegistry: { participantIds: [participant], setVersion, threshold: 2,
         witnesses: witnesses.map(w => ({ id: w.id, publicKeyFile: "secrets/" + w.id + ".pub.pem" })) } };
@@ -118,7 +127,7 @@ test("two independently running receipt operators reach quorum and recover their
       id: receipt.id,
       publisher: new HttpPeerAuditExternalPublisher({ baseUrl: "https://127.0.0.1:" + ports[index],
         publisherId: receipt.id, bearerToken: index === 0 ? tokenA : tokenB,
-        ca: cert.ca, cert: cert.clientCert, key: cert.clientKey, timeoutMs: 2000, maxAttempts: 2 })
+        ca: index === 0 ? cert.caA : cert.caB, cert: index === 0 ? cert.clientACert : cert.clientBCert, key: index === 0 ? cert.clientAKey : cert.clientBKey, timeoutMs: 2000, maxAttempts: 2 })
     }));
     const publisher = new QuorumPeerAuditExternalPublisher({ members: clients, quorum: 2, primaryPublisherId: "operator-a" });
     const service = new PeerAuditTransparencyService(source, localStore, {
