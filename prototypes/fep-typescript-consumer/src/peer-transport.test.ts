@@ -69,7 +69,7 @@ test("two independent Node processes mutually authenticate a trust-message excha
  try{
   const started=await new Promise<number>((resolve,reject)=>{
    const deadline=setTimeout(()=>reject(new Error("child server startup timeout: "+errors)),5000);
-   child.stdout.on("data",()=>{const match=output.match(/ASTER_PORT=(\\d+)/);if(match){clearTimeout(deadline);resolve(Number(match[1]));}});
+   child.stdout.on("data",()=>{const match=output.match(/ASTER_PORT=(\d+)/);if(match){clearTimeout(deadline);resolve(Number(match[1]));}});
    child.once("exit",code=>{clearTimeout(deadline);reject(new Error("peer child exited "+code+": "+errors));});
   });
   const result=await sendDistributedTrustMessage("http://127.0.0.1:"+started+"/peer/v1/trust-messages",{
