@@ -33,16 +33,24 @@ function publisherFixture() {
   return { publisher, latest, publicKeyPem: pem(keys.publicKey), privateKey: keys.privateKey };
 }
 function service(source: PeerReliabilityStore, merkle: SqliteSyncStore, peerId: string,
-  external: ReturnType<typeof publisherFixture>, now = () => new Date("2026-12-29T10:00:00.000Z")) {
+  external: ReturnType<typeof publisherFixture>, now = () => new Date("2026-12-29T10:00:00.000Z"), existingWitnessPrivateKey?: KeyObject) {
   const participant = "peer-audit:" + peerId;
-  const witness = generateKeyPairSync("ed25519");
-  merkle.registerPolicyWitness(participant, "audit-w1", pem(witness.publicKey));
-  merkle.createPolicyWitnessSet(participant, "audit-witness-v1", 1, ["audit-w1"]);
+  const existingSet = merkle.getPolicyWitnessSet(participant, "audit-witness-v1");
+  let privateKey: KeyObject;
+  if (existingSet) {
+    if (!existingWitnessPrivateKey) throw new Error("test must reuse the provisioned witness private key after restart");
+    privateKey = existingWitnessPrivateKey;
+  } else {
+    const witness = generateKeyPairSync("ed25519");
+    merkle.registerPolicyWitness(participant, "audit-w1", pem(witness.publicKey));
+    merkle.createPolicyWitnessSet(participant, "audit-witness-v1", 1, ["audit-w1"]);
+    privateKey = witness.privateKey;
+  }
   const instance = new PeerAuditTransparencyService(source, merkle, { peerId, witnessSetVersion: "audit-witness-v1",
-    witnesses: [{ witness_id: "audit-w1", private_key: witness.privateKey }],
+    witnesses: [{ witness_id: "audit-w1", private_key: privateKey }],
     publisherId: "external-witness", publisherPublicKeyPem: external.publicKeyPem,
     publisher: external.publisher, now });
-  witnessPrivateKeys.set(instance, witness.privateKey);
+  witnessPrivateKeys.set(instance, privateKey);
   return instance;
 }
 
@@ -77,10 +85,11 @@ test("startup recovers the trusted head from the independently published receipt
     await s.synchronizeOnStartup();
     source.recordAudit("peer:restart", "m1", "created", { ok: true }, Date.parse("2026-12-29T09:00:00.000Z"));
     await s.publish();
+    const savedWitnessPrivateKey = witnessPrivateKeys.get(s)!;
     source.close(); merkle.close();
 
     source = new PeerReliabilityStore(sourceFile); merkle = new SqliteSyncStore(merkleFile);
-    s = service(source, merkle, "peer:restart", external);
+    s = service(source, merkle, "peer:restart", external, () => new Date("2026-12-29T10:00:00.000Z"), savedWitnessPrivateKey);
     const recovered = await s.synchronizeOnStartup();
     assert.equal(recovered.anchored, true);
     assert.equal(recovered.trustedHead?.treeSize, 1);
@@ -96,7 +105,7 @@ test("rejects rollback of the source audit history behind a published external c
   source.recordAudit("peer:rollback", "m1", "created", { ok: true }, 100);
   await s.publish();
   source.db.prepare("DELETE FROM fep_peer_audit WHERE id=1").run();
-  await assert.rejects(() => s.synchronizeOnStartup(), /peer audit source failed verification/);
+  await assert.rejects(() => s.synchronizeOnStartup(), /source rollback detected/);
   source.close(); merkle.close();
 });
 
