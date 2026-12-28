@@ -4,6 +4,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generateKeyPairSync, sign, verify } from "node:crypto";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { pathToFileURL } from "node:url";
+import { sendDistributedTrustMessage } from "./peer-transport.js";
 import { PeerReplayStore, createPeerTransportServer } from "./peer-transport.js";
 
 test("peer nonce and message replay state survives reopening SQLite",()=>{
@@ -35,4 +39,51 @@ test("peer HTTP endpoint rejects unsigned and malformed requests before processi
     "x-aster-nonce":"nonce-1234567890123456","x-aster-signature":"invalid"}});
   assert.equal(malformed.status,401);
  }finally{await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));replay.close();}
+});
+
+test("two independent Node processes mutually authenticate a trust-message exchange",async()=>{
+ const sender=generateKeyPairSync("ed25519"),receiver=generateKeyPairSync("ed25519");
+ const moduleUrl=pathToFileURL(join(process.cwd(),"dist","peer-transport.js")).href;
+ const script=`
+  import { createPeerTransportServer, PeerReplayStore } from ${JSON.stringify(moduleUrl)};
+  import { verify } from "node:crypto";
+  const peerPublic=process.env.PEER_PUBLIC;
+  const responsePrivate=process.env.RESPONSE_PRIVATE;
+  const replay=new PeerReplayStore(process.env.REPLAY_DB);
+  const store={getPolicyWitnessSet:()=>null,getTrustedMerkleHead:()=>null,
+   recordMerkleHeadEvent:()=>{},acceptTrustedMerkleHead:()=>{throw new Error("not expected")}};
+  const server=createPeerTransportServer({localParticipantId:"peer:B",store,replayStore:replay,
+   verifyPeerSignature:(id,key,payload,signature)=>({valid:id==="peer:A"&&key==="key-A"&&
+    verify(null,Buffer.from(payload),peerPublic,Buffer.from(signature,"base64url"))}),
+   responseKeyId:"key-B",responsePrivateKey:responsePrivate});
+  server.listen(0,"127.0.0.1",()=>process.stdout.write(String(server.address().port)+"\\n"));
+  process.on("SIGTERM",()=>server.close(()=>{replay.close();process.exit(0)}));
+ `;
+ const dir=mkdtempSync(join(tmpdir(),"aster-peer-process-")),db=join(dir,"receiver.sqlite");
+ const child=spawn(process.execPath,["--input-type=module","-e",script],{env:{...process.env,
+  PEER_PUBLIC:sender.publicKey.export({type:"spki",format:"pem"}).toString(),
+  RESPONSE_PRIVATE:receiver.privateKey.export({type:"pkcs8",format:"pem"}).toString(),REPLAY_DB:db},
+  stdio:["ignore","pipe","pipe"]});
+ let output="",errors="";child.stdout.setEncoding("utf8");child.stderr.setEncoding("utf8");
+ child.stdout.on("data",v=>output+=v);child.stderr.on("data",v=>errors+=v);
+ try{
+  const started=await new Promise<number>((resolve,reject)=>{
+   const deadline=setTimeout(()=>reject(new Error("child server startup timeout: "+errors)),5000);
+   child.stdout.on("data",()=>{const match=output.match(/(\\d+)\\n/);if(match){clearTimeout(deadline);resolve(Number(match[1]));}});
+   child.once("exit",code=>{clearTimeout(deadline);reject(new Error("peer child exited "+code+": "+errors));});
+  });
+  const result=await sendDistributedTrustMessage("http://127.0.0.1:"+started+"/peer/v1/trust-messages",{
+   schema:"aster-fep-trust-sync",version:"0.1-alpha",message_id:"process-message-1",
+   sender_participant_id:"peer:A",recipient_participant_id:"peer:B",sent_at:new Date().toISOString(),
+   checkpoint:{} as never,consistency_proof:null
+  },{participantId:"peer:A",keyId:"key-A",privateKey:sender.privateKey,expectedPeerId:"peer:B",
+   verifyPeerResponse:(id,key,payload,signature)=>id==="peer:B"&&key==="key-B"&&
+    verify(null,Buffer.from(payload),receiver.publicKey,Buffer.from(signature,"base64url"))});
+  assert.equal(result.authenticatedPeer,"peer:B");
+  assert.equal(result.result.accepted,false);
+  assert.equal(result.result.reason,"invalid_checkpoint");
+ }finally{
+  child.kill("SIGTERM");await Promise.race([once(child,"exit"),new Promise(resolve=>setTimeout(resolve,2000))]);
+  rmSync(dir,{recursive:true,force:true});
+ }
 });
