@@ -36,8 +36,6 @@ export interface CredentialMutation {
   tokenId: string;
   expiresAt: number;
 }
-interface StoredCredential extends CredentialMutation { digest: Buffer; }
-
 const DEFAULT_CREDENTIAL_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 const MAX_CREDENTIAL_TTL_MS = 2 * 365 * 24 * 60 * 60 * 1000;
 
