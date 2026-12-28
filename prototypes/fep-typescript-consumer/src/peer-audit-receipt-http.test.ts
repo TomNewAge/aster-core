@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
+import { request as httpsRequest } from "node:https";
 import { PeerReliabilityStore } from "./peer-reliability.js";
 import { SqliteSyncStore } from "./sqlite-store.js";
 import { PeerAuditTransparencyService, type PeerAuditPublishedBundle, type PeerAuditPublicationPayload } from "./peer-audit-transparency.js";
@@ -35,6 +36,20 @@ function certs(dir: string) {
     clientKey: readFileSync(join(dir, "client.key"), "utf8"),
     clientFingerprint: new X509Certificate(readFileSync(join(dir, "client.crt"))).fingerprint256
   };
+}
+function getJson(url: string, ca: string, cert: string, key: string, token: string): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest(url, { method: "GET", ca, cert, key,
+      headers: { authorization: "Bearer " + token, accept: "application/json" } }, response => {
+      const chunks: Buffer[] = [];
+      response.on("data", chunk => chunks.push(Buffer.from(chunk)));
+      response.on("end", () => {
+        try { resolve({ status: response.statusCode, body: JSON.parse(Buffer.concat(chunks).toString("utf8")) }); }
+        catch (error) { reject(error); }
+      });
+    });
+    req.on("error", reject); req.end();
+  });
 }
 function payloadOnly(bundle: PeerAuditPublishedBundle): PeerAuditPublicationPayload {
   return { schema: bundle.schema, participant_id: bundle.participant_id, checkpoint: bundle.checkpoint,
@@ -76,6 +91,12 @@ test("mTLS receipt service persists, signs, deduplicates and rejects replay/spli
     assert.ok(second.consistency_proof);
     assert.equal((await publisher.fetchLatest(participant))?.checkpoint.statement.tree_size, 2);
     await assert.rejects(() => publisher.publish(payloadOnly(first)), /publisher rejected request/);
+    const health = await getJson(`https://127.0.0.1:${port}/healthz`, keys.ca, keys.clientCert, keys.clientKey, token);
+    assert.equal(health.status, 200);
+    const monitor = await getJson(`https://127.0.0.1:${port}/v1/monitor`, keys.ca, keys.clientCert, keys.clientKey, token);
+    assert.equal(monitor.body.security_alerts, 1);
+    const alerts = await getJson(`https://127.0.0.1:${port}/v1/alerts?limit=10`, keys.ca, keys.clientCert, keys.clientKey, token);
+    assert.equal(alerts.body.alerts[0].event_type, "stale_replay");
 
     const reorderedStatement = Object.fromEntries(Object.entries(second.checkpoint.statement).reverse());
     const splitView = { ...payloadOnly(second), checkpoint: { ...second.checkpoint, statement: reorderedStatement } } as PeerAuditPublicationPayload;
