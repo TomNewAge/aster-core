@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generateKeyPairSync, sign, verify } from "node:crypto";
+import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
+import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { pathToFileURL } from "node:url";
@@ -120,10 +121,13 @@ test("peer endpoint handles concurrent duplicate delivery idempotently and rejec
  const body=JSON.stringify({schema:"aster-fep-trust-sync",version:"0.1-alpha",message_id:"load-message-1",
   sender_participant_id:"peer:A",recipient_participant_id:"peer:B",sent_at:new Date().toISOString(),
   checkpoint:{statement:{participant_id:"peer:A"}},consistency_proof:null});
- const request=(nonce:string)=>fetch(url,{method:"POST",body,headers:{"content-type":"application/json",
-  "x-aster-sender":"peer:A","x-aster-key-id":"key-A","x-aster-timestamp":new Date().toISOString(),
-  "x-aster-nonce":nonce,"x-aster-signature":sign(null,Buffer.from(["POST","/peer/v1/trust-messages",
-   new Date().toISOString(),nonce,createHash("sha256").update(body).digest("hex")].join("\\n")),sender.privateKey).toString("base64url")}});
+ const request=(nonce:string)=>{
+  const timestamp=new Date().toISOString();
+  const payload=["POST","/peer/v1/trust-messages",timestamp,nonce,createHash("sha256").update(body).digest("hex")].join("\\n");
+  return fetch(url,{method:"POST",body,headers:{"content-type":"application/json",
+   "x-aster-sender":"peer:A","x-aster-key-id":"key-A","x-aster-timestamp":timestamp,
+   "x-aster-nonce":nonce,"x-aster-signature":sign(null,Buffer.from(payload),sender.privateKey).toString("base64url")}});
+ };
  try{
   const responses=await Promise.all(Array.from({length:24},(_,i)=>request("load-nonce-"+String(i).padStart(16,"0"))));
   assert.ok(responses.every(r=>r.status===200));
