@@ -353,3 +353,35 @@ that an organization has legal authority, or that a record is safe or
 beneficial. The report carries these limitations explicitly. A future
 federation policy may combine additional independently governed evidence,
 but such policy must remain distinct from cryptographic verification.
+
+
+### Participant key lifecycle and rotation (experimental)
+
+The SQLite adapter now retains an append-only local event history for key
+registration, revocation and rotation. `listParticipantKeyEvents()` returns
+these events with their timestamps and operator-supplied reason codes.
+`rotateParticipantKey()` atomically registers the replacement Ed25519 key,
+revokes the previous active key and records both sides of the transition.
+A failed rotation rolls back the complete transaction.
+
+The existing `verifyParticipantSignature()` remains a current-status check:
+it rejects a key that is presently revoked. The additional
+`verifyParticipantSignatureAt()` evaluates whether the key was within its
+recorded active interval at the supplied signing time. This allows historical
+signatures created before a recorded revocation time to remain verifiable,
+while signatures timestamped at or after that time are rejected.
+
+Important limits:
+- The supplied signing time is part of the signed envelope only when the
+  caller verifies the signature over an envelope that contains it; the store
+  method alone cannot prove when a signature was actually created.
+- The local event log is not externally witnessed, signed or tamper-evident.
+  A database administrator can alter both key state and event history.
+- Revocation timestamps are operator-provided effective times, not trusted
+  timestamps. A compromised key may require an explicitly earlier effective
+  time, with corresponding historical-verification consequences.
+- Rotation does not prove continuity of organizational control or possession
+  of both keys. A future interoperable profile needs explicit cross-signatures,
+  key-transition statements, external timestamping and shared test vectors.
+- This remains a local experimental lifecycle primitive, not a normative FEP
+  identity or trust standard.
