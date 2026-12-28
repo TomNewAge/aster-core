@@ -35,7 +35,23 @@ const result = await synchronizeChanges(client, localProjection, savedCheckpoint
 await checkpointStore.save(participantId, result.checkpoint);
 ```
 
-Checkpoint storage and the local projection are application responsibilities; this package does not assume a database or filesystem.
+### SQLite persistence adapter
+
+`SqliteSyncStore` provides a local SQLite projection using Node.js 22.5+'s built-in `node:sqlite` module. It stores records per participant, preserves withdrawn/removed records as tombstones, guards against older replayed events overwriting newer local state, and stores an opaque checkpoint per participant. The adapter is experimental and inherits the runtime's `node:sqlite` experimental status.
+
+```ts
+import { SqliteSyncStore } from "./sqlite-store.js";
+import { synchronizeChanges } from "./sync.js";
+
+const store = new SqliteSyncStore("./fep-cache.sqlite");
+const participantId = discovery.participant.id;
+const result = await synchronizeChanges(client, store.targetFor(participantId),
+  store.getCheckpoint(participantId), { limit: 50, maxPages: 10 });
+store.saveCheckpoint(participantId, result.checkpoint);
+store.close();
+```
+
+The checkpoint is saved only after synchronization has completed successfully. A crash between applying records and saving the checkpoint can replay events; the adapter's revision/sequence guards make those replays idempotent. The SQLite database is a local cache, not a source of federation-wide truth.
 
 ## Optional publisher extension client
 
@@ -48,7 +64,7 @@ Checkpoint storage and the local projection are application responsibilities; th
 
 ## Requirements and tests
 
-- Node.js 20+
+- Node.js 22.5+ (built-in `node:sqlite` adapter)
 - Python 3.11+ for cross-language integration tests
 - npm
 
