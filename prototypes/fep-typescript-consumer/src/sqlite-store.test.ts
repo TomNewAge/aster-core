@@ -126,3 +126,18 @@ test("verifies local content digests and detects tampered projection content", (
   assert.equal(tampered.findings[0].status, "digest_mismatch");
   store.close();
 });
+
+
+test("persists and lists provenance verification snapshots", () => {
+  const store = new SqliteSyncStore();
+  const first = store.saveProvenanceCheck("https://participant.example", "2026-12-29T00:00:00.000Z");
+  const second = store.saveProvenanceCheck("https://participant.example", "2026-12-29T00:01:00.000Z");
+  assert.equal(first.id, 1);
+  assert.equal(second.id, 2);
+  const history = store.listProvenanceChecks("https://participant.example");
+  assert.equal(history.length, 2);
+  assert.equal(history[0].checkedAt, "2026-12-29T00:01:00.000Z");
+  assert.equal(history[1].checkedAt, "2026-12-29T00:00:00.000Z");
+  assert.throws(() => store.listProvenanceChecks("https://participant.example", 0), RangeError);
+  store.close();
+});
