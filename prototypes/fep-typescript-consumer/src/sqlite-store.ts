@@ -293,6 +293,46 @@ export class SqliteSyncStore {
     }));
   }
 
+
+  auditParticipant(participantId: string): {
+    participantId: string;
+    checkpointPresent: boolean;
+    journalEvents: number;
+    latestJournalSequence: number | null;
+    projectionRecords: number;
+    projectionSequenceMismatches: number;
+    findings: string[];
+    limitations: string[];
+  } {
+    this.assertParticipantId(participantId);
+    const checkpointPresent = this.getCheckpoint(participantId).length > 0;
+    const journal = this.database.prepare(
+      "SELECT sequence, record_key FROM fep_applied_events WHERE participant_id = ? ORDER BY sequence"
+    ).all(participantId) as Array<{ sequence: number; record_key: string }>;
+    const projections = this.database.prepare(
+      "SELECT record_key, last_change_sequence FROM fep_local_records WHERE participant_id = ?"
+    ).all(participantId) as Array<{ record_key: string; last_change_sequence: number }>;
+    const projectionByKey = new Map(projections.map(row => [row.record_key, Number(row.last_change_sequence)]));
+    let mismatches = 0;
+    for (const event of journal) {
+      const projectionSequence = projectionByKey.get(event.record_key);
+      if (projectionSequence === undefined || projectionSequence < Number(event.sequence)) mismatches += 1;
+    }
+    const findings: string[] = [];
+    if (journal.length > 0 && !checkpointPresent) findings.push("journal_without_checkpoint");
+    if (mismatches > 0) findings.push("journal_projection_sequence_mismatch");
+    return {
+      participantId, checkpointPresent, journalEvents: journal.length,
+      latestJournalSequence: journal.length ? Number(journal[journal.length - 1].sequence) : null,
+      projectionRecords: projections.length, projectionSequenceMismatches: mismatches, findings,
+      limitations: [
+        "Opaque checkpoints cannot be decoded or compared numerically with source sequences.",
+        "The audit cannot prove that the remote change feed omitted no events.",
+        "A projection sequence newer than a journal row is valid and is not reported as a mismatch."
+      ]
+    };
+  }
+
   /** Return a SyncTarget scoped to one participant origin/identity. */
   targetFor(participantId: string): SyncTarget {
     this.assertParticipantId(participantId);
