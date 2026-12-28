@@ -5,6 +5,7 @@ import { PeerGovernance } from "./peer-observability.js";
 import { createPeerGovernanceServer, listenPeerGovernanceServer } from "./peer-governance-server.js";
 
 const TOKEN = "aster-operator-test-token-0123456789abcdef";
+const ADMIN = "aster-administrator-test-token-0123456789abcdef";
 async function fixture(t: test.TestContext) {
   let now = 50_000;
   const store = new PeerReliabilityStore();
@@ -12,7 +13,7 @@ async function fixture(t: test.TestContext) {
   const governance = new PeerGovernance(store, { now: () => now, reliability });
   reliability.enqueue("peer:api", "msg-dead", { safe: true });
   await reliability.processOne("worker", async () => { throw Object.assign(new Error("offline"), { retryable: false }); });
-  const server = createPeerGovernanceServer(governance, { operatorToken: TOKEN });
+  const server = createPeerGovernanceServer(governance, { operatorToken: TOKEN, operatorId: "alice", adminToken: ADMIN, adminId: "root" });
   const address = await listenPeerGovernanceServer(server);
   t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); store.close(); });
   const base = `http://${address.host}:${address.port}`;
@@ -80,4 +81,52 @@ test("server refuses weak operator tokens and invalid body limits", () => {
   assert.throws(() => createPeerGovernanceServer(governance, { operatorToken: "short" }), /32 UTF-8 bytes/);
   assert.throws(() => createPeerGovernanceServer(governance, { operatorToken: TOKEN, maxBodyBytes: 1 }), /maxBodyBytes/);
   store.close();
+});
+
+test("operator is read/replay scoped while administrator can rotate a target token", async t => {
+  const f = await fixture(t);
+  const operatorDenied = await f.call("/peer-governance/api/tokens/rotate", {
+    method: "POST", headers: { ...f.auth, "Content-Type": "application/json" }, body: JSON.stringify({ operatorId: "alice" })
+  });
+  assert.equal(operatorDenied.status, 403);
+  const rotated = await f.call("/peer-governance/api/tokens/rotate", {
+    method: "POST", headers: { Authorization: `Bearer ${ADMIN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ operatorId: "alice" })
+  });
+  assert.equal(rotated.status, 200);
+  const result = await rotated.json() as any;
+  assert.equal(result.operatorId, "alice");
+  assert.equal(typeof result.token, "string");
+  const old = await f.call("/peer-governance/api/summary", { headers: f.auth });
+  assert.equal(old.status, 401);
+  const next = await f.call("/peer-governance/api/summary", { headers: { Authorization: `Bearer ${result.token}` } });
+  assert.equal(next.status, 200);
+  assert.ok(f.governance.audit("system:governance").some(x => x.event === "operator_token_rotated"));
+});
+
+test("accepted replay audit records authenticated operator identity and role", async t => {
+  const f = await fixture(t);
+  const r = await f.call("/peer-governance/api/dead-letters/retry", {
+    method: "POST", headers: { ...f.auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ peerId: "peer:api", messageId: "msg-dead" })
+  });
+  assert.equal(r.status, 200);
+  const entry = f.governance.audit("peer:api").find(x => x.event === "operator_action");
+  assert.equal((entry?.detail as any).operatorId, "alice");
+  assert.equal((entry?.detail as any).role, "operator");
+});
+
+test("API throttles repeated requests and returns Retry-After", async t => {
+  const store = new PeerReliabilityStore();
+  const governance = new PeerGovernance(store);
+  const server = createPeerGovernanceServer(governance, { operatorToken: TOKEN, rateLimitMaxRequests: 2, rateLimitWindowMs: 5_000 });
+  const address = await listenPeerGovernanceServer(server);
+  t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); store.close(); });
+  const url = `http://${address.host}:${address.port}/peer-governance/api/summary`;
+  const headers = { Authorization: `Bearer ${TOKEN}` };
+  assert.equal((await fetch(url, { headers })).status, 200);
+  assert.equal((await fetch(url, { headers })).status, 200);
+  const blocked = await fetch(url, { headers });
+  assert.equal(blocked.status, 429);
+  assert.ok(Number(blocked.headers.get("retry-after")) > 0);
 });
