@@ -69,6 +69,11 @@ test("API validates query limits, request size, method and console security head
   assert.equal(invalid.status, 400);
   const wrongMethod = await f.call("/peer-governance/api/summary", { method: "POST", headers: f.auth });
   assert.equal(wrongMethod.status, 404);
+  const oversized = await f.call("/peer-governance/api/dead-letters/retry", {
+    method: "POST", headers: { ...f.auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ peerId: "p", messageId: "m", padding: "x".repeat(5_000) })
+  });
+  assert.equal(oversized.status, 413);
   const page = await f.call("/peer-governance");
   assert.equal(page.status, 200);
   assert.equal(page.headers.get("x-frame-options"), "DENY");
@@ -127,6 +132,19 @@ test("API throttles repeated requests and returns Retry-After", async t => {
   assert.equal((await fetch(url, { headers })).status, 200);
   assert.equal((await fetch(url, { headers })).status, 200);
   const blocked = await fetch(url, { headers });
+  assert.equal(blocked.status, 429);
+  assert.ok(Number(blocked.headers.get("retry-after")) > 0);
+});
+
+test("unauthenticated requests are throttled per remote address", async t => {
+  const store = new PeerReliabilityStore();
+  const governance = new PeerGovernance(store);
+  const server = createPeerGovernanceServer(governance, { operatorToken: TOKEN, rateLimitMaxRequests: 1, rateLimitWindowMs: 5_000 });
+  const address = await listenPeerGovernanceServer(server);
+  t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); store.close(); });
+  const url = `http://${address.host}:${address.port}/peer-governance/api/summary`;
+  assert.equal((await fetch(url)).status, 401);
+  const blocked = await fetch(url);
   assert.equal(blocked.status, 429);
   assert.ok(Number(blocked.headers.get("retry-after")) > 0);
 });
