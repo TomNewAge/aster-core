@@ -96,13 +96,13 @@ test("two independently running receipt operators reach quorum and recover their
   const ports = [await freePort(), await freePort()];
   const configs = receipts.map((receipt, index) => {
     const id = receipt.id, port = ports[index];
-    const value = { publisherId: id, bearerTokenFile: "../secrets/" + id + ".token",
-      database: "../data/" + id + ".sqlite", host: "127.0.0.1", port,
-      tls: { keyFile: "../secrets/" + id + "-server.key", certFile: "../secrets/" + id + "-server.crt",
-        caFile: "../secrets/ca.crt", allowedClientFingerprints: [cert.clientFingerprint] },
-      receiptSigningKeyFile: "../secrets/" + id + "-receipt.key",
+    const value = { publisherId: id, bearerTokenFile: "secrets/" + id + ".token",
+      database: "data/" + id + ".sqlite", host: "127.0.0.1", port,
+      tls: { keyFile: "secrets/" + id + "-server.key", certFile: "secrets/" + id + "-server.crt",
+        caFile: "secrets/ca.crt", allowedClientFingerprints: [cert.clientFingerprint] },
+      receiptSigningKeyFile: "secrets/" + id + "-receipt.key",
       witnessRegistry: { participantIds: [participant], setVersion, threshold: 2,
-        witnesses: witnesses.map(w => ({ id: w.id, publicKeyFile: "../secrets/" + w.id + ".pub.pem" })) } };
+        witnesses: witnesses.map(w => ({ id: w.id, publicKeyFile: "secrets/" + w.id + ".pub.pem" })) } };
     const path = join(configDir, id + ".json");
     writeFileSync(path, JSON.stringify(value));
     return path;
