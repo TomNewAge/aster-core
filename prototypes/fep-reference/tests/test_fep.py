@@ -66,6 +66,59 @@ class FEPTests(unittest.TestCase):
         except urllib.error.HTTPError as error:
             return error.code, error.headers, error.read()
 
+    def test_change_feed_reports_public_updates_and_withdrawals(self):
+        original = record()
+        self.store.put("tracked", original)
+        updated = dict(original)
+        updated["title"] = "Updated title"
+        updated["revision"] = 2
+        updated["updated_at"] = "2026-12-03T00:00:00Z"
+        self.store.put("tracked", updated)
+        withdrawn = dict(updated)
+        withdrawn["status"] = "withdrawn"
+        withdrawn["revision"] = 3
+        withdrawn["updated_at"] = "2026-12-04T00:00:00Z"
+        self.store.put("tracked", withdrawn)
+        status, _, body = self.get("/federation/v1/changes")
+        items = json.loads(body)["items"]
+        self.assertEqual(status, 200)
+        self.assertEqual([x["operation"] for x in items], ["upsert", "upsert", "withdrawn"])
+        self.assertEqual([x["revision"] for x in items], [1, 2, 3])
+        self.assertNotIn("title", items[-1])
+
+    def test_change_feed_cursor_resumes_without_replaying_events(self):
+        for index in range(3):
+            item = record(record_id=f"https://test.example/records/need/{index}")
+            item["updated_at"] = f"2026-12-0{index + 2}T00:00:00Z"
+            self.store.put(f"need-{index}", item)
+        status, _, body = self.get("/federation/v1/changes?limit=2")
+        first = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(first["items"]), 2)
+        self.assertIsNotNone(first["next_cursor"])
+        status, _, body = self.get("/federation/v1/changes?limit=2&cursor=" + first["next_cursor"])
+        second = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(second["items"]), 1)
+        self.assertGreater(second["items"][0]["sequence"], first["items"][-1]["sequence"])
+        self.assertIsNone(second["next_cursor"])
+
+    def test_change_feed_rejects_malformed_cursor(self):
+        status, _, body = self.get("/federation/v1/changes?cursor=%%%")
+        self.assertEqual(status, 400)
+        self.assertEqual(json.loads(body)["error"]["code"], "invalid_query")
+
+    def test_change_feed_records_public_to_unlisted_removal(self):
+        public = record()
+        self.store.put("visibility-change", public)
+        unlisted = dict(public)
+        unlisted["visibility"] = "unlisted"
+        unlisted["revision"] = 2
+        unlisted["updated_at"] = "2026-12-03T00:00:00Z"
+        self.store.put("visibility-change", unlisted)
+        status, _, body = self.get("/federation/v1/changes")
+        self.assertEqual(status, 200)
+        self.assertEqual([x["operation"] for x in json.loads(body)["items"]], ["upsert", "removed"])
     def test_schema_accepts_need_and_offer(self):
         validate_record(record("need"))
         validate_record(record("offer", record_id="https://test.example/records/offer/1"))
