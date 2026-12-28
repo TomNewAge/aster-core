@@ -101,6 +101,8 @@ test("mTLS receipt service persists, signs, deduplicates and rejects replay/spli
     const reorderedStatement = Object.fromEntries(Object.entries(second.checkpoint.statement).reverse());
     const splitView = { ...payloadOnly(second), checkpoint: { ...second.checkpoint, statement: reorderedStatement } } as PeerAuditPublicationPayload;
     await assert.rejects(() => publisher.publish(splitView), /publisher rejected request/);
+    const splitAlerts = await getJson(`https://127.0.0.1:${port}/v1/alerts?limit=10`, keys.ca, keys.clientCert, keys.clientKey, token);
+    assert.equal(splitAlerts.body.alerts[0].event_type, "split_view");
 
     const forged = structuredClone(second);
     forged.receipt.signature = "Zm9yZ2Vk";
