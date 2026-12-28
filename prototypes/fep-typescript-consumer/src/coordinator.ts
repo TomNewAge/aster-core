@@ -63,6 +63,10 @@ export class SyncCoordinator {
     return this.store.listSyncHistory(participantId, limit);
   }
 
+  getSyncMetrics(since?: string) {
+    return this.store.getSyncMetrics(since);
+  }
+
   getDiagnostics(options: ObservabilityOptions = {}): FederationDiagnostics {
     const participantIds = this.listParticipants();
     const health = participantIds.map((id) => this.store.getHealth(id));
