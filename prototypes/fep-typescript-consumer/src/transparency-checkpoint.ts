@@ -133,7 +133,7 @@ function verifyExportedLog(participantId:string,entries:ExportedTransparencyChec
   if(!Array.isArray(entries)||entries.length===0)return {valid:false};
   let previousHash="0".repeat(64),expected=1;
   for(const entry of entries){
-    if(!entry||entry.sequence!==expected||
+    if(!entry||Object.keys(entry).length!==6||["sequence","eventType","subjectSha256","occurredAt","previousHash","entryHash"].some(k=>!Object.hasOwn(entry,k))||entry.sequence!==expected||
       !["policy_bootstrap","policy_transition"].includes(entry.eventType)||
       !/^[a-f0-9]{64}$/.test(entry.subjectSha256)||
       !canonicalTime(entry.occurredAt)||entry.previousHash!==previousHash||!/^[a-f0-9]{64}$/.test(entry.entryHash))return {valid:false};
@@ -148,8 +148,12 @@ function verifyExportedLog(participantId:string,entries:ExportedTransparencyChec
 export function verifyExportedTransparencyCheckpoint(store:Pick<TransparencyCheckpointStore,"getPolicyWitnessSet">,
   envelope:ExportedTransparencyCheckpoint,now=new Date(),trustedHead?:TrustedTransparencyHead):ExchangeVerification {
   try {
-    if(!envelope||envelope.schema!=="aster-fep-transparency-checkpoint-export"||envelope.version!=="0.1-alpha"||
-      !envelope.checkpoint||!Array.isArray(envelope.log_entries)||!(now instanceof Date)||!Number.isFinite(now.getTime()))
+    if(!envelope||typeof envelope!=="object"||Object.keys(envelope).length!==4||
+      ["schema","version","checkpoint","log_entries"].some(k=>!Object.hasOwn(envelope,k))||
+      envelope.schema!=="aster-fep-transparency-checkpoint-export"||envelope.version!=="0.1-alpha"||
+      !envelope.checkpoint||Object.keys(envelope.checkpoint).length!==2||
+      !Object.hasOwn(envelope.checkpoint,"statement")||!Object.hasOwn(envelope.checkpoint,"witness_attestation")||
+      !Array.isArray(envelope.log_entries)||!(now instanceof Date)||!Number.isFinite(now.getTime()))
       return {valid:false,reason:"invalid_envelope"};
     const s=envelope.checkpoint.statement,serialized=serializeTransparencyCheckpoint(s);
     const proof=verifyExportedLog(s.participant_id,envelope.log_entries);
