@@ -48,7 +48,7 @@ export class QuorumPeerAuditExternalPublisher implements PeerAuditExternalPublis
         " durable acknowledgements; primary receipt " + (primary ? "available" : "missing"));
     for (const result of successes) {
       const statement = result.receipt.statement;
-      if (statement.participant_id !== payload.participant_id ||
+      if (statement.publisher_id !== result.member.id || statement.participant_id !== payload.participant_id ||
           statement.publication_sha256 !== peerAuditPublicationDigest(payload) ||
           statement.tree_size !== payload.checkpoint.statement.tree_size ||
           statement.merkle_root !== payload.checkpoint.statement.merkle_root)
@@ -70,6 +70,8 @@ export class QuorumPeerAuditExternalPublisher implements PeerAuditExternalPublis
     const referenceDigest = reference ? peerAuditPublicationDigest(reference) : null;
     for (const result of successes) {
       const candidate = result.bundle;
+      if (candidate && candidate.receipt.statement.publisher_id !== result.member.id)
+        throw new Error("receipt operator identity mismatch during quorum read");
       const candidateDigest = candidate ? peerAuditPublicationDigest(candidate) : null;
       if (candidateDigest !== referenceDigest ||
           candidate?.checkpoint.statement.tree_size !== reference?.checkpoint.statement.tree_size ||
