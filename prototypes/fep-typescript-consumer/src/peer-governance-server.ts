@@ -15,6 +15,7 @@ export interface PeerGovernanceServerOptions {
   port?: number;
   maxBodyBytes?: number;
   credentialTtlMs?: number;
+  maxCredentials?: number;
 }
 
 const CONSOLE_HTML = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ASTER-CORE · Peer Governance</title>
@@ -56,7 +57,7 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
   const security = new PeerGovernanceSecurity({ operatorToken: options.operatorToken, operatorId: options.operatorId,
     adminToken: options.adminToken, adminId: options.adminId, credentials: options.credentials,
     windowMs: options.rateLimitWindowMs, maxRequests: options.rateLimitMaxRequests,
-    database: governance.store.db, credentialTtlMs: options.credentialTtlMs });
+    database: governance.store.db, credentialTtlMs: options.credentialTtlMs, maxCredentials: options.maxCredentials });
   return createServer(async (request, response) => {
     response.setHeader("X-Content-Type-Options", "nosniff");
     const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
