@@ -137,7 +137,7 @@ export function createPeerAuditReceiptServer(options: PeerAuditReceiptServerOpti
       if (req.method === "GET" && path.startsWith("/v1/alerts")) {
         const url = new URL(path, "https://receipt.invalid");
         const limitValue = url.searchParams.get("limit") ?? "100";
-        if (!/^(?:[1-9]\\d{0,2}|1000)$/.test(limitValue)) { json(res, 400, { error: "invalid_alert_limit" }); return; }
+        if (!/^(?:[1-9]\d{0,2}|1000)$/.test(limitValue)) { json(res, 400, { error: "invalid_alert_limit" }); return; }
         const rows = db.prepare("SELECT id,event_type,participant_id,tree_size,observed_digest,stored_digest,occurred_at,detail FROM peer_audit_security_events ORDER BY id DESC LIMIT ?")
           .all(Number(limitValue));
         json(res, 200, { alerts: rows }); return;
