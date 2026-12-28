@@ -186,3 +186,56 @@ test("console exposes administrator rotation controls but keeps them hidden for 
   const admin = await f.call("/peer-governance/api/auth", { headers: { Authorization: `Bearer ${ADMIN}` } });
   assert.equal((await admin.json() as any).role, "administrator");
 });
+
+
+test("credential rotation and revocation API survive server restart on the same SQLite store", async t => {
+  const store = new PeerReliabilityStore();
+  const governance = new PeerGovernance(store);
+  const options = { operatorToken: TOKEN, operatorId: "alice", adminToken: ADMIN, adminId: "root" };
+  let server = createPeerGovernanceServer(governance, options);
+  let address = await listenPeerGovernanceServer(server);
+  const call = (path: string, token: string, init: RequestInit = {}) =>
+    fetch(`http://${address.host}:${address.port}${path}`, {
+      ...init, headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) }
+    });
+  const rotatedResponse = await call("/peer-governance/api/tokens/rotate", ADMIN, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operatorId: "alice" })
+  });
+  assert.equal(rotatedResponse.status, 200);
+  const rotated = await rotatedResponse.json() as {token:string;expiresAt:number};
+  assert.ok(rotated.expiresAt > Date.now());
+  await new Promise<void>(resolve => server.close(() => resolve()));
+
+  server = createPeerGovernanceServer(governance, options);
+  address = await listenPeerGovernanceServer(server);
+  assert.equal((await call("/peer-governance/api/summary", TOKEN)).status, 401);
+  assert.equal((await call("/peer-governance/api/summary", rotated.token)).status, 200);
+
+  const revokedResponse = await call("/peer-governance/api/tokens/revoke", ADMIN, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operatorId: "alice" })
+  });
+  assert.equal(revokedResponse.status, 200);
+  assert.equal((await revokedResponse.json() as any).revokedCount, 1);
+  await new Promise<void>(resolve => server.close(() => resolve()));
+
+  server = createPeerGovernanceServer(governance, options);
+  address = await listenPeerGovernanceServer(server);
+  assert.equal((await call("/peer-governance/api/summary", rotated.token)).status, 401);
+  assert.equal((await call("/peer-governance/api/summary", ADMIN)).status, 200);
+  await new Promise<void>(resolve => server.close(() => resolve()));
+  store.close();
+});
+
+test("operator cannot revoke credentials and administrator cannot revoke the last administrator", async t => {
+  const f = await fixture(t);
+  const operatorDenied = await f.call("/peer-governance/api/tokens/revoke", {
+    method: "POST", headers: { ...f.auth, "Content-Type": "application/json" }, body: JSON.stringify({ operatorId: "alice" })
+  });
+  assert.equal(operatorDenied.status, 403);
+  const lastAdminDenied = await f.call("/peer-governance/api/tokens/revoke", {
+    method: "POST", headers: { Authorization: `Bearer ${ADMIN}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ operatorId: "root" })
+  });
+  assert.equal(lastAdminDenied.status, 409);
+  assert.deepEqual(await lastAdminDenied.json(), { error: "last_active_administrator" });
+});
