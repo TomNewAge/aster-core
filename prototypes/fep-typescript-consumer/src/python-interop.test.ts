@@ -92,6 +92,14 @@ test("TypeScript consumer interoperates with the independent Python FEP referenc
   assert.equal(listing.items.length, 3);
   assert.equal(listing.items[0].key, "interop-001");
 
+  const changes = await client.listChanges({ limit: 2 });
+  assert.equal(changes.items.length, 2);
+  assert.equal(changes.items[0].operation, "upsert");
+  assert.ok(changes.next_cursor);
+  const resumedChanges = await client.listChanges({ limit: 2, cursor: changes.next_cursor! });
+  assert.equal(resumedChanges.items.length, 1);
+  assert.ok(resumedChanges.items[0].sequence > changes.items[1].sequence);
+  assert.equal(typeof resumedChanges.checkpoint, "string");
   const retrieved = await client.getRecord("interop-001");
   assert.equal(retrieved.record?.title, fixture.title);
   assert.equal(retrieved.record?.publisher.name, "Python Participant");
