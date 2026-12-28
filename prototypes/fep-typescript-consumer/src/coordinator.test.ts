@@ -80,3 +80,67 @@ test("coalesces overlapping synchronization requests for the same participant", 
   assert.deepEqual(a, b);
   store.close();
 });
+
+test("persists failure health and defers retries until exponential backoff expires", async () => {
+  const store = new SqliteSyncStore();
+  const coordinator = new SyncCoordinator(store);
+  let requests = 0;
+  coordinator.register({
+    id: "https://offline.example",
+    client: {
+      listChanges: async () => { requests += 1; throw new Error("network timeout"); },
+      getRecord: async () => ({ record, etag: undefined, notModified: false })
+    }
+  });
+  const first = await coordinator.synchronizeParticipant("https://offline.example", {
+    now: () => 10_000, baseRetryDelayMs: 1_000, maxRetryDelayMs: 8_000
+  });
+  assert.equal(first.status, "error");
+  assert.equal(coordinator.getHealth("https://offline.example").consecutiveFailures, 1);
+  assert.equal(coordinator.getHealth("https://offline.example").nextRetryAt, new Date(11_000).toISOString());
+
+  const deferred = await coordinator.synchronizeParticipant("https://offline.example", {
+    now: () => 10_500, baseRetryDelayMs: 1_000, maxRetryDelayMs: 8_000
+  });
+  assert.equal(deferred.status, "deferred");
+  assert.equal(requests, 1);
+
+  const forced = await coordinator.synchronizeParticipant("https://offline.example", {
+    force: true, now: () => 10_500, baseRetryDelayMs: 1_000, maxRetryDelayMs: 8_000
+  });
+  assert.equal(forced.status, "error");
+  assert.equal(coordinator.getHealth("https://offline.example").consecutiveFailures, 2);
+  assert.equal(requests, 2);
+  store.close();
+});
+
+test("successful synchronization clears failure state and retry schedule", async () => {
+  const store = new SqliteSyncStore();
+  const coordinator = new SyncCoordinator(store);
+  let unavailable = true;
+  coordinator.register({
+    id: "https://flaky.example",
+    client: {
+      listChanges: async () => {
+        if (unavailable) throw new Error("temporary outage");
+        return { protocol: "aster-fep", protocol_version: "0.1", items: [],
+          next_cursor: null, checkpoint: "recovered-checkpoint" };
+      },
+      getRecord: async () => ({ record, etag: undefined, notModified: false })
+    }
+  });
+  await coordinator.synchronizeParticipant("https://flaky.example", {
+    now: () => 20_000, baseRetryDelayMs: 1_000
+  });
+  unavailable = false;
+  const success = await coordinator.synchronizeParticipant("https://flaky.example", {
+    force: true, now: () => 22_000
+  });
+  assert.equal(success.status, "success");
+  const health = coordinator.getHealth("https://flaky.example");
+  assert.equal(health.consecutiveFailures, 0);
+  assert.equal(health.nextRetryAt, null);
+  assert.equal(health.lastError, null);
+  assert.equal(health.lastSuccessAt, new Date(22_000).toISOString());
+  store.close();
+});
