@@ -63,7 +63,7 @@ export class SyncCoordinator {
     return this.store.listSyncHistory(participantId, limit);
   }
 
-  getSyncMetrics(since?: string) {
+  getAppliedEvents(participantId: string, limit = 100) {\n    return this.store.listAppliedEvents(participantId, limit);\n  }\n\n  getSyncMetrics(since?: string) {
     return this.store.getSyncMetrics(since);
   }
 
@@ -99,7 +99,10 @@ export class SyncCoordinator {
       const attemptedAt = new Date(now()).toISOString();
       try {
         const checkpoint = this.store.getCheckpoint(participantId);
-        const sync = await synchronizeChanges(client, this.store.targetFor(participantId), checkpoint, options);
+        const sync = await synchronizeChanges(client, this.store.targetFor(participantId), checkpoint, {
+          ...options,
+          onEventApplied: ({ change, appliedAs }) => this.store.appendAppliedEvent(participantId, change, appliedAs, new Date(now()).toISOString())
+        });
         const completedAt = new Date(now()).toISOString();
         this.store.saveCheckpoint(participantId, sync.checkpoint);
         this.store.recordSyncSuccess(participantId, completedAt, sync.eventsProcessed);
