@@ -87,8 +87,11 @@ export function createPeerTransportServer(options:PeerTransportOptions):Server{
     const previous=options.replayStore.getMessage(sender,message.message_id);
     if(previous){
       if(previous.bodySha256!==digest){json(res,409,{error:"message_id_conflict"});return;}
-      const parsed=JSON.parse(previous.responseJson) as {result:DistributedTrustResult;auth:unknown};
-      json(res,200,{...parsed,duplicate:true});return;
+      const parsed=JSON.parse(previous.responseJson) as {result:DistributedTrustResult};
+      const responseBody=JSON.stringify({result:parsed.result,duplicate:true});
+      const responseTimestamp=current.toISOString();
+      const auth=signResponse(200,responseBody,options.localParticipantId,options.responseKeyId,options.responsePrivateKey,responseTimestamp,nonce);
+      json(res,200,{result:parsed.result,duplicate:true,auth});return;
     }
     if(!options.replayStore.claimNonce(sender,nonce,current.toISOString())){json(res,409,{error:"replayed_nonce"});return;}
     const result=receiveDistributedTrustMessage(options.store,message,options.localParticipantId,current);
