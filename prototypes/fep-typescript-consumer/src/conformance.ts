@@ -13,7 +13,7 @@ export interface CheckResult {
 
 export interface ConformanceReport {
   harness: "aster-fep-conformance";
-  harness_version: "0.1.0-alpha.1";
+  harness_version: "0.1.0-alpha.2";
   target: string;
   protocol_version?: string;
   started_at: string;
@@ -161,6 +161,62 @@ export async function runConformance(
       skip("cache.last_modified_304", "No public record available");
     }
 
+    // Exercise pagination independently of the initial page size.
+    const pageOneResponse = await request("/federation/v1/records?limit=1", { Accept: "application/json" });
+    if (pageOneResponse.status === 200) {
+      const pageOne = await json(pageOneResponse);
+      if (Array.isArray(pageOne.items) && pageOne.items.length <= 1 &&
+          (pageOne.next_cursor === null || typeof pageOne.next_cursor === "string")) {
+        if (pageOne.next_cursor === null) {
+          skip("pagination.cursor_walk", "Collection has no second page at limit=1");
+          skip("pagination.no_duplicate_keys", "No cursor walk was available");
+        } else {
+          const seen = new Set<string>();
+          for (const item of pageOne.items) if (typeof item?.key === "string") seen.add(item.key);
+          let cursor: string | null = pageOne.next_cursor;
+          let pages = 1;
+          let walkValid = true;
+          while (cursor && pages < 10) {
+            const url = new URL("/federation/v1/records", origin);
+            url.searchParams.set("limit", "1");
+            url.searchParams.set("cursor", cursor);
+            const pageResponse = await request(url.pathname + url.search, { Accept: "application/json" });
+            if (pageResponse.status !== 200) { walkValid = false; break; }
+            const page = await json(pageResponse);
+            if (!Array.isArray(page.items) || page.items.length > 1 ||
+                !(page.next_cursor === null || typeof page.next_cursor === "string")) {
+              walkValid = false;
+              break;
+            }
+            for (const item of page.items) {
+              if (typeof item?.key !== "string" || seen.has(item.key)) walkValid = false;
+              if (typeof item?.key === "string") seen.add(item.key);
+            }
+            cursor = page.next_cursor;
+            pages++;
+          }
+          if (cursor !== null) walkValid = false;
+          check("pagination.cursor_walk", walkValid && pages > 1,
+            `Walked ${pages} page(s); terminal cursor=${cursor === null}`);
+          check("pagination.no_duplicate_keys", walkValid,
+            `Observed ${seen.size} unique record key(s) across pages`);
+        }
+      } else {
+        check("pagination.cursor_walk", false, "Limit=1 response has an invalid page envelope");
+        check("pagination.no_duplicate_keys", false, "Cannot verify duplicate keys with invalid page envelope");
+      }
+    } else {
+      check("pagination.cursor_walk", false, `Limit=1 returned HTTP ${pageOneResponse.status}`);
+      check("pagination.no_duplicate_keys", false, "Cannot inspect pagination after failed request");
+    }
+
+    const malformedCursor = await request("/federation/v1/records?cursor=not-a-valid-cursor");
+    check("errors.malformed_cursor_400", malformedCursor.status === 400,
+      `Malformed cursor returned HTTP ${malformedCursor.status}`);
+    const invalidKey = await request("/federation/v1/records/%2E%2E%2Fescape");
+    check("errors.invalid_key_400", invalidKey.status === 400,
+      `Encoded path traversal key returned HTTP ${invalidKey.status}`);
+
     const invalidType = await request("/federation/v1/records?type=not-a-fep-type");
     check("errors.invalid_type_400", invalidType.status === 400,
       `Unsupported type query returned HTTP ${invalidType.status}`);
@@ -182,7 +238,7 @@ export async function runConformance(
   };
   return {
     harness: "aster-fep-conformance",
-    harness_version: "0.1.0-alpha.1",
+    harness_version: "0.1.0-alpha.2",
     target: origin.origin,
     protocol_version: protocolVersion,
     started_at: started,
