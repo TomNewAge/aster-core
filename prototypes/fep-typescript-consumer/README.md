@@ -1094,3 +1094,50 @@ server.listen(9443, "127.0.0.1");
 ```
 
 Keep the receipt signing key, TLS keys, witness private keys and bearer token outside the repository and protect them with a secret manager or HSM-backed deployment. Back up the receiver SQLite database consistently, including WAL state. The reference receiver is single-process and single-database; it does not provide replication, multi-region consensus, witness gossip, automated key rotation or a hosted deployment. The mTLS allowlist and bearer token are independent controls, not a substitute for network segmentation, rate limiting at the edge, operational monitoring or security review. No production service is deployed by this repository change.
+
+
+## Independent Peer Audit Receipt Operators v1
+
+The HTTP receiver is now deployable as a standalone process. The deployment kit is under `deployment/peer-audit/`:
+
+- `operator-a.example.json` and `operator-b.example.json` are separate operator identities, databases, TLS server certificates, receipt-signing keys and token files. Copy one to each operator's private `config/operator.json`; never share the data or secret directories between operators.
+- `compose.yaml` is a hardened single-operator container template. Deploy the same template independently on two separately administered hosts (different cloud accounts/providers and backup domains); running both Compose projects on one host is only a rehearsal, not proof of operator independence.
+- `generate-ed25519-identity.sh` creates an Ed25519 private/public key pair without overwriting existing material. Generate each witness and each receipt-operator key on the machine/person that owns it. Distribute public keys only.
+- `rotate-mtls-certificate.sh` creates a new 90-day certificate and prints its SHA-256 fingerprint. Rotation is overlap-based: add the new fingerprint to the receiver allowlist, deploy and test the new client/server certificate, then remove the old fingerprint. Keep the CA private key offline.
+- `src/peer-audit-receipt-server.ts` loads a strict operator config, initializes the persisted witness registry once, and refuses a mismatch between configured and already-persisted witness IDs, keys or threshold.
+- `QuorumPeerAuditExternalPublisher` fans publication out to independent operators. A write requires the configured number of durable acknowledgements **and** the pinned primary operator. A read requires quorum and compares tree size, root and exact publication digest; null-vs-present and any divergence fail closed.
+- The receiver exposes authenticated/mTLS-protected `GET /healthz`, `GET /v1/monitor` and `GET /v1/alerts?limit=100`. Stale replays, same-size split views and invalid extensions are persisted as security events for external alerting.
+
+### Witness and key custody
+
+The example policy uses a 2-of-3 Ed25519 witness threshold. Each operator stores the same immutable public witness set in its own SQLite database; private witness keys must remain with their respective independent custodians and must never be mounted into either receipt-operator container. The publisher operator's Ed25519 receipt key is a separate identity from every witness key and from its TLS key. The TLS key is only for channel authentication; the receipt key signs durable receipt statements.
+
+For witness rotation, provision the new witness public keys as a new immutable witness-set version on both operators, have the new custodians sign a test checkpoint, verify the threshold on both services, then switch checkpoint producers to the new version. Retain old public witness sets for historical receipt verification. Never overwrite an existing witness key or mutate an existing set version. Receipt-signing key rotation requires a new publisher identity/key pin and a planned transition; do not silently replace the key behind an existing publisher ID because old durable receipts are still signed by the previous key.
+
+### Two-operator deployment
+
+1. Build the image from `prototypes/fep-typescript-consumer/Dockerfile` on each operator host. Create private `config`, `secrets` and `data` directories; ensure the mounted data directory is writable by container UID/GID 10001.
+2. On each host, generate its own receipt Ed25519 key and server TLS key/certificate. Generate each witness key on its own custodian host. Copy only witness public keys to both operators.
+3. Issue a client certificate for the publisher/orchestrator. Copy its public certificate and CA certificate to each operator; install its SHA-256 fingerprint in that operator's allowlist. Give each operator a distinct high-entropy bearer token.
+4. Copy the appropriate example JSON into `config/operator.json`, replace every placeholder, and verify that `publisherId`, database path, signing key, TLS key/cert, token and allowed fingerprint are unique and correct for that operator.
+5. Start the service independently with `docker compose -f deployment/peer-audit/compose.yaml up -d --build`. Bind the service directly to the network path where Node terminates mTLS; do not terminate client TLS at a proxy and forward unauthenticated traffic.
+6. Configure the orchestrator with two `HttpPeerAuditExternalPublisher` instances and wrap them in `QuorumPeerAuditExternalPublisher({ members, quorum: 2, primaryPublisherId: "receipt-operator-a" })`. Pin the primary operator's Ed25519 public key in `PeerAuditTransparencyService`. A 2-of-2 deployment intentionally stops writes and trusted-head recovery if either operator is unavailable; increasing to 2-of-3 requires a third independent operator, not a second process on either host.
+7. Monitor `/healthz` and `/v1/monitor` from an authenticated monitoring network. Poll `/v1/alerts` and send every new `split_view`, `stale_replay` or `invalid_extension` event to an external alerting system. Alert on quorum loss, SQLite integrity degradation, stale last receipt, certificate expiry and backup age.
+
+### Backup and restore
+
+Use the online SQLite backup API rather than copying a live database file while WAL writes are active. The CLI uses Node's `node:sqlite` backup primitive, verifies `PRAGMA integrity_check`, refuses to overwrite a destination, and supports:
+
+```sh
+node dist/peer-audit-sqlite-ops.js backup /run/aster/data/operator.sqlite /secure-backups/operator-2027-01-01.sqlite
+node dist/peer-audit-sqlite-ops.js check /secure-backups/operator-2027-01-01.sqlite
+node dist/peer-audit-sqlite-ops.js restore /secure-backups/operator-2027-01-01.sqlite /run/aster/data/operator-restored.sqlite
+```
+
+Restore to a new path, verify integrity, stop the service, preserve the pre-restore database for forensic review, then perform a controlled cutover. Backups must be encrypted, access-controlled, copied to an independent failure domain, retained immutably where possible and regularly restore-tested. A backup is not an independent trusted head: after restore, compare the operator's latest receipt against the other independent operator and fail closed on disagreement.
+
+### Validation and limitations
+
+Tests exercise the quorum policy, split-view rejection, quorum outage, online backup/restore and two separately spawned HTTPS receipt-server processes with independent certificates, Ed25519 receipt keys, bearer tokens and SQLite files. The process test restarts one operator and verifies that its durable head survives.
+
+This is still a reference deployment kit, not an operated service or a consensus protocol. The repository cannot create cloud accounts, issue trusted production certificates, establish legal/operational independence, configure external alert delivery, or verify off-host backup custody. SQLite remains single-writer per operator; there is no cross-operator consensus, automatic witness gossip, automated certificate/key rotation controller, or independent third-party audit. Complete an external security review and a real two-provider deployment exercise before production claims.
