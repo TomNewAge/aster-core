@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { PeerReliability, PeerReliabilityStore } from "./peer-reliability.js";
+import { PeerReliability, PeerReliabilityStore, verifyPeerAuditBundle } from "./peer-reliability.js";
 import { PeerGovernance } from "./peer-observability.js";
 import { createPeerGovernanceServer, listenPeerGovernanceServer } from "./peer-governance-server.js";
 
@@ -47,6 +47,19 @@ test("authenticated API exposes summary, peer health, incidents, audit and dead 
   assert.equal(peers.peers[0].peerId, "peer:api");
   const dead = await (await f.call("/peer-governance/api/dead-letters", { headers: f.auth })).json() as any;
   assert.equal(dead.items.length, 1);
+});
+
+test("authenticated audit export is portable and independently verifiable", async t => {
+  const f = await fixture(t);
+  const response = await f.call("/peer-governance/api/audit/export", { headers: f.auth });
+  assert.equal(response.status, 200);
+  const bundle = await response.json() as any;
+  assert.equal(bundle.schema, "aster-peer-audit-export-v2");
+  assert.equal(verifyPeerAuditBundle(bundle).valid, true);
+  assert.equal(verifyPeerAuditBundle(bundle, bundle.checkpoint.headHash).valid, true);
+  const tampered = structuredClone(bundle);
+  tampered.entries[0].event = "forged";
+  assert.equal(verifyPeerAuditBundle(tampered).valid, false);
 });
 
 test("manual dead-letter replay requires authentication, strict JSON and is audited", async t => {

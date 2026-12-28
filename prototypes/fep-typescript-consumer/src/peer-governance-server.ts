@@ -92,6 +92,10 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
         if (!Number.isInteger(limit) || limit < 1 || limit > 1000) return json(response, 400, { error: "invalid_limit" });
         return json(response, 200, { schema: "aster-peer-audit", entries: governance.audit(url.searchParams.get("peerId") ?? undefined, limit) });
       }
+      if (request.method === "GET" && path === "/peer-governance/api/audit/export") {
+        const bundle = governance.store.exportAuditBundle();
+        return json(response, 200, bundle);
+      }
       if (request.method === "GET" && path === "/peer-governance/api/dead-letters") {
         return json(response, 200, { schema: "aster-peer-dead-letters", items: governance.deadLetters(url.searchParams.get("peerId") ?? undefined) });
       }

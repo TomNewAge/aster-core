@@ -78,9 +78,40 @@ export class PeerCircuitBreaker {
   }
 }
 
+export interface PeerReliabilityStoreOptions { expectedAuditHeadHash?: string; }
+export interface PeerAuditExportBundle {
+  schema:"aster-peer-audit-export-v2"; algorithm:"sha256-chain-v1"; exportedAt:string;
+  entries:Array<{sequence:number;id:number;peerId:string;messageId:string|null;event:string;detailJson:string;occurredAt:number;previousHash:string;eventHash:string}>;
+  checkpoint:{treeSize:number;headHash:string;exportDigest:string};
+}
+export function verifyPeerAuditBundle(bundle:PeerAuditExportBundle,expectedHeadHash?:string):{valid:boolean;reason:string;headHash:string} {
+  const fail=(reason:string,headHash="0".repeat(64))=>({valid:false,reason,headHash});
+  if(!bundle||bundle.schema!=="aster-peer-audit-export-v2"||bundle.algorithm!=="sha256-chain-v1"||!Array.isArray(bundle.entries)||!bundle.checkpoint)return fail("invalid_export_envelope");
+  let previous="0".repeat(64),sequence=0;
+  for(const entry of bundle.entries){
+    sequence++;
+    if(entry.sequence!==sequence)return fail("sequence_gap_or_reordering",previous);
+    if(entry.previousHash!==previous)return fail("previous_hash_mismatch",previous);
+    const canonical=JSON.stringify({schema:"aster-peer-audit-entry-v2",sequence:entry.sequence,id:entry.id,peer_id:entry.peerId,
+      message_id:entry.messageId,event:entry.event,detail_json:entry.detailJson,occurred_at:entry.occurredAt,previous_hash:previous});
+    const actual=createHash("sha256").update(canonical,"utf8").digest("hex");
+    if(entry.eventHash!==actual)return fail("event_hash_mismatch",previous);
+    previous=actual;
+  }
+  const payload=JSON.stringify({schema:bundle.schema,algorithm:bundle.algorithm,entries:bundle.entries});
+  const digest=createHash("sha256").update(payload,"utf8").digest("hex");
+  if(bundle.checkpoint.treeSize!==sequence)return fail("checkpoint_size_mismatch",previous);
+  if(bundle.checkpoint.headHash!==previous)return fail("checkpoint_head_mismatch",previous);
+  if(bundle.checkpoint.exportDigest!==digest)return fail("export_digest_mismatch",previous);
+  if(expectedHeadHash!==undefined&&expectedHeadHash!==previous)return fail("external_checkpoint_mismatch",previous);
+  return {valid:true,reason:"ok",headHash:previous};
+}
+
 export class PeerReliabilityStore {
   readonly db:DatabaseSync;
-  constructor(database:DatabaseSync|string=":memory:"){
+  private readonly expectedAuditHeadHash?:string;
+  constructor(database:DatabaseSync|string=":memory:",options:PeerReliabilityStoreOptions={}){
+    this.expectedAuditHeadHash=options.expectedAuditHeadHash;
     this.db=typeof database==="string"?new DatabaseSync(database):database;
     this.db.exec("PRAGMA busy_timeout=5000;");
     if(typeof database==="string"&&database!==":memory:")this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;");
@@ -97,6 +128,38 @@ export class PeerReliabilityStore {
       CREATE TABLE IF NOT EXISTS fep_peer_audit(id INTEGER PRIMARY KEY AUTOINCREMENT,peer_id TEXT NOT NULL,message_id TEXT,event TEXT NOT NULL,detail_json TEXT NOT NULL,occurred_at INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS fep_peer_audit_peer_time ON fep_peer_audit(peer_id,occurred_at);
     `);
+    this.migrateAndVerifyAuditChain();
+  }
+  private auditHash(e:{chainSeq:number;id:number;peerId:string;messageId:string|null;event:string;detailJson:string;occurredAt:number;prevHash:string}):string {
+    const canonical=JSON.stringify({schema:"aster-peer-audit-entry-v2",sequence:e.chainSeq,id:e.id,peer_id:e.peerId,message_id:e.messageId,
+      event:e.event,detail_json:e.detailJson,occurred_at:e.occurredAt,previous_hash:e.prevHash});
+    return createHash("sha256").update(canonical,"utf8").digest("hex");
+  }
+  private migrateAndVerifyAuditChain():void {
+    const cols=this.db.prepare("PRAGMA table_info(fep_peer_audit)").all() as Array<{name:string}>,names=new Set(cols.map(c=>c.name));
+    if(!names.has("chain_seq"))this.db.exec("ALTER TABLE fep_peer_audit ADD COLUMN chain_seq INTEGER");
+    if(!names.has("prev_hash"))this.db.exec("ALTER TABLE fep_peer_audit ADD COLUMN prev_hash TEXT");
+    if(!names.has("event_hash"))this.db.exec("ALTER TABLE fep_peer_audit ADD COLUMN event_hash TEXT");
+    this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS fep_peer_audit_chain_seq ON fep_peer_audit(chain_seq) WHERE chain_seq IS NOT NULL");
+    const pending=this.db.prepare("SELECT id,peer_id,message_id,event,detail_json,occurred_at FROM fep_peer_audit WHERE chain_seq IS NULL ORDER BY id").all() as any[];
+    if(pending.length){
+      const initialized=this.db.prepare("SELECT COUNT(*) AS count FROM fep_peer_audit WHERE chain_seq IS NOT NULL").get() as {count:number};
+      if(Number(initialized.count)!==0)throw new Error("audit chain migration is partial; offline recovery required");
+      this.db.exec("BEGIN IMMEDIATE");
+      try{
+        let seq=0,previous="0".repeat(64);
+        const update=this.db.prepare("UPDATE fep_peer_audit SET chain_seq=?,prev_hash=?,event_hash=? WHERE id=?");
+        for(const row of pending){
+          seq++;
+          const entry={chainSeq:seq,id:Number(row.id),peerId:String(row.peer_id),messageId:row.message_id===null?null:String(row.message_id),
+            event:String(row.event),detailJson:String(row.detail_json),occurredAt:Number(row.occurred_at),prevHash:previous};
+          const hash=this.auditHash(entry);update.run(seq,previous,hash,entry.id);previous=hash;
+        }
+        this.db.exec("COMMIT");
+      }catch(error){this.db.exec("ROLLBACK");throw error;}
+    }
+    const result=this.verifyAuditIntegrity(this.expectedAuditHeadHash);
+    if(!result.valid)throw new Error("peer audit integrity verification failed at startup: "+result.reason);
   }
   enqueue(peerId:string,messageId:string,payload:unknown,now=Date.now()):PeerOutboxItem {
     if(!peerId.trim()||!messageId.trim())throw new TypeError("peer and message identifiers are required");
@@ -173,10 +236,44 @@ export class PeerReliabilityStore {
       lastFailureAt:r.last_failure_at===null?null:Number(r.last_failure_at)};
   }
   recordAudit(peerId:string,messageId:string|null,event:string,detail:unknown,now:number):void {
-    this.db.prepare("INSERT INTO fep_peer_audit(peer_id,message_id,event,detail_json,occurred_at) VALUES(?,?,?,?,?)").run(peerId,messageId,event,JSON.stringify(detail??{}),now);
+    const detailJson=JSON.stringify(detail??{});
+    if(typeof detailJson!=="string")throw new TypeError("audit detail must be JSON serializable");
+    const tail=this.db.prepare("SELECT chain_seq,event_hash FROM fep_peer_audit ORDER BY chain_seq DESC LIMIT 1").get() as {chain_seq:number;event_hash:string}|undefined;
+    const chainSeq=Number(tail?.chain_seq??0)+1,prevHash=tail?.event_hash??"0".repeat(64);
+    const idRow=this.db.prepare("SELECT MAX(COALESCE((SELECT MAX(id) FROM fep_peer_audit),0),COALESCE((SELECT seq FROM sqlite_sequence WHERE name='fep_peer_audit'),0))+1 AS id").get() as {id:number};
+    const entry={chainSeq,id:Number(idRow.id),peerId,messageId,event,detailJson,occurredAt:now,prevHash};
+    const eventHash=this.auditHash(entry);
+    this.db.prepare("INSERT INTO fep_peer_audit(id,peer_id,message_id,event,detail_json,occurred_at,chain_seq,prev_hash,event_hash) VALUES(?,?,?,?,?,?,?,?,?)")
+      .run(entry.id,peerId,messageId,event,detailJson,now,chainSeq,prevHash,eventHash);
+  }
+  verifyAuditIntegrity(expectedHeadHash?:string):{valid:boolean;entries:number;headHash:string;reason:string} {
+    const rows=this.db.prepare("SELECT id,peer_id,message_id,event,detail_json,occurred_at,chain_seq,prev_hash,event_hash FROM fep_peer_audit ORDER BY chain_seq,id").all() as any[];
+    let previous="0".repeat(64),sequence=0;
+    for(const row of rows){
+      sequence++;
+      if(Number(row.chain_seq)!==sequence)return {valid:false,entries:rows.length,headHash:previous,reason:"sequence_gap_or_reordering"};
+      if(String(row.prev_hash)!==previous)return {valid:false,entries:rows.length,headHash:previous,reason:"previous_hash_mismatch"};
+      const entry={chainSeq:sequence,id:Number(row.id),peerId:String(row.peer_id),messageId:row.message_id===null?null:String(row.message_id),
+        event:String(row.event),detailJson:String(row.detail_json),occurredAt:Number(row.occurred_at),prevHash:previous};
+      const actual=this.auditHash(entry);
+      if(String(row.event_hash)!==actual)return {valid:false,entries:rows.length,headHash:previous,reason:"event_hash_mismatch"};
+      previous=actual;
+    }
+    if(expectedHeadHash!==undefined&&expectedHeadHash!==previous)return {valid:false,entries:rows.length,headHash:previous,reason:"external_checkpoint_mismatch"};
+    return {valid:true,entries:rows.length,headHash:previous,reason:"ok"};
+  }
+  exportAuditBundle():PeerAuditExportBundle {
+    const check=this.verifyAuditIntegrity();if(!check.valid)throw new Error("cannot export invalid audit chain: "+check.reason);
+    const rows=this.db.prepare("SELECT id,peer_id,message_id,event,detail_json,occurred_at,chain_seq,prev_hash,event_hash FROM fep_peer_audit ORDER BY chain_seq").all() as any[];
+    const entries=rows.map(r=>({sequence:Number(r.chain_seq),id:Number(r.id),peerId:String(r.peer_id),messageId:r.message_id===null?null:String(r.message_id),
+      event:String(r.event),detailJson:String(r.detail_json),occurredAt:Number(r.occurred_at),previousHash:String(r.prev_hash),eventHash:String(r.event_hash)}));
+    const payload=JSON.stringify({schema:"aster-peer-audit-export-v2",algorithm:"sha256-chain-v1",entries});
+    const exportDigest=createHash("sha256").update(payload,"utf8").digest("hex");
+    return {schema:"aster-peer-audit-export-v2",algorithm:"sha256-chain-v1",exportedAt:new Date().toISOString(),entries,
+      checkpoint:{treeSize:entries.length,headHash:check.headHash,exportDigest}};
   }
   audit(peerId?:string,limit=100):Array<{id:number;peerId:string;messageId:string|null;event:string;detail:unknown;occurredAt:number}> {
-    const rows=(peerId?this.db.prepare("SELECT * FROM fep_peer_audit WHERE peer_id=? ORDER BY id DESC LIMIT ?").all(peerId,limit):this.db.prepare("SELECT * FROM fep_peer_audit ORDER BY id DESC LIMIT ?").all(limit)) as any[];
+    const rows=(peerId?this.db.prepare("SELECT * FROM fep_peer_audit WHERE peer_id=? ORDER BY chain_seq DESC LIMIT ?").all(peerId,limit):this.db.prepare("SELECT * FROM fep_peer_audit ORDER BY chain_seq DESC LIMIT ?").all(limit)) as any[];
     return rows.map(r=>({id:Number(r.id),peerId:String(r.peer_id),messageId:r.message_id===null?null:String(r.message_id),event:String(r.event),detail:JSON.parse(String(r.detail_json)),occurredAt:Number(r.occurred_at)}));
   }
   peerIds():string[] { return (this.db.prepare("SELECT peer_id FROM fep_peer_outbox GROUP BY peer_id ORDER BY peer_id").all() as any[]).map(r=>String(r.peer_id)); }
