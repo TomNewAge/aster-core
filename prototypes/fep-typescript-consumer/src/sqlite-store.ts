@@ -436,16 +436,19 @@ export class SqliteSyncStore {
     this.database.prepare(`
       INSERT INTO fep_local_records
         (participant_id, record_key, record_id, record_type, revision, status, visibility,
-         updated_at, state, body_json, last_change_sequence)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+         updated_at, state, body_json, last_change_sequence, source_operation, observed_at, content_sha256)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 'upsert', ?, ?)
       ON CONFLICT(participant_id, record_key) DO UPDATE SET
         record_id = excluded.record_id, record_type = excluded.record_type,
         revision = excluded.revision, status = excluded.status,
         visibility = excluded.visibility, updated_at = excluded.updated_at,
         state = 'active', body_json = excluded.body_json,
-        last_change_sequence = excluded.last_change_sequence
+        last_change_sequence = excluded.last_change_sequence,
+        source_operation = excluded.source_operation, observed_at = excluded.observed_at,
+        content_sha256 = excluded.content_sha256
     `).run(participantId, key, record.id, record.type, revision, record.status,
-      record.visibility, record.updated_at, JSON.stringify(record), change.sequence);
+      record.visibility, record.updated_at, JSON.stringify(record), change.sequence, observedAt,
+      createHash('sha256').update(JSON.stringify(record), 'utf8').digest('hex'));
     return true;
   }
 
@@ -456,16 +459,18 @@ export class SqliteSyncStore {
     this.database.prepare(`
       INSERT INTO fep_local_records
         (participant_id, record_key, record_id, record_type, revision, status, visibility,
-         updated_at, state, body_json, last_change_sequence)
-      VALUES (?, ?, ?, ?, ?, ?, 'public', ?, ?, NULL, ?)
+         updated_at, state, body_json, last_change_sequence, source_operation, observed_at, content_sha256)
+      VALUES (?, ?, ?, ?, ?, ?, 'public', ?, ?, NULL, ?, ?, ?, NULL)
       ON CONFLICT(participant_id, record_key) DO UPDATE SET
         record_id = excluded.record_id, record_type = excluded.record_type,
         revision = excluded.revision, status = excluded.status,
         visibility = excluded.visibility, updated_at = excluded.updated_at,
         state = excluded.state, body_json = NULL,
-        last_change_sequence = excluded.last_change_sequence
+        last_change_sequence = excluded.last_change_sequence,
+        source_operation = excluded.source_operation, observed_at = excluded.observed_at,
+        content_sha256 = NULL
     `).run(participantId, key, change.id, change.type, change.revision, reason,
-      change.updated_at, reason, change.sequence);
+      change.updated_at, reason, change.sequence, reason, observedAt);
     return true;
   }
 
@@ -473,7 +478,8 @@ export class SqliteSyncStore {
     this.assertParticipantId(participantId);
     const row = this.database.prepare(`
       SELECT participant_id, record_key, record_id, record_type, revision, status,
-             visibility, updated_at, state, body_json, last_change_sequence
+             visibility, updated_at, state, body_json, last_change_sequence,
+             source_operation, observed_at, content_sha256
       FROM fep_local_records WHERE participant_id = ? AND record_key = ?
     `).get(participantId, key) as Record<string, unknown> | undefined;
     if (!row) return null;
@@ -483,7 +489,10 @@ export class SqliteSyncStore {
       status: String(row.status), visibility: row.visibility as HumanityRecord["visibility"],
       updatedAt: String(row.updated_at), state: row.state as LocalRecordState,
       record: typeof row.body_json === "string" ? JSON.parse(row.body_json) as HumanityRecord : null,
-      lastChangeSequence: Number(row.last_change_sequence)
+      lastChangeSequence: Number(row.last_change_sequence),
+      sourceOperation: row.source_operation as FepChange['operation'],
+      observedAt: String(row.observed_at),
+      contentSha256: row.content_sha256 == null ? null : String(row.content_sha256)
     };
   }
 
