@@ -360,6 +360,35 @@ export class SqliteSyncStore {
     };
   }
 
+
+  verifyProjectionProvenance(participantId: string): {
+    participantId: string;
+    checked: number;
+    verified: number;
+    mismatches: number;
+    legacyWithoutDigest: number;
+    findings: Array<{ key: string; status: "verified" | "digest_mismatch" | "missing_digest" | "tombstone_digest_present" }>; 
+  } {
+    this.assertParticipantId(participantId);
+    const rows = this.database.prepare("SELECT record_key, state, body_json, content_sha256 FROM fep_local_records WHERE participant_id = ? ORDER BY record_key").all(participantId) as Array<{ record_key: string; state: string; body_json: string | null; content_sha256: string | null }>;
+    const findings: Array<{ key: string; status: "verified" | "digest_mismatch" | "missing_digest" | "tombstone_digest_present" }> = [];
+    for (const row of rows) {
+      if (row.state !== "active") {
+        if (row.content_sha256 !== null) findings.push({ key: row.record_key, status: "tombstone_digest_present" });
+        continue;
+      }
+      if (row.content_sha256 === null || row.body_json === null) {
+        findings.push({ key: row.record_key, status: "missing_digest" });
+        continue;
+      }
+      const actual = createHash("sha256").update(row.body_json, "utf8").digest("hex");
+      findings.push({ key: row.record_key, status: actual === row.content_sha256 ? "verified" : "digest_mismatch" });
+    }
+    return { participantId, checked: rows.length, verified: findings.filter(item => item.status === "verified").length,
+      mismatches: findings.filter(item => item.status === "digest_mismatch" || item.status === "tombstone_digest_present").length,
+      legacyWithoutDigest: findings.filter(item => item.status === "missing_digest").length, findings };
+  }
+
   saveIntegrityAudit(participantId: string, auditedAt = new Date().toISOString()): {
     id: number; auditedAt: string; report: ReturnType<SqliteSyncStore["auditParticipant"]>;
   } {
