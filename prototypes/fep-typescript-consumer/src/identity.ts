@@ -86,5 +86,5 @@ export function verifyParticipantIdentityStatement(
   const result = store.verifyParticipantSignature(statement.participant_id, statement.key_id, payload, signatureBase64Url);
   return result.valid === true
     ? { valid: true, reason: "valid", participantId: statement.participant_id, keyId: statement.key_id }
-    : { valid: false, reason: result.reason };
+    : { valid: false, reason: result.reason === "valid" ? "invalid_signature" : result.reason };
 }
