@@ -1,4 +1,4 @@
-import { createHash, createPrivateKey, sign, type KeyLike } from "node:crypto";
+import type { KeyLike } from "node:crypto";
 import {
   policySubjectDigest,
   signPolicyWitnessAttestation,
@@ -19,9 +19,6 @@ export interface TransparencyCheckpointStatement {
 export interface SignedTransparencyCheckpoint {
   statement:TransparencyCheckpointStatement;
   witness_attestation:SignedPolicyWitnessAttestation;
-}
-export interface TransparencyLogHead {
-  sequence:number; entryHash:string;
 }
 export interface TransparencyCheckpointStore {
   listPolicyTransparencyLog(participantId:string):Array<{sequence:number;entryHash:string}>;
