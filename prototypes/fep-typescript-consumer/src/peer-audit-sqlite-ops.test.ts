@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync, backup } from "node:sqlite";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+test("online SQLite backup restores a consistent independent database", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "aster-receipt-backup-"));
+  const live = join(dir, "operator-live.sqlite"), snapshot = join(dir, "operator-backup.sqlite"),
+    restored = join(dir, "operator-restored.sqlite");
+  const source = new DatabaseSync(live);
+  try {
+    source.exec("PRAGMA journal_mode=WAL; CREATE TABLE receipts(id INTEGER PRIMARY KEY, digest TEXT NOT NULL); INSERT INTO receipts(digest) VALUES ('trusted-head-a');");
+    await backup(source, snapshot, { rate: 1 });
+    source.exec("INSERT INTO receipts(digest) VALUES ('later-head-b');");
+    const backupDb = new DatabaseSync(snapshot, { readOnly: true });
+    try { await backup(backupDb, restored, { rate: 1 }); } finally { backupDb.close(); }
+    assert.equal(existsSync(restored), true);
+    const recovered = new DatabaseSync(restored, { readOnly: true });
+    try {
+      assert.deepEqual(recovered.prepare("SELECT digest FROM receipts ORDER BY id").all(),
+        [{ digest: "trusted-head-a" }]);
+      assert.deepEqual(recovered.prepare("PRAGMA integrity_check").all(), [{ integrity_check: "ok" }]);
+    } finally { recovered.close(); }
+  } finally { source.close(); rmSync(dir, { recursive: true, force: true }); }
+});
