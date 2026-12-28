@@ -19,7 +19,7 @@ test("synchronizes pages, applies records and removals, and returns a resumable 
   const pages: FepChangeList[] = [
     { protocol: "aster-fep" as const, protocol_version: "0.1" as const, items: [change(1), change(2, "withdrawn")],
       next_cursor: "page-2", checkpoint: "checkpoint-2" },
-    { protocol: "aster-fep", protocol_version: "0.1", items: [change(3, "removed")],
+    { protocol: "aster-fep" as const, protocol_version: "0.1" as const, items: [change(3, "removed")],
       next_cursor: null, checkpoint: "checkpoint-3" }
   ];
   const calls: string[] = [];
@@ -48,7 +48,7 @@ test("bounds a synchronization pass and returns the last completed page checkpoi
   const client = {
     listChanges: async () => {
       requested += 1;
-      return { protocol: "aster-fep", protocol_version: "0.1", items: [change(requested)],
+      return { protocol: "aster-fep" as const, protocol_version: "0.1" as const, items: [change(requested)],
         next_cursor: `cursor-${requested}`, checkpoint: `checkpoint-${requested}` };
     },
     getRecord: async () => ({ record, etag: undefined, notModified: false })
@@ -62,7 +62,7 @@ test("bounds a synchronization pass and returns the last completed page checkpoi
 
 test("does not return a new checkpoint when applying an event fails", async () => {
   const client = {
-    listChanges: async () => ({ protocol: "aster-fep", protocol_version: "0.1",
+    listChanges: async () => ({ protocol: "aster-fep" as const, protocol_version: "0.1" as const,
       items: [change(1)], next_cursor: null, checkpoint: "checkpoint-1" }),
     getRecord: async () => ({ record, etag: undefined, notModified: false })
   };
@@ -83,7 +83,7 @@ test("rejects invalid page limits", async () => {
 test("does not re-add a record that was withdrawn after its upsert event", async () => {
   const latest = { ...record, status: "withdrawn" };
   const client = {
-    listChanges: async () => ({ protocol: "aster-fep", protocol_version: "0.1",
+    listChanges: async () => ({ protocol: "aster-fep" as const, protocol_version: "0.1" as const,
       items: [change(1, "upsert")], next_cursor: null, checkpoint: "checkpoint-1" }),
     getRecord: async () => ({ record: latest, etag: undefined, notModified: false })
   };
