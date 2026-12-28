@@ -45,7 +45,7 @@ test("applies verified recovery atomically and makes replay idempotent",()=>{
   const recovery=signKeyRecoveryStatement(statement,next.privateKey,[{authority_id:"authority",private_key:auth.privateKey}]);
   const policy={threshold:1,authorities:[{authority_id:"authority",public_key_pem:pem(auth.publicKey)}]};
   const verification=verifyKeyRecovery(recovery,nextPem,policy,new Date("2026-12-29T01:00:00.000Z"));
-  assert.equal(verification.valid,true);
+  if (!verification.valid) throw new Error("expected valid recovery");
   const first=applyVerifiedKeyRecovery(store,recovery,verification,nextPem);
   assert.equal(first.applied,true);
   const second=applyVerifiedKeyRecovery(store,recovery,verification,nextPem);
