@@ -11,7 +11,7 @@ const pem=(key:ReturnType<typeof generateKeyPairSync>["publicKey"])=>key.export(
 
 function witnessSet(store:SqliteSyncStore,participant:string,version:string,threshold:number) {
   const keys=Array.from({length:threshold},()=>generateKeyPairSync("ed25519"));
-  const ids=keys.map((_,i)=>"w"+i);
+  const ids=keys.map((_,i)=>version+"-w"+i);
   keys.forEach((key,i)=>store.registerPolicyWitness(participant,ids[i],pem(key.publicKey)));
   store.createPolicyWitnessSet(participant,version,threshold,ids);
   return {keys,ids};
