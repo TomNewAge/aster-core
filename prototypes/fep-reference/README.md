@@ -59,6 +59,14 @@ The feed is an append-only sequence of public-record state changes. Each item co
 
 Use `limit` (1–100) and the opaque `cursor` to resume pagination. Persist the returned `checkpoint` only after processing the page successfully; pass it back as the next request's cursor to resume after interruption. The sequence is local to one participant database and must not be compared across participants. The feed currently has no retention or compaction policy, so deployments must protect and back up the participant database. This is an experimental synchronization aid, not a signed or globally ordered event stream.
 
+### Experimental change-feed extension
+
+The reference server also exposes `GET /federation/v1/changes`. Discovery advertises it under `extensions.change_feed`; it is not a normative FEP 0.1 endpoint.
+
+The feed is an append-only sequence of public-record state changes. Each item contains a sequence number, stable record key and ID, type, operation (`upsert`, `withdrawn`, or `removed`), revision and timestamp. It intentionally excludes record bodies. A public record becoming unlisted is reported as `removed`; a logical withdrawal is reported as `withdrawn`. Changes to records that were never public are not exposed.
+
+Use `limit` (1–100) and the opaque `cursor` to resume pagination. Persist the returned opaque `checkpoint` only after processing the page successfully; pass it back as the next request's `cursor` to resume after interruption and to poll for later changes. The sequence is local to one participant database and must not be compared across participants. The feed currently has no retention or compaction policy, so deployments must protect and back up the participant database. This is an experimental synchronization aid, not a signed or globally ordered event stream.
+
 ## Optional Publisher API (implementation extension)
 
 All publisher routes require `Authorization: Bearer <token>`. The token is a shared operator credential for this single-participant prototype, not a verified user identity or a complete multi-tenant authorization system.
