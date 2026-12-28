@@ -94,6 +94,8 @@ export class PeerReliabilityStore {
         PRIMARY KEY(peer_id,message_id));
       CREATE INDEX IF NOT EXISTS fep_peer_outbox_due ON fep_peer_outbox(state,available_at,created_at);
       CREATE INDEX IF NOT EXISTS fep_peer_outbox_lease ON fep_peer_outbox(state,lease_until);
+      CREATE TABLE IF NOT EXISTS fep_peer_audit(id INTEGER PRIMARY KEY AUTOINCREMENT,peer_id TEXT NOT NULL,message_id TEXT,event TEXT NOT NULL,detail_json TEXT NOT NULL,occurred_at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS fep_peer_audit_peer_time ON fep_peer_audit(peer_id,occurred_at);
     `);
   }
   enqueue(peerId:string,messageId:string,payload:unknown,now=Date.now()):PeerOutboxItem {
@@ -170,6 +172,28 @@ export class PeerReliabilityStore {
       dead:Number(r.dead??0),attempts:Number(r.attempts??0),lastSuccessAt:r.last_success_at===null?null:Number(r.last_success_at),
       lastFailureAt:r.last_failure_at===null?null:Number(r.last_failure_at)};
   }
+  recordAudit(peerId:string,messageId:string|null,event:string,detail:unknown,now:number):void {
+    this.db.prepare("INSERT INTO fep_peer_audit(peer_id,message_id,event,detail_json,occurred_at) VALUES(?,?,?,?,?)").run(peerId,messageId,event,JSON.stringify(detail??{}),now);
+  }
+  audit(peerId?:string,limit=100):Array<{id:number;peerId:string;messageId:string|null;event:string;detail:unknown;occurredAt:number}> {
+    const rows=(peerId?this.db.prepare("SELECT * FROM fep_peer_audit WHERE peer_id=? ORDER BY id DESC LIMIT ?").all(peerId,limit):this.db.prepare("SELECT * FROM fep_peer_audit ORDER BY id DESC LIMIT ?").all(limit)) as any[];
+    return rows.map(r=>({id:Number(r.id),peerId:String(r.peer_id),messageId:r.message_id===null?null:String(r.message_id),event:String(r.event),detail:JSON.parse(String(r.detail_json)),occurredAt:Number(r.occurred_at)}));
+  }
+  peerIds():string[] { return (this.db.prepare("SELECT peer_id FROM fep_peer_outbox GROUP BY peer_id ORDER BY peer_id").all() as any[]).map(r=>String(r.peer_id)); }
+  aggregateMetrics():{peers:number;pending:number;inFlight:number;delivered:number;dead:number;attempts:number} {
+    const r=this.db.prepare("SELECT COUNT(DISTINCT peer_id) peers,SUM(state='pending') pending,SUM(state='in_flight') in_flight,SUM(state='delivered') delivered,SUM(state='dead') dead,COALESCE(SUM(attempts),0) attempts FROM fep_peer_outbox").get() as any;
+    return {peers:Number(r.peers??0),pending:Number(r.pending??0),inFlight:Number(r.in_flight??0),delivered:Number(r.delivered??0),dead:Number(r.dead??0),attempts:Number(r.attempts??0)};
+  }
+  deadLetters(peerId?:string):PeerOutboxItem[] {
+    const rows=(peerId?this.db.prepare("SELECT * FROM fep_peer_outbox WHERE state='dead' AND peer_id=? ORDER BY updated_at").all(peerId):this.db.prepare("SELECT * FROM fep_peer_outbox WHERE state='dead' ORDER BY updated_at").all()) as any[];
+    return rows.map(r=>this.map(r));
+  }
+  retryDeadLetter(peerId:string,messageId:string,now:number):PeerOutboxItem {
+    const r=this.db.prepare("UPDATE fep_peer_outbox SET state='pending',attempts=0,available_at=?,lease_owner=NULL,lease_until=NULL,last_error=NULL,updated_at=? WHERE peer_id=? AND message_id=? AND state='dead'").run(now,now,peerId,messageId);
+    if(Number(r.changes)!==1)throw new Error("dead letter not found or no longer dead");
+    this.recordAudit(peerId,messageId,"dead_letter_manual_replay",{operatorAction:"retry",attemptsReset:true},now);
+    const item=this.get(peerId,messageId);if(!item)throw new Error("dead letter disappeared after retry");return item;
+  }
   close():void{this.db.close();}
 }
 
@@ -195,11 +219,13 @@ export class PeerReliability {
     if(!this.circuit.tryAcquire(claimed.peerId,now)){
       const circuit=this.circuit.snapshot(claimed.peerId);
       this.store.deferClaim(claimed,workerId,circuit.openedUntil??now+this.circuitResetMs,now);
+      this.store.recordAudit(claimed.peerId,claimed.messageId,"circuit_open_defer",{workerId,retryAt:circuit.openedUntil??now+this.circuitResetMs},now);
       return {status:"circuit_open",item:claimed,retryAt:circuit.openedUntil??now+this.circuitResetMs};
     }
     try{
       await deliver(claimed.peerId,claimed.payload,claimed.messageId);
       this.store.markDelivered(claimed,workerId,this.now());this.circuit.recordSuccess(claimed.peerId);
+      this.store.recordAudit(claimed.peerId,claimed.messageId,"delivery_succeeded",{workerId,attempt:claimed.attempts},this.now());
       return {status:"delivered",item:claimed};
     }catch(error){
       const at=this.now(),message=error instanceof Error?error.message:String(error);
@@ -208,6 +234,8 @@ export class PeerReliability {
       const state=this.store.scheduleFailure(claimed,workerId,message,retryAt,at,this.maxAttempts,retryable);
       if(retryable)this.circuit.recordFailure(claimed.peerId,at);
       else this.circuit.recordSuccess(claimed.peerId);
+      this.store.recordAudit(claimed.peerId,claimed.messageId,retryable?"retry_scheduled":"dead_lettered",
+        {workerId,attempt:claimed.attempts,retryAt,retryable,error:message,circuit:this.circuit.snapshot(claimed.peerId)},at);
       return state==="pending"?{status:"retry_scheduled",item:claimed,retryAt,error:message}:
         {status:"dead",item:claimed,error:message};
     }
