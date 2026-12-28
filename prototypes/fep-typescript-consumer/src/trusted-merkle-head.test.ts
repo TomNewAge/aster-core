@@ -68,7 +68,7 @@ test("trusted head persists across store reopen and rejects stale concurrent exp
   assert.equal(observeTrustedMerkleCheckpoint(store,first,null,new Date("2026-12-29T01:01:00.000Z")).accepted,true);
   const current=store.getTrustedMerkleHead(participant)!;
   assert.equal(store.acceptTrustedMerkleHead({participantId:participant,treeSize:2,logHeadHash:digest("h"),merkleRoot:digest("r"),
-    checkpointJson:"{}",trustedAt:"2026-12-29T02:00:00.000Z",expectedPrevious:{treeSize:0,merkleRoot:digest("stale")}}),"concurrent_update");
+    checkpointJson:"{}",trustedAt:"2026-12-29T02:00:00.000Z",expectedPrevious:{treeSize:0,logHeadHash:digest("stale-head"),merkleRoot:digest("stale")}}),"concurrent_update");
   assert.equal(store.getTrustedMerkleHead(participant)?.merkleRoot,current.merkleRoot);
   store.close();
 });
