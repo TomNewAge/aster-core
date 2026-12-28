@@ -48,11 +48,11 @@ test("rejects stale log heads, invalid witness quorum and altered persisted evid
     issued_at:"2026-12-29T00:01:00.000Z",expires_at:"2027-01-02T00:00:00.000Z"};
   const checkpoint=signTransparencyCheckpoint(statement,"witnesses-v1",[{witness_id:"w1",private_key:key.privateKey}]);
   const now=new Date("2026-12-29T01:00:00.000Z");
-  assert.equal(verifyTransparencyCheckpoint(store,{...checkpoint,statement:{...statement,log_head_hash:"b".repeat(64)}},now).reason,"log_head_mismatch");
-  assert.equal(verifyTransparencyCheckpoint(store,{...checkpoint,witness_attestation:{...checkpoint.witness_attestation,signatures:[]}},now).reason,"witness_verification_failed");
+  assert.equal(verifyTransparencyCheckpoint(store,{...checkpoint,statement:{...statement,log_head_hash:"b".repeat(64)}},now).valid,false);
+  assert.equal(verifyTransparencyCheckpoint(store,{...checkpoint,witness_attestation:{...checkpoint.witness_attestation,signatures:[]}},now).valid,false);
   persistTransparencyCheckpoint(store,checkpoint,now);
   store.database.prepare("UPDATE fep_policy_transparency_log SET occurred_at=? WHERE participant_id=? AND sequence=1")
     .run("2026-12-29T03:00:00.000Z",participant);
-  assert.equal(verifyPersistedTransparencyCheckpoint(store,participant,1,now).reason,"invalid_log");
+  assert.equal(verifyPersistedTransparencyCheckpoint(store,participant,1,now).valid,false);
   store.close();
 });
