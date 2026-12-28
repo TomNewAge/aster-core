@@ -27,7 +27,7 @@ test("peer nonce and message replay state survives reopening SQLite",()=>{
 
 test("peer HTTP endpoint rejects unsigned and malformed requests before processing",async()=>{
  const replay=new PeerReplayStore(),key=generateKeyPairSync("ed25519");
- const server=createPeerTransportServer({localParticipantId:"peer:B",store:{} as never,replayStore:replay,
+ const server=createPeerTransportServer({localParticipantId:"peer:B",store:{getPolicyWitnessSet:()=>null,getTrustedMerkleHead:()=>null,recordMerkleHeadEvent:()=>{},acceptTrustedMerkleHead:()=>{throw new Error("not expected");}} as never,replayStore:replay,
   verifyPeerSignature:(id,k,p,s)=>({valid:id==="peer:A"&&k==="key-A"&&verify(null,Buffer.from(p),key.publicKey,Buffer.from(s,"base64url"))}),
   responseKeyId:"key-B",responsePrivateKey:key.privateKey});
  await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
