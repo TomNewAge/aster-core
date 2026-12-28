@@ -63,11 +63,16 @@ export function verifyRecoveryPolicyBootstrap(
 }
 export function applyRecoveryPolicyBootstrap(
   store:{getRecoveryPolicy(participantId:string,version:string):StoredRecoveryPolicy|null;getActiveRecoveryPolicyVersion(participantId:string):string|null;
+    getPolicyWitnessSet(participantId:string,version:string):{threshold:number;witnesses:Array<{witness_id:string;public_key_pem:string}>}|null;
     initializeRecoveryPolicyHead(participantId:string,policyVersion:string,bootstrapSha256:string,activatedAt:string):{applied:boolean}},
-  bootstrap:SignedRecoveryPolicyBootstrap,now=new Date()
+  bootstrap:SignedRecoveryPolicyBootstrap,witnesses:SignedPolicyWitnessAttestation,now=new Date()
 ):{applied:boolean;bootstrapSha256:string}{
   const result=verifyRecoveryPolicyBootstrap(store,bootstrap,now);
   if(!result.valid)throw new Error("recovery policy bootstrap verification failed: "+result.reason);
-  const digest=createHash("sha256").update(serializeRecoveryPolicyBootstrap(bootstrap.statement),"utf8").digest("hex");
+  const serialized=serializeRecoveryPolicyBootstrap(bootstrap.statement);
+  const digest=createHash("sha256").update(serialized,"utf8").digest("hex");
+  const witnessResult=verifyPolicyWitnessAttestation(store,witnesses,
+    {participantId:bootstrap.statement.participant_id,subjectType:"policy_bootstrap",subjectSha256:digest},now);
+  if(!witnessResult.valid)throw new Error("policy bootstrap witness verification failed: "+witnessResult.reason);
   return {...store.initializeRecoveryPolicyHead(bootstrap.statement.participant_id,bootstrap.statement.policy_version,digest,now.toISOString()),bootstrapSha256:digest};
 }
