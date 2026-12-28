@@ -132,6 +132,31 @@ export class SqliteSyncStore {
       );
       CREATE INDEX IF NOT EXISTS idx_fep_participant_keys_status
         ON fep_participant_keys (participant_id, status);
+      CREATE TABLE IF NOT EXISTS fep_recovery_authorities (
+        participant_id TEXT NOT NULL,
+        authority_id TEXT NOT NULL,
+        public_key_pem TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
+        created_at TEXT NOT NULL,
+        revoked_at TEXT,
+        PRIMARY KEY (participant_id, authority_id)
+      );
+      CREATE TABLE IF NOT EXISTS fep_recovery_policies (
+        participant_id TEXT NOT NULL,
+        policy_version TEXT NOT NULL,
+        threshold INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (participant_id, policy_version)
+      );
+      CREATE TABLE IF NOT EXISTS fep_recovery_policy_authorities (
+        participant_id TEXT NOT NULL,
+        policy_version TEXT NOT NULL,
+        authority_id TEXT NOT NULL,
+        public_key_pem TEXT NOT NULL,
+        PRIMARY KEY (participant_id, policy_version, authority_id),
+        FOREIGN KEY (participant_id, policy_version)
+          REFERENCES fep_recovery_policies(participant_id, policy_version)
+      );
       CREATE TABLE IF NOT EXISTS fep_key_recoveries (
         recovery_id TEXT PRIMARY KEY,
         participant_id TEXT NOT NULL,
@@ -500,6 +525,63 @@ export class SqliteSyncStore {
       this.database.exec("ROLLBACK");
       throw error;
     }
+  }
+
+  registerRecoveryAuthority(participantId: string, authorityId: string, publicKeyPem: string, createdAt = new Date().toISOString()): void {
+    this.assertParticipantId(participantId);
+    if (typeof authorityId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(authorityId)) throw new TypeError("authorityId is invalid");
+    if (typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt)) || new Date(createdAt).toISOString() !== createdAt) throw new TypeError("createdAt must be canonical UTC");
+    if (typeof publicKeyPem !== "string" || publicKeyPem.length > 16_384) throw new TypeError("publicKeyPem is invalid");
+    const key = createPublicKey(publicKeyPem);
+    if (key.asymmetricKeyType !== "ed25519") throw new TypeError("only Ed25519 authority keys are supported");
+    this.database.prepare("INSERT INTO fep_recovery_authorities (participant_id,authority_id,public_key_pem,status,created_at,revoked_at) VALUES (?, ?, ?, 'active', ?, NULL)")
+      .run(participantId,authorityId,publicKeyPem,createdAt);
+  }
+
+  revokeRecoveryAuthority(participantId: string, authorityId: string, revokedAt = new Date().toISOString()): boolean {
+    this.assertParticipantId(participantId);
+    if (!Number.isFinite(Date.parse(revokedAt)) || new Date(revokedAt).toISOString() !== revokedAt) throw new TypeError("revokedAt must be canonical UTC");
+    const result = this.database.prepare("UPDATE fep_recovery_authorities SET status='revoked',revoked_at=? WHERE participant_id=? AND authority_id=? AND status='active'")
+      .run(revokedAt,participantId,authorityId);
+    return Number(result.changes) === 1;
+  }
+
+  createRecoveryPolicy(participantId: string, policyVersion: string, threshold: number, authorityIds: string[], createdAt = new Date().toISOString()): void {
+    this.assertParticipantId(participantId);
+    if (typeof policyVersion !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(policyVersion)) throw new TypeError("policyVersion is invalid");
+    if (!Array.isArray(authorityIds) || authorityIds.length === 0 || new Set(authorityIds).size !== authorityIds.length ||
+      !Number.isInteger(threshold) || threshold < 1 || threshold > authorityIds.length) throw new TypeError("policy threshold or authority set is invalid");
+    if (!Number.isFinite(Date.parse(createdAt)) || new Date(createdAt).toISOString() !== createdAt) throw new TypeError("createdAt must be canonical UTC");
+    this.database.exec("BEGIN IMMEDIATE");
+    try {
+      this.database.prepare("INSERT INTO fep_recovery_policies (participant_id,policy_version,threshold,created_at) VALUES (?, ?, ?, ?)")
+        .run(participantId,policyVersion,threshold,createdAt);
+      const insert = this.database.prepare("INSERT INTO fep_recovery_policy_authorities (participant_id,policy_version,authority_id,public_key_pem) VALUES (?, ?, ?, ?)");
+      for (const id of authorityIds) {
+        const row = this.database.prepare("SELECT public_key_pem FROM fep_recovery_authorities WHERE participant_id=? AND authority_id=? AND status='active'")
+          .get(participantId,id) as {public_key_pem:string} | undefined;
+        if (!row) throw new Error("policy authority must exist and be active: "+id);
+        insert.run(participantId,policyVersion,id,row.public_key_pem);
+      }
+      this.database.exec("COMMIT");
+    } catch (error) { this.database.exec("ROLLBACK"); throw error; }
+  }
+
+  getRecoveryPolicy(participantId: string, policyVersion: string): { threshold: number; authorities: Array<{authority_id:string;public_key_pem:string}>; createdAt: string } | null {
+    this.assertParticipantId(participantId);
+    const policy = this.database.prepare("SELECT threshold,created_at FROM fep_recovery_policies WHERE participant_id=? AND policy_version=?")
+      .get(participantId,policyVersion) as {threshold:number;created_at:string} | undefined;
+    if (!policy) return null;
+    const authorities = this.database.prepare("SELECT authority_id,public_key_pem FROM fep_recovery_policy_authorities WHERE participant_id=? AND policy_version=? ORDER BY authority_id")
+      .all(participantId,policyVersion) as Array<{authority_id:string;public_key_pem:string}>;
+    return {threshold:Number(policy.threshold),authorities,createdAt:String(policy.created_at)};
+  }
+
+  listRecoveryAuthorities(participantId: string): Array<{authorityId:string;status:"active"|"revoked";createdAt:string;revokedAt:string|null}> {
+    this.assertParticipantId(participantId);
+    const rows=this.database.prepare("SELECT authority_id,status,created_at,revoked_at FROM fep_recovery_authorities WHERE participant_id=? ORDER BY authority_id")
+      .all(participantId) as Array<Record<string,unknown>>;
+    return rows.map(row=>({authorityId:String(row.authority_id),status:row.status as "active"|"revoked",createdAt:String(row.created_at),revokedAt:row.revoked_at==null?null:String(row.revoked_at)}));
   }
 
   applyRecoveredParticipantKey(
