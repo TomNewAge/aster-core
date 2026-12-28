@@ -37,7 +37,17 @@ npm install
 npm test
 ```
 
-Tests include local TypeScript consumer fixtures, Python reference server → TypeScript consumer exchange, and TypeScript publisher client → Python reference publisher API → TypeScript read-back. The integration uses synthetic records, an isolated SQLite database, loopback HTTP and a temporary test token.
+Tests include local TypeScript consumer fixtures, shared FEP test vectors, Python reference server → TypeScript consumer exchange, and TypeScript publisher client → Python reference publisher API → TypeScript read-back. The integration uses synthetic records, an isolated SQLite database, loopback HTTP and a temporary test token.
+
+## Shared FEP test vectors
+
+The repository-level `tests/fep-vectors/` directory is the language-neutral fixture set:
+
+- `valid-records.json`: minimum valid examples for initiative, need, offer and resource.
+- `invalid-records.json`: invalid records with stable case IDs and expected validation failure categories.
+- `protocol-cases.json`: read-endpoint requests with expected HTTP statuses and, where applicable, error codes.
+
+The Python reference tests validate records against the checked-in JSON Schemas and execute the protocol cases against the HTTP server. The TypeScript tests consume the same protocol cases against the Python server and check vector-set integrity. TypeScript's record checks remain common-envelope checks; they are not a replacement for full JSON Schema validation.
 
 ## Security and conformance boundaries
 
