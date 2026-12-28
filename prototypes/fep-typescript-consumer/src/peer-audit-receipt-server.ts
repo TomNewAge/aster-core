@@ -33,7 +33,7 @@ function load(path: string): Config {
 async function main(): Promise<void> {
   const configPath = resolve(process.argv[2] ?? "");
   if (!process.argv[2]) throw new Error("usage: node peer-audit-receipt-server.js <operator-config.json>");
-  const config = load(configPath), base = resolve(configPath, "..");
+  const config = load(configPath), base = resolve(configPath, "../..");
   const file = (path: string) => requiredFile(base, path);
   const store = new SqliteSyncStore(file(config.database));
   for (const participantId of config.witnessRegistry.participantIds) {
