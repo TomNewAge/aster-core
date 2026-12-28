@@ -3,7 +3,7 @@ import { createHash, createPrivateKey, createPublicKey, sign, verify, type KeyLi
 export interface PolicyWitnessStatement {
   schema:"aster-fep-policy-witness-attestation"; version:"0.1-alpha";
   participant_id:string; witness_set_version:string;
-  subject_type:"policy_bootstrap"|"policy_transition";
+  subject_type:"policy_bootstrap"|"policy_transition"|"transparency_checkpoint";
   subject_sha256:string; issued_at:string; expires_at:string;
 }
 export interface SignedPolicyWitnessAttestation {
@@ -17,7 +17,7 @@ export function serializePolicyWitnessStatement(s:PolicyWitnessStatement):string
     s.schema!=="aster-fep-policy-witness-attestation"||s.version!=="0.1-alpha"||
     typeof s.participant_id!=="string"||!s.participant_id.trim()||
     typeof s.witness_set_version!=="string"||!/^[A-Za-z0-9._:-]{1,128}$/.test(s.witness_set_version)||
-    !["policy_bootstrap","policy_transition"].includes(s.subject_type)||!/^[a-f0-9]{64}$/.test(s.subject_sha256)||
+    !["policy_bootstrap","policy_transition","transparency_checkpoint"].includes(s.subject_type)||!/^[a-f0-9]{64}$/.test(s.subject_sha256)||
     !canonical(s.issued_at)||!canonical(s.expires_at)||Date.parse(s.expires_at)<=Date.parse(s.issued_at))
     throw new TypeError("invalid policy witness statement");
   return JSON.stringify({schema:s.schema,version:s.version,participant_id:s.participant_id,witness_set_version:s.witness_set_version,
@@ -36,7 +36,7 @@ export function signPolicyWitnessAttestation(statement:PolicyWitnessStatement,
 }
 export function verifyPolicyWitnessAttestation(
   store:{getPolicyWitnessSet(participantId:string,version:string):StoredWitnessSet|null},
-  attestation:SignedPolicyWitnessAttestation,expected:{participantId:string;subjectType:"policy_bootstrap"|"policy_transition";subjectSha256:string},
+  attestation:SignedPolicyWitnessAttestation,expected:{participantId:string;subjectType:"policy_bootstrap"|"policy_transition"|"transparency_checkpoint";subjectSha256:string},
   now=new Date()
 ):{valid:true;witnessCount:number;threshold:number}|{valid:false;reason:"invalid_statement"|"witness_set_not_found"|"subject_mismatch"|"not_yet_valid"|"expired"|"insufficient_witnesses"} {
   let payload:string;
