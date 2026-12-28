@@ -1,6 +1,6 @@
 import { createHash, createPrivateKey, createPublicKey, sign, verify, type KeyLike } from "node:crypto";
 import { digestRecoveryPolicy, type StoredRecoveryPolicy } from "./policy-governance.js";
-import { verifyPolicyWitnessAttestation, policySubjectDigest, type SignedPolicyWitnessAttestation } from "./policy-witness.js";
+import { verifyPolicyWitnessAttestation, type SignedPolicyWitnessAttestation } from "./policy-witness.js";
 
 export interface RecoveryPolicyBootstrapStatement {
   schema:"aster-fep-recovery-policy-bootstrap";
