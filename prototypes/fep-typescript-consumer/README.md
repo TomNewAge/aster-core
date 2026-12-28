@@ -517,3 +517,25 @@ a trusted out-of-band genesis ceremony: the initial authority keys and
 participant-to-key association must still be established securely. Independent
 external witnesses, distributed policy-head proofs and globally trusted time
 remain future work.
+
+
+### Independent policy witnesses (experimental)
+
+The local registry can hold independent Ed25519 witness keys and immutable,
+versioned witness-set snapshots with a configurable quorum. Revoking a witness
+prevents its inclusion in newly created sets; previously created snapshots
+retain the public keys needed to reproduce historical verification.
+
+A witness attestation binds the participant, operation kind (bootstrap or
+transition), SHA-256 digest of the exact serialized operation statement,
+witness-set version, and validity window. Verification counts distinct valid
+signatures only from the selected snapshot. The witnessed activation helpers
+require both the authority threshold proof and the independent witness quorum
+before applying a bootstrap or policy transition.
+
+Witnesses are only operationally independent if their keys and administration
+are controlled outside the participant's authority infrastructure. The local
+SQLite registry cannot establish that independence. This alpha also lacks
+external transparency logs, cross-node witness-set consensus, trusted
+timestamping, and a standard canonical JSON encoding. Witness quorum is an
+additional verification gate, not a replacement for authority approval.
