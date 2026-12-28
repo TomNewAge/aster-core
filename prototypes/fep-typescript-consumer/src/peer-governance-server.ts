@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { PeerGovernance } from "./peer-observability.js";
 import { PeerGovernanceSecurity, type PeerGovernanceCredential } from "./peer-governance-security.js";
+import type { PeerAuditTransparencyService, PeerAuditPublishedBundle } from "./peer-audit-transparency.js";
 
 export interface PeerGovernanceServerOptions {
   /** Optional bootstrap operator secret; minimum 32 UTF-8 bytes when supplied. */
@@ -16,6 +17,8 @@ export interface PeerGovernanceServerOptions {
   maxBodyBytes?: number;
   credentialTtlMs?: number;
   maxCredentials?: number;
+  /** Optional separately persisted Merkle/witness service for peer audit anchoring. */
+  auditTransparency?: PeerAuditTransparencyService;
 }
 
 const CONSOLE_HTML = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ASTER-CORE · Peer Governance</title>
@@ -26,6 +29,8 @@ const el=id=>document.getElementById(id);let token='';const esc=x=>String(x??'�
 async function api(path,method='GET',body){const r=await fetch('/peer-governance/api'+path,{method,headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'request_failed');return d}
 async function refresh(){token=el('token').value;if(!token){el('status').textContent='Enter the operator token.';return}el('status').textContent='Loading…';try{const identity=await api('/auth');el('admin-tools').hidden=identity.role!=='administrator';const [s,p,i,d,a]=await Promise.all(['/summary','/peers','/incidents','/dead-letters','/audit?limit=100'].map(x=>api(x)));el('summary').replaceChildren();Object.entries(s.summary).forEach(([k,v])=>{const x=document.createElement('div');x.innerHTML='<small></small><div class="metric"></div>';x.firstChild.textContent=k;x.lastChild.textContent=esc(v);el('summary').append(x)});el('peers').replaceChildren(table(['Peer','Health','Reasons','Pending','In flight','Delivered','Dead','Circuit'],p.peers.map(x=>[x.peerId,x.health,x.reasons.join(', '),x.metrics.pending,x.metrics.inFlight,x.metrics.delivered,x.metrics.dead,x.metrics.circuitState])));el('incidents').replaceChildren(table(['Peer','From','To','Reasons','Opened','Resolved'],i.incidents.map(x=>[x.peerId,x.from,x.to,x.reasons.join(', '),new Date(x.openedAt).toLocaleString(),x.resolvedAt?new Date(x.resolvedAt).toLocaleString():'Open'])));el('dead').replaceChildren(table(['Peer','Message','Attempts','Last error','Action'],d.items.map(x=>{const b=document.createElement('button');b.textContent='Retry';b.addEventListener('click',async()=>{if(!confirm('Requeue this message for delivery?'))return;try{await api('/dead-letters/retry','POST',{peerId:x.peerId,messageId:x.messageId});await refresh()}catch(e){el('status').textContent=e.message}});return [x.peerId,x.messageId,x.attempts,x.lastError,b]})));el('audit').replaceChildren(table(['Time','Peer','Message','Event','Detail'],a.entries.map(x=>[new Date(x.occurredAt).toLocaleString(),x.peerId,x.messageId,x.event,JSON.stringify(x.detail)])));el('status').textContent='Authenticated as '+identity.operatorId+' · '+identity.role+' · expires '+new Date(identity.expiresAt).toLocaleString()+' · refreshed '+new Date().toLocaleTimeString()}catch(e){el('status').textContent=e.message;el('status').className='error'}}el('load').addEventListener('click',refresh);el('rotate-token').addEventListener('click',async()=>{const operatorId=el('rotate-target').value.trim();if(!operatorId){el('rotated-token').textContent='Enter an operator ID.';return}if(!confirm('Revoke all active credentials for '+operatorId+' and issue one replacement token?'))return;try{const result=await api('/tokens/rotate','POST',{operatorId});el('rotated-token').textContent='NEW TOKEN — copy it now; it will not be shown again: '+result.token+' · expires '+new Date(result.expiresAt).toLocaleString();el('status').textContent='Token rotated persistently for '+operatorId+'.'}catch(e){el('status').textContent=e.message;el('status').className='error'}});el('revoke-token').addEventListener('click',async()=>{const operatorId=el('rotate-target').value.trim();if(!operatorId){el('rotated-token').textContent='Enter an operator ID.';return}if(!confirm('Revoke every active token for '+operatorId+'? This cannot be undone.'))return;try{const result=await api('/tokens/revoke','POST',{operatorId});el('rotated-token').textContent='Revoked '+result.revokedCount+' credential(s) for '+operatorId+'.';el('status').textContent='Revocation persisted.'}catch(e){el('status').textContent=e.message;el('status').className='error'}});
 </script></body></html>`;
+
+const auditTransparencyServers = new WeakMap<Server, PeerAuditTransparencyService>();
 
 function isJsonContentType(value: string | undefined): boolean { return (value ?? '').split(';', 1)[0].trim().toLowerCase() === 'application/json'; }
 function json(response: ServerResponse, status: number, value: unknown): void {
@@ -58,7 +63,7 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
     adminToken: options.adminToken, adminId: options.adminId, credentials: options.credentials,
     windowMs: options.rateLimitWindowMs, maxRequests: options.rateLimitMaxRequests,
     database: governance.store.db, credentialTtlMs: options.credentialTtlMs, maxCredentials: options.maxCredentials });
-  return createServer(async (request, response) => {
+  const server = createServer(async (request, response) => {
     response.setHeader("X-Content-Type-Options", "nosniff");
     const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
     if (path === "/peer-governance" || path === "/peer-governance/") {
@@ -95,6 +100,31 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
       if (request.method === "GET" && path === "/peer-governance/api/audit/export") {
         const bundle = governance.store.exportAuditBundle();
         return json(response, 200, bundle);
+      }
+      if (path.startsWith("/peer-governance/api/audit/transparency/")) {
+        const transparency = options.auditTransparency;
+        if (!transparency) return json(response, 503, { error: "audit_transparency_not_configured" });
+        if (request.method === "GET" && path === "/peer-governance/api/audit/transparency/status")
+          return json(response, 200, { schema: "aster-peer-audit-transparency-status", status: transparency.status() });
+        if (request.method === "GET" && path === "/peer-governance/api/audit/transparency/proof") {
+          const sequence = Number(url.searchParams.get("sequence"));
+          if (!Number.isSafeInteger(sequence) || sequence < 1) return json(response, 400, { error: "invalid_audit_sequence" });
+          return json(response, 200, { schema: "aster-peer-audit-inclusion-proof", ...transparency.getInclusionProof(sequence) });
+        }
+        if (request.method === "POST" && path === "/peer-governance/api/audit/transparency/publish") {
+          if (principal.role !== "administrator") return json(response, 403, { error: "forbidden" });
+          const publication = await transparency.publish();
+          return json(response, 200, { schema: "aster-peer-audit-merkle-publication-response", publication });
+        }
+        if (request.method === "POST" && path === "/peer-governance/api/audit/transparency/verify") {
+          if (principal.role !== "administrator") return json(response, 403, { error: "forbidden" });
+          if (!isJsonContentType(request.headers["content-type"])) return json(response, 415, { error: "application_json_required" });
+          const body = await readBody(request, maxBodyBytes) as Record<string, unknown>;
+          const allowed = ["schema", "participant_id", "checkpoint", "consistency_proof", "inclusion_proofs", "receipt"];
+          if (Object.keys(body).some(k => !allowed.includes(k))) return json(response, 400, { error: "invalid_audit_publication" });
+          const result = transparency.acceptExternalPublication(body as unknown as PeerAuditPublishedBundle);
+          return json(response, 200, { schema: "aster-peer-audit-external-receipt-verification", result });
+        }
       }
       if (request.method === "GET" && path === "/peer-governance/api/dead-letters") {
         return json(response, 200, { schema: "aster-peer-dead-letters", items: governance.deadLetters(url.searchParams.get("peerId") ?? undefined) });
@@ -136,7 +166,7 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
           { action: "dead_letter_manual_replay", operatorId: principal.operatorId, role: principal.role, tokenId: principal.tokenId }, Date.now());
         return json(response, 200, { schema: "aster-peer-dead-letter-replay", item });
       }
-      const known = ["/peer-governance/api/auth", "/peer-governance/api/summary", "/peer-governance/api/peers", "/peer-governance/api/incidents", "/peer-governance/api/audit", "/peer-governance/api/dead-letters", "/peer-governance/api/tokens/rotate", "/peer-governance/api/tokens/revoke", "/peer-governance/api/dead-letters/retry"];
+      const known = ["/peer-governance/api/auth", "/peer-governance/api/summary", "/peer-governance/api/peers", "/peer-governance/api/incidents", "/peer-governance/api/audit", "/peer-governance/api/audit/export", "/peer-governance/api/audit/transparency/status", "/peer-governance/api/audit/transparency/proof", "/peer-governance/api/audit/transparency/publish", "/peer-governance/api/audit/transparency/verify", "/peer-governance/api/dead-letters", "/peer-governance/api/tokens/rotate", "/peer-governance/api/tokens/revoke", "/peer-governance/api/dead-letters/retry"];
       return json(response, known.includes(path) ? 405 : 404, { error: known.includes(path) ? "method_not_allowed" : "not_found" });
     } catch (error) {
       const status = typeof error === "object" && error !== null && "status" in error ? Number((error as {status:number}).status) : 409;
@@ -145,10 +175,14 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
       return json(response, status >= 400 && status <= 599 ? status : 409, { error: safeCode });
     }
   }).on("listening", () => { /* host is validated by listen() caller; no implicit public bind */ });
+  if (options.auditTransparency) auditTransparencyServers.set(server, options.auditTransparency);
+  return server;
 }
 
 export async function listenPeerGovernanceServer(server: Server, options: Pick<PeerGovernanceServerOptions, "host" | "port"> = {}): Promise<{host:string;port:number}> {
   const host = options.host ?? "127.0.0.1", port = options.port ?? 0;
+  const auditTransparency = auditTransparencyServers.get(server);
+  if (auditTransparency) await auditTransparency.synchronizeOnStartup();
   await new Promise<void>((resolve, reject) => {
     const onError = (error: Error) => reject(error);
     server.once("error", onError);

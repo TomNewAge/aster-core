@@ -1004,6 +1004,40 @@ if (!result.valid) throw new Error(result.reason);
 
 The export includes all ordered entries plus a checkpoint containing the chain size, head hash and SHA-256 digest of the complete portable export payload. A verifier can validate the bundle without access to the source SQLite database. The checkpoint must then be anchored outside the database: for example, publish `{treeSize, headHash, exportDigest, exportedAt}` to a separately administered append-only transparency log, immutable/WORM object storage, or an independently controlled witness service. Retain the signed receipt and distribute the trusted head to recovery systems. On restart, provision the last trusted `headHash` through a protected deployment secret/configuration channel as `expectedAuditHeadHash`; compare the export digest when validating a retained export. Advance the trusted checkpoint only after independent verification and durable receipt of the new anchor. Do not store the only copy of the trusted head in the same SQLite file.
 
-The existing ASTER Merkle checkpoint and witness infrastructure can serve as the external anchoring layer after an explicit adapter is added; the current peer-audit export does not silently claim to be included in that separate policy transparency log. The API export is authenticated but currently not paginated; keep audit volume bounded operationally and export through a trusted channel.
+### Peer audit Merkle anchoring v1 (experimental)
+
+PeerAuditTransparencyService now connects the peer audit chain to the existing ASTER Merkle checkpoint and witness primitives without reusing the policy-event journal. Each configured peer gets a separate namespace (peer-audit:<peerId>) and a dedicated fep_peer_audit_merkle_log in the SqliteSyncStore database. Each source audit event is represented by its already-verified SHA-256 chain digest; the dedicated transparency row is then chained independently and its entry hash becomes a Merkle leaf input. Source events are appended idempotently. A transparency log ahead of the source, a mismatched audit sequence/hash, or a broken transparency chain fails closed.
+
+The service reuses createSignedMerkleCheckpoint, createMerkleConsistencyProof, createMerkleInclusionProof, verifyMerkleInclusionProof, verifyMerkleConsistencyProof and observeTrustedMerkleCheckpoint. Checkpoints are signed by the configured Ed25519 witness quorum. Publication bundles contain a complete set of inclusion proofs for the checkpointed entries plus a consistency proof from the previously trusted tree size. The existing fep_trusted_merkle_heads registry is reused with the namespaced participant ID, so rollback, same-size forks, invalid extensions and concurrent updates use the existing trusted-head controls.
+
+An independent receipt publisher is injected through PeerAuditExternalPublisher. Its publish(payload) method must durably publish the exact publication payload and return an Ed25519-signed receipt binding the publisher ID, participant namespace, publication digest, tree size and Merkle root. Its fetchLatest(participantId) method must return the latest durably published bundle. The publisher public key is pinned in service configuration; the witness public keys and threshold are provisioned in the SqliteSyncStore under the same peer-audit namespace. The service verifies the external receipt signature and digest before accepting a publication. The repository provides this transport contract and test publisher; a deployment must supply its independently operated receipt service/adapter. The mock test publisher is not an external production witness.
+
+Example setup (the witness set and publisher key must be provisioned independently before starting the API):
+
+```ts
+const auditTransparency = new PeerAuditTransparencyService(peerReliabilityStore, merkleStore, {
+  peerId: "peer:community-a",
+  witnessSetVersion: "audit-witness-v1",
+  witnesses: [{ witness_id: "audit-w1", private_key: witnessPrivateKey }],
+  publisherId: "aster-external-receipt-service",
+  publisherPublicKeyPem: pinnedPublisherPublicKey,
+  publisher: independentReceiptPublisher
+});
+const server = createPeerGovernanceServer(governance, {
+  operatorToken, adminToken, auditTransparency
+});
+// listenPeerGovernanceServer awaits external receipt synchronization before binding.
+await listenPeerGovernanceServer(server);
+```
+
+Authenticated operator API:
+- GET /peer-governance/api/audit/transparency/status — peer-scoped source/log counts and trusted head.
+- GET /peer-governance/api/audit/transparency/proof?sequence=1 — inclusion proof, signed checkpoint and external receipt for an anchored audit sequence.
+- POST /peer-governance/api/audit/transparency/publish — administrator-only publication to the configured external receipt service.
+- POST /peer-governance/api/audit/transparency/verify — administrator-only verification and acceptance of a received external publication.
+
+At server listen time, startup synchronization first verifies and catches up the source audit events, fetches the latest bundle from the independent publisher, validates its signed checkpoint, receipt, complete inclusion-proof set and local Merkle prefix, then advances the persisted trusted head using the consistency proof. If a previously trusted head exists but the external receipt service is unavailable, startup fails closed. If the external publisher has a newer checkpoint than the locally held trusted head, it is accepted only with a valid append-only consistency proof. Loss of the local trusted-head database followed by receipt of a non-genesis checkpoint currently requires offline recovery/re-establishment of the trust anchor; it is not silently treated as a fresh TOFU event.
+
+The service currently materializes full audit exports and complete inclusion-proof sets in memory. It is an experimental single-host SQLite adapter; it does not yet provide batching, streaming proofs, a production HTTP publisher implementation, witness gossip, independent key rotation automation or multi-region consensus. Keep private witness keys outside SQLite and outside the API process where practical (for example, through an HSM-backed signer adapter). A signed checkpoint proves a committed tree state, not the truth of the underlying audit event. The independent receipt service and its storage must be operated separately from the peer's SQLite databases for the external anchor to provide meaningful rollback and split-view detection.
 
 Security boundary: a local hash chain is tamper-evident, not tamper-proof. An attacker who can rewrite the complete database can recompute every hash. Deleting the final rows and restoring an older database snapshot is indistinguishable from a legitimate older state unless an independently held checkpoint is checked. A local administrator can also alter the database and its local metadata. External anchoring, independent witnesses, protected checkpoint distribution, encrypted backups and monitoring for divergent heads are required to detect rollback or split views. Hashes provide integrity, not confidentiality or proof that an event was truthful. The migration establishes a cryptographic baseline for pre-existing rows; it cannot prove that legacy history was not altered before migration. This remains an experimental single-host SQLite implementation, not a production audit ledger or a consensus service.
