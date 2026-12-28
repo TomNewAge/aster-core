@@ -134,6 +134,10 @@ export class SqliteSyncStore {
         updated_at TEXT NOT NULL
       );
     `);
+    const recordColumns = this.database.prepare("PRAGMA table_info(fep_local_records)").all() as Array<{ name: string }>;
+    if (!recordColumns.some(column => column.name === "source_operation")) this.database.exec("ALTER TABLE fep_local_records ADD COLUMN source_operation TEXT NOT NULL DEFAULT 'upsert'");
+    if (!recordColumns.some(column => column.name === "observed_at")) this.database.exec("ALTER TABLE fep_local_records ADD COLUMN observed_at TEXT NOT NULL DEFAULT ''");
+    if (!recordColumns.some(column => column.name === "content_sha256")) this.database.exec("ALTER TABLE fep_local_records ADD COLUMN content_sha256 TEXT");
     // Backward-compatible migration for databases created before result tracking.
     const eventColumns = this.database.prepare("PRAGMA table_info(fep_applied_events)").all() as Array<{ name: string }>;
     if (!eventColumns.some(column => column.name === "result")) {
@@ -423,7 +427,7 @@ export class SqliteSyncStore {
     };
   }
 
-  upsert(participantId: string, key: string, record: HumanityRecord, change: FepChange): boolean {
+  upsert(participantId: string, key: string, record: HumanityRecord, change: FepChange, observedAt = new Date().toISOString()): boolean {
     this.assertParticipantId(participantId);
     const revision = record.revision ?? change.revision;
     const existing = this.readVersion(participantId, key);
@@ -445,7 +449,7 @@ export class SqliteSyncStore {
     return true;
   }
 
-  remove(participantId: string, key: string, reason: "withdrawn" | "removed", change: FepChange): boolean {
+  remove(participantId: string, key: string, reason: "withdrawn" | "removed", change: FepChange, observedAt = new Date().toISOString()): boolean {
     this.assertParticipantId(participantId);
     const existing = this.readVersion(participantId, key);
     if (existing && (existing.last_change_sequence > change.sequence || existing.revision > change.revision)) return false;
