@@ -1,4 +1,5 @@
 import { createHash, createPrivateKey, createPublicKey, sign as signBytes, verify as verifyBytes, type KeyLike } from "node:crypto";
+import { verifyPolicyWitnessAttestation, type SignedPolicyWitnessAttestation } from "./policy-witness.js";
 
 export interface PolicyAuthority { authority_id: string; public_key_pem: string }
 export interface StoredRecoveryPolicy { threshold: number; authorities: PolicyAuthority[]; createdAt: string }
