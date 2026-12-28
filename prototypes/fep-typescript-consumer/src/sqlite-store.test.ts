@@ -170,3 +170,48 @@ test("rejects non-Ed25519 participant keys", () => {
   assert.throws(() => store.registerParticipantKey("https://participant.example", "rsa-key", pem), /Ed25519/);
   store.close();
 });
+
+
+test("records participant key lifecycle and verifies historical signatures at signing time", () => {
+  const store = new SqliteSyncStore();
+  const participantId = "https://participant.example";
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const payload = "historical signed payload";
+  const signature = sign(null, Buffer.from(payload, "utf8"), privateKey).toString("base64url");
+  store.registerParticipantKey(participantId, "key-old", pem, "2026-01-01T00:00:00.000Z");
+
+  assert.deepEqual(store.verifyParticipantSignatureAt(participantId, "key-old", payload, signature,
+    "2026-06-01T00:00:00.000Z"), { valid: true, reason: "valid" });
+  assert.equal(store.revokeParticipantKey(participantId, "key-old", "2026-12-01T00:00:00.000Z", "compromised"), true);
+  assert.deepEqual(store.verifyParticipantSignatureAt(participantId, "key-old", payload, signature,
+    "2026-06-01T00:00:00.000Z"), { valid: true, reason: "valid" });
+  assert.deepEqual(store.verifyParticipantSignatureAt(participantId, "key-old", payload, signature,
+    "2026-12-01T00:00:00.000Z"), { valid: false, reason: "key_not_valid_at_signing_time" });
+  assert.deepEqual(store.listParticipantKeyEvents(participantId).map(item => [item.action, item.reason]), [
+    ["revoked", "compromised"], ["registered", null]
+  ]);
+  store.close();
+});
+
+test("rotates participant keys atomically and preserves lifecycle history", () => {
+  const store = new SqliteSyncStore();
+  const participantId = "https://participant.example";
+  const oldPair = generateKeyPairSync("ed25519");
+  const newPair = generateKeyPairSync("ed25519");
+  const oldPem = oldPair.publicKey.export({ type: "spki", format: "pem" }).toString();
+  const newPem = newPair.publicKey.export({ type: "spki", format: "pem" }).toString();
+  store.registerParticipantKey(participantId, "key-old", oldPem, "2026-01-01T00:00:00.000Z");
+  store.rotateParticipantKey(participantId, "key-old", "key-new", newPem,
+    "2026-12-29T00:00:00.000Z", "scheduled_rotation");
+
+  assert.deepEqual(store.listParticipantKeys(participantId).map(key => [key.keyId, key.status]), [
+    ["key-new", "active"], ["key-old", "revoked"]
+  ]);
+  assert.deepEqual(store.listParticipantKeyEvents(participantId).slice(0, 2).map(item => [item.keyId, item.action]), [
+    ["key-new", "rotation_in"], ["key-old", "rotation_out"]
+  ]);
+  assert.throws(() => store.rotateParticipantKey(participantId, "missing", "key-third", newPem), /must exist and be active/);
+  assert.equal(store.listParticipantKeys(participantId).length, 2);
+  store.close();
+});
