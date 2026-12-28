@@ -121,7 +121,7 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
           revokedCount: revoked.revokedCount, revokedAt: revoked.revokedAt });
       }
       if (request.method === "POST" && path === "/peer-governance/api/dead-letters/retry") {
-        if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) return json(response, 415, { error: "application_json_required" });
+        if (!isJsonContentType(request.headers["content-type"])) return json(response, 415, { error: "application_json_required" });
         const body = await readBody(request, maxBodyBytes) as Record<string, unknown>;
         if (typeof body.peerId !== "string" || !body.peerId.trim() || body.peerId.length > 256 ||
             typeof body.messageId !== "string" || !body.messageId.trim() || body.messageId.length > 256 ||
