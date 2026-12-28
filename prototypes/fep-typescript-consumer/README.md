@@ -735,3 +735,29 @@ checkpoint root. Inclusion proves membership under that signed root, not
 that the root is the latest or globally consistent view. Merkle consistency
 proofs, durable trusted-head management, external root publication and
 fork-resolution remain open work.
+
+
+### Merkle consistency proofs (experimental)
+
+The Merkle transparency module now creates and verifies append-only
+consistency proofs between two tree sizes. `createMerkleConsistencyProof`
+accepts the complete newer ordered entry-hash list and an older prefix size;
+it returns the old and new tree sizes plus the compact proof hashes.
+`verifyMerkleConsistencyProof` accepts that proof and the independently
+trusted old and claimed new Merkle roots. It reconstructs both roots using
+the RFC-6962-style tree split and the module's domain-separated SHA-256
+leaf/node hashing, and rejects a proof unless both roots match.
+
+The test suite checks every old/new size pair across tree sizes 1 through 40,
+including uneven trees and equal-size trees. Negative cases cover altered
+proof hashes, wrong old/new roots, invalid sizes, malformed digests and
+non-empty proofs for equal-size trees.
+
+A successful consistency proof means the newer tree is an append-only
+extension of the older tree under the supplied roots. It does not prove that
+the newer root is the globally latest root, that all participants have seen
+it, or that a witness quorum is honest. Those properties require trusted
+checkpoint distribution, witness operations and cross-node fork monitoring.
+The current API is a standalone cryptographic primitive; automatic inclusion
+in signed checkpoint exchange and durable trusted-head advancement remain
+integration work.
