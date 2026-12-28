@@ -1,11 +1,12 @@
 import {
-  peerAuditPublicationDigest, verifyPeerAuditExternalReceipt, type PeerAuditExternalPublisher, type PeerAuditExternalReceipt,
-  type PeerAuditPublicationPayload, type PeerAuditPublishedBundle
+  peerAuditPublicationDigest, verifyPeerAuditExternalReceipt, type PeerAuditExternalPublisher,
+  type PeerAuditExternalReceipt, type PeerAuditPublicationPayload, type PeerAuditPublishedBundle
 } from "./peer-audit-transparency.js";
 
 export interface QuorumPublisherMember {
   id: string;
   publisher: PeerAuditExternalPublisher;
+  receiptPublicKeyPem: string;
 }
 export interface QuorumPeerAuditExternalPublisherOptions {
   members: QuorumPublisherMember[];
@@ -14,10 +15,9 @@ export interface QuorumPeerAuditExternalPublisherOptions {
 }
 
 /**
- * Fans out each checkpoint to independently operated receipt services.
- * A write is successful only when the configured quorum and the pinned
- * primary both persist it. Reads compare every available head and fail closed
- * on any disagreement (including null-vs-present).
+ * Fans out each checkpoint to independent receipt operators. Writes require
+ * both the configured acknowledgement threshold and the pinned primary.
+ * Reads require quorum, validate every Ed25519 receipt, and compare exact heads.
  */
 export class QuorumPeerAuditExternalPublisher implements PeerAuditExternalPublisher {
   private readonly members: QuorumPublisherMember[];
@@ -27,7 +27,8 @@ export class QuorumPeerAuditExternalPublisher implements PeerAuditExternalPublis
   constructor(options: QuorumPeerAuditExternalPublisherOptions) {
     if (!Array.isArray(options.members) || options.members.length < 2 ||
         new Set(options.members.map(m => m.id)).size !== options.members.length ||
-        options.members.some(m => !/^[A-Za-z0-9._:-]{1,128}$/.test(m.id) || !m.publisher || typeof m.receiptPublicKeyPem !== "string" || !m.receiptPublicKeyPem.includes("PUBLIC KEY")) ||
+        options.members.some(m => !/^[A-Za-z0-9._:-]{1,128}$/.test(m.id) || !m.publisher ||
+          typeof m.receiptPublicKeyPem !== "string" || !m.receiptPublicKeyPem.includes("PUBLIC KEY")) ||
         !Number.isSafeInteger(options.quorum) || options.quorum < 2 || options.quorum > options.members.length)
       throw new TypeError("independent receipt quorum configuration is invalid");
     this.members = [...options.members];
@@ -48,11 +49,12 @@ export class QuorumPeerAuditExternalPublisher implements PeerAuditExternalPublis
         " durable acknowledgements; primary receipt " + (primary ? "available" : "missing"));
     for (const result of successes) {
       const statement = result.receipt.statement;
-      if (!verifyPeerAuditExternalReceipt(payload, result.receipt, result.member.id, result.member.receiptPublicKeyPem) ||\n          statement.publisher_id !== result.member.id || statement.participant_id !== payload.participant_id ||
+      if (!verifyPeerAuditExternalReceipt(payload, result.receipt, result.member.id, result.member.receiptPublicKeyPem) ||
+          statement.publisher_id !== result.member.id || statement.participant_id !== payload.participant_id ||
           statement.publication_sha256 !== peerAuditPublicationDigest(payload) ||
           statement.tree_size !== payload.checkpoint.statement.tree_size ||
           statement.merkle_root !== payload.checkpoint.statement.merkle_root)
-        throw new Error("independent receipt member acknowledged a different checkpoint");
+        throw new Error("independent receipt member acknowledged an invalid or different checkpoint");
     }
     return primary.receipt;
   }
@@ -70,8 +72,9 @@ export class QuorumPeerAuditExternalPublisher implements PeerAuditExternalPublis
     const referenceDigest = reference ? peerAuditPublicationDigest(reference) : null;
     for (const result of successes) {
       const candidate = result.bundle;
-      if (candidate && candidate.receipt.statement.publisher_id !== result.member.id)
-        throw new Error("receipt operator identity mismatch during quorum read");
+      if (candidate && !verifyPeerAuditExternalReceipt(candidate, candidate.receipt,
+          result.member.id, result.member.receiptPublicKeyPem))
+        throw new Error("receipt signature or operator identity invalid during quorum read");
       const candidateDigest = candidate ? peerAuditPublicationDigest(candidate) : null;
       if (candidateDigest !== referenceDigest ||
           candidate?.checkpoint.statement.tree_size !== reference?.checkpoint.statement.tree_size ||
