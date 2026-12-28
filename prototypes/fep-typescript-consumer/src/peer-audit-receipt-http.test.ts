@@ -94,9 +94,10 @@ test("mTLS receipt service persists, signs, deduplicates and rejects replay/spli
     const restarted = new HttpPeerAuditExternalPublisher({ baseUrl: `https://127.0.0.1:${restartedPort}`, publisherId,
       bearerToken: token, ca: keys.ca, cert: keys.clientCert, key: keys.clientKey, timeoutMs: 1500, maxAttempts: 1 });
     assert.equal((await restarted.fetchLatest(participant))?.checkpoint.statement.tree_size, 2);
-    const badClient = new HttpPeerAuditExternalPublisher({ baseUrl: `https://127.0.0.1:${restartedPort}`, publisherId,
-      bearerToken: token, ca: keys.ca, cert: keys.clientCert, key: keys.clientKey, timeoutMs: 1500, maxAttempts: 1 });
-    await assert.rejects(() => badClient.fetchLatest("peer-audit:unknown"));
+    assert.equal(await restarted.fetchLatest("peer-audit:unknown"), null);
+    const unreachable = new HttpPeerAuditExternalPublisher({ baseUrl: "https://127.0.0.1:1", publisherId,
+      bearerToken: token, ca: keys.ca, cert: keys.clientCert, key: keys.clientKey, timeoutMs: 300, maxAttempts: 1 });
+    await assert.rejects(() => unreachable.fetchLatest(participant));
   } finally {
     await new Promise<void>(resolve => server.close(() => resolve()));
     source.close(); merkle.close(); rmSync(dir, { recursive: true, force: true });
