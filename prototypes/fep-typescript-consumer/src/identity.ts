@@ -84,7 +84,7 @@ export function verifyParticipantIdentityStatement(
   if (now.getTime() < Date.parse(statement.issued_at)) return { valid: false, reason: "not_yet_valid" };
   if (now.getTime() >= Date.parse(statement.expires_at)) return { valid: false, reason: "expired" };
   const result = store.verifyParticipantSignature(statement.participant_id, statement.key_id, payload, signatureBase64Url);
-  return result.valid
+  return result.valid === true
     ? { valid: true, reason: "valid", participantId: statement.participant_id, keyId: statement.key_id }
     : { valid: false, reason: result.reason };
 }
