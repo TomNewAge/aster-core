@@ -322,9 +322,10 @@ def make_handler(store: RecordStore, participant_id: str, participant_name: str,
             next_cursor = None
             if has_more and rows:
                 next_cursor = base64.urlsafe_b64encode(str(rows[-1]["sequence"]).encode("ascii")).decode("ascii").rstrip("=")
+            checkpoint_sequence = rows[-1]["sequence"] if rows else after_sequence
+            checkpoint = base64.urlsafe_b64encode(str(checkpoint_sequence).encode("ascii")).decode("ascii").rstrip("=")
             self.send_json(200, {"protocol": "aster-fep", "protocol_version": "0.1",
-                                 "items": items, "next_cursor": next_cursor,
-                                 "checkpoint": rows[-1]["sequence"] if rows else after_sequence},
+                                 "items": items, "next_cursor": next_cursor, "checkpoint": checkpoint},
                            {"Cache-Control": "no-store"})
         def is_not_modified(self, etag: str, last_modified: str) -> bool:
             supplied_etags = self.headers.get("If-None-Match")
