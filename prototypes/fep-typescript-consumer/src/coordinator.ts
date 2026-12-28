@@ -1,6 +1,7 @@
 import type { FepClient } from "./client.js";
 import { synchronizeChanges, type SyncResult } from "./sync.js";
 import type { ParticipantHealth, SqliteSyncStore } from "./sqlite-store.js";
+import { buildFederationDiagnostics, type FederationDiagnostics, type ObservabilityOptions } from "./observability.js";
 
 export type SyncClient = Pick<FepClient, "listChanges" | "getRecord">;
 
@@ -56,6 +57,16 @@ export class SyncCoordinator {
 
   listHealth(): ParticipantHealth[] {
     return this.listParticipants().map((id) => this.store.getHealth(id));
+  }
+
+  getDiagnostics(options: ObservabilityOptions = {}): FederationDiagnostics {
+    const participantIds = this.listParticipants();
+    const health = participantIds.map((id) => this.store.getHealth(id));
+    return buildFederationDiagnostics(participantIds, health, options);
+  }
+
+  exportDiagnostics(options: ObservabilityOptions = {}): string {
+    return JSON.stringify(this.getDiagnostics(options), null, 2);
   }
 
   async synchronizeParticipant(participantId: string, options: CoordinatorOptions = {}): Promise<ParticipantSyncResult> {
