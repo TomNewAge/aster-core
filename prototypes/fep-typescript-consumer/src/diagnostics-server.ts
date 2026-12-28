@@ -6,7 +6,7 @@ export interface DiagnosticsServerOptions {
   host?: "127.0.0.1" | "::1" | "localhost";
 }
 
-const ROUTES = new Set(["/healthz", "/diagnostics", "/participants", "/history"]);
+const ROUTES = new Set(["/healthz", "/diagnostics", "/participants", "/history", "/metrics"]);
 
 /**
  * Read-only local diagnostics HTTP server. It deliberately binds only to a
@@ -47,6 +47,19 @@ export function createDiagnosticsServer(
     if (pathname === "/participants") {
       response.writeHead(200);
       response.end(JSON.stringify({ participants: coordinator.listHealth() }));
+      return;
+    }
+    if (pathname === "/metrics") {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const since = url.searchParams.get("since") ?? undefined;
+      try {
+        response.writeHead(200);
+        response.end(JSON.stringify({ schema: "aster-fep-sync-metrics", version: "0.1-alpha",
+          ...coordinator.getSyncMetrics(since) }));
+      } catch {
+        response.writeHead(400);
+        response.end(JSON.stringify({ error: "invalid_since" }));
+      }
       return;
     }
     if (pathname === "/history") {
