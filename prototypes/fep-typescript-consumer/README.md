@@ -929,3 +929,49 @@ governance.retryDeadLetter(dead[0].peerId, dead[0].messageId);
 ```
 
 Tests cover silent and degraded classification, aggregate metrics, incident creation and recovery, durable retry/circuit/delivery audit events, and operator-triggered dead-letter replay. This remains an experimental single-host SQLite governance layer, not a distributed monitoring service or a consensus-based health oracle.
+
+
+### Peer governance API and operator console (experimental)
+
+`src/peer-governance-server.ts` exposes the peer governance store through a separate authenticated HTTP service and a small browser console.
+
+Start the service with an explicitly provisioned operator secret (at least 32 UTF-8 bytes):
+
+```ts
+import { PeerGovernance } from "./peer-observability.js";
+import { createPeerGovernanceServer, listenPeerGovernanceServer } from "./peer-governance-server.js";
+
+const governance = new PeerGovernance(store, { reliability });
+const server = createPeerGovernanceServer(governance, {
+  operatorToken: process.env.ASTER_PEER_OPERATOR_TOKEN!
+});
+const address = await listenPeerGovernanceServer(server, { host: "127.0.0.1", port: 8787 });
+console.log(`Peer console: http://${address.host}:${address.port}/peer-governance`);
+```
+
+The token must come from a secret manager or protected process environment; do not commit it, put it in a URL, or embed it in static HTML. The console asks the operator to enter it and keeps it in page memory only. Use HTTPS and a secure access gateway before exposing the service beyond loopback.
+
+Authenticated routes require `Authorization: Bearer <operator-token>`:
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | `/peer-governance/api/summary` | Aggregate health and queue totals |
+| GET | `/peer-governance/api/peers` | Per-peer health, reasons and circuit metrics |
+| GET | `/peer-governance/api/incidents?peerId=...` | Incident history |
+| GET | `/peer-governance/api/audit?peerId=...&limit=100` | Audited reliability and operator decisions |
+| GET | `/peer-governance/api/dead-letters?peerId=...` | Dead-letter queue |
+| POST | `/peer-governance/api/dead-letters/retry` | Manually requeue one dead letter |
+| GET | `/peer-governance` | Browser operator console |
+
+The retry endpoint accepts exactly `{"peerId":"...","messageId":"..."}` as JSON. It rejects unauthenticated calls, weak server tokens, non-JSON bodies, extra fields, oversized bodies and invalid identifiers. Replay is a state transition, not direct delivery: the item returns to pending and is processed through the existing retry and circuit-breaker path. Each accepted replay creates a durable audit record.
+
+Security properties and boundaries:
+
+- The API compares bearer tokens using constant-time comparison after checking equal byte length. It returns no governance data before authentication. The console HTML itself is public but contains no data or secret.
+- The server binds to loopback by default. Keep it on loopback unless a separately secured reverse proxy, TLS termination, network policy and operator identity/access controls are in place.
+- Responses disable caching and set `nosniff`, `no-referrer` and anti-framing headers. The console uses DOM text nodes for returned data rather than injecting peer-controlled strings as HTML.
+- Request bodies are bounded (4 KiB default, configurable up to 64 KiB); audit limits are bounded to 1,000 entries. The API does not provide user accounts, token rotation, role separation, remote identity federation, per-operator attribution, rate limiting, or distributed authorization.
+- A bearer token is a shared secret: anyone holding it has operator access, including the ability to requeue dead letters. Protect it as a credential, rotate it out of band and keep access logs outside this service.
+- The console is a lightweight operational view, not a production-grade SIEM or multi-tenant control plane. Health remains based on local queue/audit observations, the SQLite audit log is not externally tamper-proof, and circuit-breaker state remains process-local.
+
+The HTTP tests cover missing and incorrect credentials, authenticated read routes, manual replay and audit evidence, content-type and body validation, query bounds, console response headers and weak-token rejection.
