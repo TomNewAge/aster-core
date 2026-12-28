@@ -10,6 +10,7 @@ export interface KeyRecoveryStatement {
   schema: "aster-fep-key-recovery";
   version: "0.1-alpha";
   participant_id: string;
+  policy_version: string;
   old_key_id: string;
   new_key_id: string;
   new_public_key_sha256: string;
@@ -28,7 +29,7 @@ export type RecoveryVerification =
   | { valid: true; reason: "valid"; participantId: string; oldKeyId: string; newKeyId: string; validAuthorityCount: number; threshold: number }
   | { valid: false; reason: "invalid_statement" | "invalid_policy" | "not_yet_valid" | "not_yet_effective" | "expired" | "key_digest_mismatch" | "new_key_proof_invalid" | "insufficient_authorities" };
 
-const FIELDS = ["schema","version","participant_id","old_key_id","new_key_id","new_public_key_sha256","issued_at","effective_at","expires_at","reason"];
+const FIELDS = ["schema","version","participant_id","policy_version","old_key_id","new_key_id","new_public_key_sha256","issued_at","effective_at","expires_at","reason"];
 function canonicalTime(field: string, value: unknown): asserts value is string {
   if (typeof value !== "string" || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value) {
     throw new TypeError(field + " must be a canonical ISO-8601 UTC timestamp");
@@ -48,6 +49,7 @@ export function serializeKeyRecoveryStatement(s: KeyRecoveryStatement): string {
   if (Object.keys(s).length !== FIELDS.length || FIELDS.some(f => !Object.hasOwn(s, f))) throw new TypeError("recovery statement has missing or unknown fields");
   if (s.schema !== "aster-fep-key-recovery" || s.version !== "0.1-alpha") throw new TypeError("unsupported recovery schema or version");
   if (typeof s.participant_id !== "string" || !s.participant_id.trim()) throw new TypeError("participant_id must be non-empty");
+  if (typeof s.policy_version !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(s.policy_version)) throw new TypeError("policy_version is invalid");
   for (const [field,value] of [["old_key_id",s.old_key_id],["new_key_id",s.new_key_id]] as const) {
     if (typeof value !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(value)) throw new TypeError(field + " is invalid");
   }
@@ -56,7 +58,7 @@ export function serializeKeyRecoveryStatement(s: KeyRecoveryStatement): string {
   canonicalTime("issued_at",s.issued_at); canonicalTime("effective_at",s.effective_at); canonicalTime("expires_at",s.expires_at);
   if (Date.parse(s.effective_at) < Date.parse(s.issued_at) || Date.parse(s.expires_at) <= Date.parse(s.issued_at)) throw new TypeError("invalid recovery time window");
   if (!["lost_key","suspected_compromise","unavailable_signer"].includes(s.reason)) throw new TypeError("unsupported recovery reason");
-  return JSON.stringify({schema:s.schema,version:s.version,participant_id:s.participant_id,old_key_id:s.old_key_id,new_key_id:s.new_key_id,
+  return JSON.stringify({schema:s.schema,version:s.version,participant_id:s.participant_id,policy_version:s.policy_version,old_key_id:s.old_key_id,new_key_id:s.new_key_id,
     new_public_key_sha256:s.new_public_key_sha256,issued_at:s.issued_at,effective_at:s.effective_at,expires_at:s.expires_at,reason:s.reason});
 }
 export function signKeyRecoveryStatement(statement: KeyRecoveryStatement, newPrivateKey: KeyLike | string,
@@ -126,4 +128,16 @@ export function applyVerifiedKeyRecovery(
   const recoveryId = createHash("sha256").update("ASTER-FEP-RECOVERY\\0"+payload,"utf8").digest("hex");
   return store.applyRecoveredParticipantKey(recoveryId,recovery.statement.participant_id,recovery.statement.old_key_id,
     recovery.statement.new_key_id,newPublicKeyPem,statementSha256,recovery.statement.effective_at,recovery.statement.reason);
+}
+
+/** Resolve the immutable participant policy snapshot referenced by the statement. */
+export function verifyKeyRecoveryFromRegistry(
+  store: { getRecoveryPolicy(participantId:string,policyVersion:string): RecoveryPolicy | null },
+  recovery: SignedKeyRecovery,
+  newPublicKeyPem: string,
+  now = new Date()
+): RecoveryVerification {
+  const policy = store.getRecoveryPolicy(recovery.statement.participant_id,recovery.statement.policy_version);
+  if (!policy) return {valid:false,reason:"invalid_policy"};
+  return verifyKeyRecovery(recovery,newPublicKeyPem,policy,now);
 }
