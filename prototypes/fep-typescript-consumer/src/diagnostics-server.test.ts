@@ -21,6 +21,13 @@ test("serves local health, participant and federation diagnostic endpoints", asy
   const address = await listenDiagnosticsServer(server);
   const base = `http://${address.host}:${address.port}`;
   try {
+    const monitor = await fetch(`${base}/monitor`);
+    assert.equal(monitor.status, 200);
+    assert.match(monitor.headers.get("content-type") ?? "", /text\/html/);
+    const monitorHtml = await monitor.text();
+    assert.match(monitorHtml, /Federation Monitor/);
+    assert.match(monitorHtml, /auto-refresh every 30 seconds/);
+
     const health = await fetch(`${base}/healthz`);
     assert.equal(health.status, 200);
     assert.equal((await health.json() as { status: string }).status, "ok");
