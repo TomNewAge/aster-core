@@ -120,6 +120,14 @@ export class SqliteSyncStore {
       );
       CREATE INDEX IF NOT EXISTS idx_fep_applied_events_participant_time
         ON fep_applied_events (participant_id, id DESC);
+      CREATE TABLE IF NOT EXISTS fep_provenance_checks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        participant_id TEXT NOT NULL,
+        checked_at TEXT NOT NULL,
+        report_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_fep_provenance_checks_participant_time
+        ON fep_provenance_checks (participant_id, id DESC);
       CREATE TABLE IF NOT EXISTS fep_integrity_audits (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         participant_id TEXT NOT NULL,
@@ -387,6 +395,27 @@ export class SqliteSyncStore {
     return { participantId, checked: rows.length, verified: findings.filter(item => item.status === "verified").length,
       mismatches: findings.filter(item => item.status === "digest_mismatch" || item.status === "tombstone_digest_present").length,
       legacyWithoutDigest: findings.filter(item => item.status === "missing_digest").length, findings };
+  }
+
+
+  saveProvenanceCheck(participantId: string, checkedAt = new Date().toISOString()): {
+    id: number; checkedAt: string; report: ReturnType<SqliteSyncStore["verifyProjectionProvenance"]>;
+  } {
+    const report = this.verifyProjectionProvenance(participantId);
+    const result = this.database.prepare("INSERT INTO fep_provenance_checks (participant_id, checked_at, report_json) VALUES (?, ?, ?)")
+      .run(participantId, checkedAt, JSON.stringify(report));
+    return { id: Number(result.lastInsertRowid), checkedAt, report };
+  }
+
+  listProvenanceChecks(participantId: string, limit = 50): Array<{
+    id: number; checkedAt: string; report: ReturnType<SqliteSyncStore["verifyProjectionProvenance"]>;
+  }> {
+    this.assertParticipantId(participantId);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new RangeError("provenance check limit must be between 1 and 500");
+    const rows = this.database.prepare("SELECT id, checked_at, report_json FROM fep_provenance_checks WHERE participant_id = ? ORDER BY id DESC LIMIT ?")
+      .all(participantId, limit) as Array<{ id: number; checked_at: string; report_json: string }>;
+    return rows.map(row => ({ id: Number(row.id), checkedAt: String(row.checked_at),
+      report: JSON.parse(row.report_json) as ReturnType<SqliteSyncStore["verifyProjectionProvenance"]> }));
   }
 
   saveIntegrityAudit(participantId: string, auditedAt = new Date().toISOString()): {
