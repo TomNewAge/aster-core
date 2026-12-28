@@ -1,4 +1,5 @@
 import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import type { FepChange, HumanityRecord } from "./client.js";
 import { SqliteSyncStore } from "./sqlite-store.js";
@@ -70,5 +71,24 @@ test("returns false when stale operations are rejected by revision or sequence g
   assert.equal(store.remove("https://participant.example", "need-alpha", "withdrawn", event(7, 3, "withdrawn")), false);
   assert.equal(store.upsert("https://participant.example", "need-alpha", { ...record, revision: 1 }, event(9, 1)), false);
   assert.equal(store.getRecord("https://participant.example", "need-alpha")?.lastChangeSequence, 8);
+  store.close();
+});
+
+
+test("migrates an existing applied-event table and preserves legacy rows", () => {
+  const database = new DatabaseSync(":memory:");
+  database.exec(`CREATE TABLE fep_applied_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, participant_id TEXT NOT NULL, sequence INTEGER NOT NULL,
+    record_key TEXT NOT NULL, record_id TEXT NOT NULL, record_type TEXT NOT NULL,
+    operation TEXT NOT NULL, applied_as TEXT NOT NULL, revision INTEGER NOT NULL,
+    updated_at TEXT NOT NULL, observed_at TEXT NOT NULL, UNIQUE (participant_id, sequence)
+  )`);
+  database.prepare(`INSERT INTO fep_applied_events
+    (participant_id, sequence, record_key, record_id, record_type, operation, applied_as, revision, updated_at, observed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run("https://participant.example", 1, "need-alpha", record.id, "need", "upsert", "upsert", 2, record.updated_at, record.updated_at);
+  const store = new SqliteSyncStore(database);
+  const rows = store.listAppliedEvents("https://participant.example");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].result, "applied");
   store.close();
 });
