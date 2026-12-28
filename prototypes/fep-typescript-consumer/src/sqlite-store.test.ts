@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import type { FepChange, HumanityRecord } from "./client.js";
+import { SqliteSyncStore } from "./sqlite-store.js";
+
+const record: HumanityRecord = {
+  schema_version: "0.1", id: "https://participant.example/records/need/alpha", type: "need",
+  publisher: { id: "https://participant.example", name: "Participant" },
+  title: "Community garden tools", summary: "Tools requested by a local group",
+  status: "active", visibility: "public", revision: 2, updated_at: "2026-12-28T00:00:00Z"
+};
+
+function event(sequence: number, revision: number, operation: FepChange["operation"] = "upsert"): FepChange {
+  return {
+    sequence, key: "need-alpha", id: record.id, type: "need", operation, revision,
+    updated_at: "2026-12-28T00:00:00Z"
+  };
+}
+
+test("stores participant-scoped records and checkpoints", () => {
+  const store = new SqliteSyncStore();
+  const target = store.targetFor("https://participant.example");
+  target.upsert("need-alpha", record, event(1, 2));
+  store.saveCheckpoint("https://participant.example", "opaque-checkpoint-1");
+
+  assert.equal(store.getCheckpoint("https://participant.example"), "opaque-checkpoint-1");
+  assert.equal(store.getRecord("https://participant.example", "need-alpha")?.record?.title, record.title);
+  assert.equal(store.getRecord("https://other.example", "need-alpha"), null);
+  assert.equal(store.listActive("https://participant.example").length, 1);
+  store.close();
+});
+
+test("keeps tombstones and does not let replayed older events overwrite newer state", () => {
+  const store = new SqliteSyncStore();
+  const target = store.targetFor("https://participant.example");
+  target.upsert("need-alpha", record, event(4, 2));
+  target.remove("need-alpha", "withdrawn", event(5, 3, "withdrawn"));
+
+  const tombstone = store.getRecord("https://participant.example", "need-alpha");
+  assert.equal(tombstone?.state, "withdrawn");
+  assert.equal(tombstone?.record, null);
+  assert.equal(store.listActive("https://participant.example").length, 0);
+
+  target.upsert("need-alpha", { ...record, revision: 2 }, event(4, 2));
+  assert.equal(store.getRecord("https://participant.example", "need-alpha")?.state, "withdrawn");
+  store.close();
+});
+
+test("allows a later revision to restore an active public record", () => {
+  const store = new SqliteSyncStore();
+  const target = store.targetFor("https://participant.example");
+  target.remove("need-alpha", "removed", event(5, 3, "removed"));
+  target.upsert("need-alpha", { ...record, revision: 4 }, event(6, 4));
+  assert.equal(store.getRecord("https://participant.example", "need-alpha")?.state, "active");
+  assert.equal(store.listActive("https://participant.example").length, 1);
+  store.close();
+});
+
+test("rejects empty participant identifiers", () => {
+  const store = new SqliteSyncStore();
+  assert.throws(() => store.getCheckpoint(" "), /participantId/);
+  store.close();
+});
