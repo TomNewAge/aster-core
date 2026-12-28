@@ -87,11 +87,12 @@ test("credential digests, rotation and revocation survive closing and reopening 
   const rows = db.prepare("SELECT token_digest FROM fep_peer_credentials").all() as Array<{token_digest:string}>;
   assert.ok(rows.every(row => /^[a-f0-9]{64}$/.test(row.token_digest)));
   assert.ok(!JSON.stringify(rows).includes(OP));
+  assert.ok(!JSON.stringify(rows).includes(ADMIN));
   assert.ok(!JSON.stringify(rows).includes(rotated.token));
   db.close();
 
   db = new DatabaseSync(file);
-  security = new PeerGovernanceSecurity({ database: db, operatorToken: OP, operatorId: "alice", adminToken: ADMIN, adminId: "root" });
+  security = new PeerGovernanceSecurity({ database: db });
   assert.equal(security.authenticate(OP), null, "startup secrets must not resurrect rotated credentials");
   assert.equal(security.authenticate(rotated.token)?.operatorId, "alice");
   security.revoke(security.authenticate(ADMIN)!, "alice");
