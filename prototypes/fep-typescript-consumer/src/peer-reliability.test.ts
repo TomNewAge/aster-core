@@ -102,6 +102,25 @@ test("open circuit defers queued work until a successful half-open probe",async(
  store.close();
 });
 
+
+test("outbox state never commits without its matching audit event",async()=>{
+ let now=20_000;
+ const store=new PeerReliabilityStore();
+ const reliability=new PeerReliability(store,{now:()=>now,leaseMs:100,maxAttempts:3});
+ reliability.enqueue("peer:atomic","message-atomic",{payload:true});
+ store.db.exec(`CREATE TRIGGER reject_delivery_audit BEFORE INSERT ON fep_peer_audit
+  WHEN NEW.event IN ('delivery_succeeded','retry_scheduled')
+  BEGIN SELECT RAISE(ABORT,'audit_blocked'); END;`);
+ await assert.rejects(()=>reliability.processOne("worker",async()=>{}));
+ const item=store.get("peer:atomic","message-atomic");
+ assert.equal(item?.state,"in_flight");
+ assert.equal(store.audit("peer:atomic").some(x=>x.event==="delivery_succeeded"||x.event==="retry_scheduled"),false);
+ now+=101;
+ assert.equal(reliability.recoverExpiredLeases(),1);
+ assert.equal(store.get("peer:atomic","message-atomic")?.state,"pending");
+ store.close();
+});
+
 test("non-retryable delivery failures move directly to the dead-letter state",async()=>{
  const store=new PeerReliabilityStore(),reliability=new PeerReliability(store,{now:()=>1_000,maxAttempts:9});
  reliability.enqueue("peer:D","permanent",{});
