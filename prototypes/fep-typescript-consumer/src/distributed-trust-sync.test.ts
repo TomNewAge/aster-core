@@ -35,7 +35,7 @@ test("receiver rejects wrong recipient, sender mismatch, tampered proof and witn
  const senderMismatch=receiveDistributedTrustMessage(receiver,{...base,sender_participant_id:"origin:spoof"},recipient); assert.equal(senderMismatch.accepted,false); if(!senderMismatch.accepted)assert.equal(senderMismatch.reason,"sender_mismatch");
  const witnessFailure=receiveDistributedTrustMessage(receiver,base,recipient,new Date("2027-01-03T00:00:00.000Z")); assert.equal(witnessFailure.accepted,false); if(!witnessFailure.accepted)assert.equal(witnessFailure.reason,"witness_verification_failed");
  const wrong={...base,consistency_proof:{old_tree_size:2,new_tree_size:4,proof:[digest("bad")]}};
- const invalidProof=receiveDistributedTrustMessage(receiver,wrong,recipient); assert.equal(invalidProof.accepted,false); if(!invalidProof.accepted)assert.equal(invalidProof.reason,"invalid_consistency_proof");
+ const invalidProof=receiveDistributedTrustMessage(receiver,wrong,recipient,new Date("2026-12-29T01:00:00.000Z")); assert.equal(invalidProof.accepted,false); if(!invalidProof.accepted)assert.equal(invalidProof.reason,"invalid_consistency_proof");
  sender.close();receiver.close();
 });
 test("message factory rejects mismatched sender and malformed timestamps",()=>{
