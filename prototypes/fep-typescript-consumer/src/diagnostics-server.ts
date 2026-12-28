@@ -63,12 +63,14 @@ export function createDiagnosticsServer(
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
       const since = url.searchParams.get("since") ?? undefined;
       try {
+        const metrics = coordinator.getSyncMetrics(since);
         response.writeHead(200);
-        response.end(JSON.stringify({ schema: "aster-fep-sync-metrics", version: "0.1-alpha",
-          ...coordinator.getSyncMetrics(since) }));
+        response.end(JSON.stringify({ schema: "aster-fep-sync-metrics", version: "0.1-alpha", ...metrics }));
       } catch {
-        response.writeHead(400);
-        response.end(JSON.stringify({ error: "invalid_since" }));
+        if (!response.headersSent) {
+          response.writeHead(400);
+          response.end(JSON.stringify({ error: "invalid_since" }));
+        }
       }
       return;
     }
