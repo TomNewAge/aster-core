@@ -1,7 +1,7 @@
 FROM node:22.18-bookworm-slim
 WORKDIR /app
 COPY package.json ./
-RUN npm install --omit=dev=false
+RUN npm install
 COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
