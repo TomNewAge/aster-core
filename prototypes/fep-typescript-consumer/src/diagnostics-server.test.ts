@@ -35,6 +35,15 @@ test("serves local health, participant and federation diagnostic endpoints", asy
     assert.equal(participants.status, 200);
     assert.equal((await participants.json() as { participants: unknown[] }).participants.length, 1);
 
+    const metrics = await fetch(`${base}/metrics`);
+    assert.equal(metrics.status, 200);
+    const metricReport = await metrics.json() as { schema: string; totals: { runs: number; averageDurationMs: number | null } };
+    assert.equal(metricReport.schema, "aster-fep-sync-metrics");
+    assert.equal(metricReport.totals.runs, 0);
+    assert.equal(metricReport.totals.averageDurationMs, null);
+    const invalidMetrics = await fetch(`${base}/metrics?since=not-a-date`);
+    assert.equal(invalidMetrics.status, 400);
+
     const missingHistoryId = await fetch(`${base}/history`);
     assert.equal(missingHistoryId.status, 400);
     const history = await fetch(`${base}/history?participantId=https%3A%2F%2Flocal-participant.example`);
