@@ -48,3 +48,29 @@ test("rejects insufficient witnesses and preserves old witness-set snapshots aft
     new Date("2026-12-29T01:00:00.000Z")),{valid:false,reason:"insufficient_witnesses"});
   store.close();
 });
+
+test("witnessed bootstrap requires both authority approval and independent witness quorum",()=>{
+  const store=new SqliteSyncStore(),authority=generateKeyPairSync("ed25519"),w1=generateKeyPairSync("ed25519"),w2=generateKeyPairSync("ed25519");
+  const participant="participant:witnessed-bootstrap";
+  store.registerRecoveryAuthority(participant,"authority",pem(authority.publicKey));
+  store.createRecoveryPolicy(participant,"genesis",1,["authority"]);
+  store.registerPolicyWitness(participant,"w1",pem(w1.publicKey));
+  store.registerPolicyWitness(participant,"w2",pem(w2.publicKey));
+  store.createPolicyWitnessSet(participant,"witness-v1",2,["w1","w2"]);
+  const {digestRecoveryPolicy,signRecoveryPolicyBootstrap}=awaitlessBootstrapImports();
+  const statement={schema:"aster-fep-recovery-policy-bootstrap" as const,version:"0.1-alpha" as const,
+    participant_id:participant,policy_version:"genesis",policy_sha256:digestRecoveryPolicy(store.getRecoveryPolicy(participant,"genesis")!),
+    issued_at:"2026-12-29T00:00:00.000Z",expires_at:"2026-12-30T00:00:00.000Z"};
+  const bootstrap=signRecoveryPolicyBootstrap(statement,[{authority_id:"authority",private_key:authority.privateKey}]);
+  const payload=JSON.stringify({schema:statement.schema,version:statement.version,participant_id:statement.participant_id,
+    policy_version:statement.policy_version,policy_sha256:statement.policy_sha256,issued_at:statement.issued_at,expires_at:statement.expires_at});
+  const witnessStatement:PolicyWitnessStatement={schema:"aster-fep-policy-witness-attestation",version:"0.1-alpha",
+    participant_id:participant,operation:"bootstrap",operation_sha256:digestPolicyOperation(payload),witness_set_version:"witness-v1",
+    issued_at:"2026-12-29T00:00:00.000Z",expires_at:"2026-12-30T00:00:00.000Z"};
+  const attestation=signPolicyWitnessAttestation(witnessStatement,[
+    {witness_id:"w1",private_key:w1.privateKey},{witness_id:"w2",private_key:w2.privateKey}]);
+  const {applyWitnessedRecoveryPolicyBootstrap}=awaitlessWitnessedImport();
+  applyWitnessedRecoveryPolicyBootstrap(store,bootstrap,attestation,new Date("2026-12-29T01:00:00.000Z"));
+  assert.equal(store.getActiveRecoveryPolicyVersion(participant),"genesis");
+  store.close();
+});
