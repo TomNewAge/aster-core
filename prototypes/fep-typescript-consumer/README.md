@@ -761,3 +761,42 @@ checkpoint distribution, witness operations and cross-node fork monitoring.
 The current API is a standalone cryptographic primitive; automatic inclusion
 in signed checkpoint exchange and durable trusted-head advancement remain
 integration work.
+
+
+### Trusted Merkle head registry and fork detection (experimental)
+
+The SQLite consumer now persists one trusted Merkle head per participant in
+`fep_trusted_merkle_heads`. A trusted head records the tree size, transparency
+log head hash, Merkle root, signed checkpoint envelope and local observation
+time. `fep_merkle_head_events` keeps a durable observation history, including
+accepted genesis checkpoints, accepted extensions, duplicates, rollbacks,
+forks, invalid consistency proofs and concurrent-update conflicts.
+
+The `src/trusted-merkle-head.ts` module exposes
+`observeTrustedMerkleCheckpoint()`. It first verifies the checkpoint's
+Ed25519 witness quorum against the receiver's independently provisioned
+witness-set snapshot. For a participant with no trusted head, it accepts a
+valid signed genesis checkpoint without a consistency proof. For subsequent
+checkpoints it rejects smaller tree sizes, rejects a different root or log
+head at an already trusted size, and requires a valid Merkle consistency proof
+from the exact previously trusted size/root to the candidate size/root.
+Only after those checks does it advance the SQLite head. The store uses an
+`BEGIN IMMEDIATE` transaction and compare-and-swap against the complete prior
+head (size, log-head hash and Merkle root) so concurrent observers cannot
+silently overwrite a newer accepted state.
+
+Rejected rollback, fork and invalid-proof observations are recorded without
+changing the trusted head. Identical checkpoints are idempotent. The API
+returns explicit outcomes so callers can distinguish accepted genesis,
+accepted extension, duplicate, rollback, fork, invalid consistency evidence
+and a concurrent update.
+
+The registry is local state, not distributed consensus. Its database must be
+backed up and protected against rollback; a local administrator can rewrite
+both the trusted head and its event history. It does not discover peers,
+exchange checkpoints over a network, guarantee witness independence, or
+resolve a fork globally. A receiver must bootstrap its first trusted head
+through an out-of-band trust decision and must independently provision the
+witness public keys. A consistency proof only proves append-only extension
+relative to that prior trusted root; it does not prove that the candidate is
+the globally latest view.
