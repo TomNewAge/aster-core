@@ -68,7 +68,7 @@ test("API validates query limits, request size, method and console security head
   const invalid = await f.call("/peer-governance/api/audit?limit=1001", { headers: f.auth });
   assert.equal(invalid.status, 400);
   const wrongMethod = await f.call("/peer-governance/api/summary", { method: "POST", headers: f.auth });
-  assert.equal(wrongMethod.status, 404);
+  assert.equal(wrongMethod.status, 405);
   const oversized = await f.call("/peer-governance/api/dead-letters/retry", {
     method: "POST", headers: { ...f.auth, "Content-Type": "application/json" },
     body: JSON.stringify({ peerId: "p", messageId: "m", padding: "x".repeat(5_000) })
@@ -147,4 +147,42 @@ test("unauthenticated requests are throttled per remote address", async t => {
   const blocked = await fetch(url);
   assert.equal(blocked.status, 429);
   assert.ok(Number(blocked.headers.get("retry-after")) > 0);
+});
+
+
+test("identity endpoint exposes only the authenticated principal role and operator ID", async t => {
+  const f = await fixture(t);
+  const response = await f.call("/peer-governance/api/auth", { headers: f.auth });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    schema: "aster-peer-governance-identity", operatorId: "alice", role: "operator"
+  });
+});
+
+test("JSON endpoints reject lookalike media types and do not leak internal exception text", async t => {
+  const f = await fixture(t);
+  const badType = await f.call("/peer-governance/api/dead-letters/retry", {
+    method: "POST",
+    headers: { ...f.auth, "Content-Type": "application/jsonp" },
+    body: JSON.stringify({ peerId: "peer:api", messageId: "msg-dead" })
+  });
+  assert.equal(badType.status, 415);
+  const missing = await f.call("/peer-governance/api/dead-letters/retry", {
+    method: "POST",
+    headers: { ...f.auth, "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ peerId: "peer:api", messageId: "missing-message" })
+  });
+  assert.equal(missing.status, 409);
+  assert.deepEqual(await missing.json(), { error: "governance_request_failed" });
+});
+
+test("console exposes administrator rotation controls but keeps them hidden for operator sessions", async t => {
+  const f = await fixture(t);
+  const page = await f.call("/peer-governance");
+  const html = await page.text();
+  assert.match(html, /id="admin-tools" hidden/);
+  assert.match(html, /id="rotate-token"/);
+  assert.match(html, /identity\.role!=='administrator'/);
+  const admin = await f.call("/peer-governance/api/auth", { headers: { Authorization: `Bearer ${ADMIN}` } });
+  assert.equal((await admin.json() as any).role, "administrator");
 });
