@@ -41,6 +41,7 @@ test("persistent outbox survives restart, retries failures, and records peer met
   assert.equal(failed.status,"retry_scheduled");
   assert.equal(reliability.metrics("peer:A").pending,1);
   assert.equal(reliability.metrics("peer:A").attempts,1);
+  assert.equal(reliability.metrics("peer:A").lastFailureAt,now);
   store.close();
 
   store=new PeerReliabilityStore(file);
@@ -108,5 +109,6 @@ test("non-retryable delivery failures move directly to the dead-letter state",as
  assert.equal(result.status,"dead");
  assert.equal(reliability.metrics("peer:D").dead,1);
  assert.equal(reliability.metrics("peer:D").pending,0);
+ assert.equal(reliability.metrics("peer:D").circuitState,"closed");
  store.close();
 });
