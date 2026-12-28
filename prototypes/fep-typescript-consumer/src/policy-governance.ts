@@ -86,3 +86,21 @@ export function verifyRecoveryPolicyTransition(
 function awaitlessPublicKey(pem:string){const {createPublicKey}=requireCrypto();const key=createPublicKey(pem);if(key.asymmetricKeyType!=="ed25519")throw new TypeError("authority key must be Ed25519");return key;}
 function requireCrypto(){return {createPublicKey:(pem:string)=>createPublicKeySafe(pem)};}
 function createPublicKeySafe(pem:string){return createPublicKeyImported(pem);}
+
+export function applyRecoveryPolicyTransition(
+  store:{
+    getRecoveryPolicy(participantId:string,version:string):StoredRecoveryPolicy|null;
+    getActiveRecoveryPolicyVersion(participantId:string):string|null;
+    activateRecoveryPolicyTransition(participantId:string,fromVersion:string,toVersion:string,transitionSha256:string,
+      effectiveAt:string,appliedAt?:string):{applied:boolean;transitionSha256:string};
+  },
+  transition:SignedRecoveryPolicyTransition,
+  now=new Date()
+):{applied:boolean;transitionSha256:string}{
+  const result=verifyRecoveryPolicyTransition(store,transition,now);
+  if(!result.valid)throw new Error("policy transition verification failed: "+result.reason);
+  const payload=serializeRecoveryPolicyTransition(transition.statement);
+  const digest=createHash("sha256").update(payload,"utf8").digest("hex");
+  return store.activateRecoveryPolicyTransition(result.participantId,result.fromVersion,result.toVersion,digest,
+    transition.statement.effective_at,now.toISOString());
+}
