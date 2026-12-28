@@ -53,6 +53,22 @@ store.close();
 
 The checkpoint is saved only after synchronization has completed successfully. A crash between applying records and saving the checkpoint can replay events; the adapter's revision/sequence guards make those replays idempotent. The SQLite database is a local cache, not a source of federation-wide truth.
 
+## Multi-participant sync coordinator
+
+`SyncCoordinator` manages a registry of participant clients and synchronizes them independently against the same SQLite store. A failure from one participant is reported in that participant's result and does not block the others. Each checkpoint is saved only after its own synchronization pass succeeds. Overlapping requests for the same participant share one in-flight run; separate participants can progress concurrently.
+
+```ts
+import { SyncCoordinator } from "./coordinator.js";
+
+const coordinator = new SyncCoordinator(store);
+coordinator.register({ id: discovery.participant.id, client });
+const results = await coordinator.synchronizeAll({ limit: 50, maxPages: 10 });
+// Inspect each result's status; failed participants retain their previous checkpoint.
+```
+
+The coordinator does not schedule recurring jobs or retry indefinitely. A host application remains responsible for choosing the cadence and retry policy.
+
+
 ## Optional publisher extension client
 
 `FepPublisherClient` supports:
