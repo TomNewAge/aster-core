@@ -12,7 +12,7 @@ interface Config {
   port: number;
   tls: { keyFile: string; certFile: string; caFile: string; allowedClientFingerprints: string[]; };
   receiptSigningKeyFile: string;
-  witnessRegistry: { participantId: string; setVersion: string; threshold: number; witnesses: WitnessConfig[]; };
+  witnessRegistry: { participantIds: string[]; setVersion: string; threshold: number; witnesses: WitnessConfig[]; };
 }
 function requiredFile(base: string, path: string): string {
   if (!path || path.startsWith("/") || path.split(/[\\/]/).includes("..")) throw new Error("config file paths must be relative to config directory");
@@ -22,7 +22,7 @@ function load(path: string): Config {
   const value = JSON.parse(readFileSync(path, "utf8")) as Config;
   if (!value || !/^[A-Za-z0-9._:-]{1,128}$/.test(value.publisherId) ||
       !Number.isInteger(value.port) || value.port < 1 || value.port > 65535 ||
-      !value.host || !value.database || !value.witnessRegistry?.participantId ||
+      !value.host || !value.database || !Array.isArray(value.witnessRegistry?.participantIds) || value.witnessRegistry.participantIds.length === 0 || value.witnessRegistry.participantIds.some(id => typeof id !== "string" || !id.trim()) ||
       !/^[A-Za-z0-9._:-]{1,128}$/.test(value.witnessRegistry.setVersion) ||
       !Array.isArray(value.witnessRegistry.witnesses) || value.witnessRegistry.witnesses.length < 2 ||
       !Number.isInteger(value.witnessRegistry.threshold) || value.witnessRegistry.threshold < 2 ||
@@ -36,20 +36,22 @@ async function main(): Promise<void> {
   const config = load(configPath), base = resolve(configPath, "..");
   const file = (path: string) => requiredFile(base, path);
   const store = new SqliteSyncStore(file(config.database));
-  const existing = store.getPolicyWitnessSet(config.witnessRegistry.participantId, config.witnessRegistry.setVersion);
-  if (!existing) {
-    for (const witness of config.witnessRegistry.witnesses)
-      store.registerPolicyWitness(config.witnessRegistry.participantId, witness.id, readFileSync(file(witness.publicKeyFile), "utf8"));
-    store.createPolicyWitnessSet(config.witnessRegistry.participantId, config.witnessRegistry.setVersion,
-      config.witnessRegistry.threshold, config.witnessRegistry.witnesses.map(w => w.id));
-  } else {
-    if (existing.threshold !== config.witnessRegistry.threshold ||
-        existing.witnesses.length !== config.witnessRegistry.witnesses.length)
-      throw new Error("persisted witness set differs from immutable deployment configuration");
-    for (const witness of config.witnessRegistry.witnesses) {
-      const actual = existing.witnesses.find(w => w.witness_id === witness.id);
-      if (!actual || actual.public_key_pem !== readFileSync(file(witness.publicKeyFile), "utf8"))
-        throw new Error("persisted witness identity/key mismatch: " + witness.id);
+  for (const participantId of config.witnessRegistry.participantIds) {
+    const existing = store.getPolicyWitnessSet(participantId, config.witnessRegistry.setVersion);
+    if (!existing) {
+      for (const witness of config.witnessRegistry.witnesses)
+        store.registerPolicyWitness(participantId, witness.id, readFileSync(file(witness.publicKeyFile), "utf8"));
+      store.createPolicyWitnessSet(participantId, config.witnessRegistry.setVersion,
+        config.witnessRegistry.threshold, config.witnessRegistry.witnesses.map(w => w.id));
+    } else {
+      if (existing.threshold !== config.witnessRegistry.threshold ||
+          existing.witnesses.length !== config.witnessRegistry.witnesses.length)
+        throw new Error("persisted witness set differs from immutable deployment configuration");
+      for (const witness of config.witnessRegistry.witnesses) {
+        const actual = existing.witnesses.find(w => w.witness_id === witness.id);
+        if (!actual || actual.public_key_pem !== readFileSync(file(witness.publicKeyFile), "utf8"))
+          throw new Error("persisted witness identity/key mismatch: " + witness.id);
+      }
     }
   }
   const server = createPeerAuditReceiptServer({
