@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer } from "node:net";
@@ -99,6 +99,26 @@ test("TypeScript consumer interoperates with the independent Python FEP referenc
 
   const unchanged = await client.getRecord("interop-001", retrieved.etag);
   assert.equal(unchanged.notModified, true);
+
+  const restricted = { ...fixture, id: "https://python.example.test/records/need/restricted", visibility: "restricted" };
+  const restrictedSeed = spawnSync("python", ["-c",
+    "import sys; sys.path.insert(0, sys.argv[1]); from store import RecordStore; import json; RecordStore(sys.argv[2]).put('restricted-vector', json.loads(sys.argv[3]))",
+    pythonProject, database, JSON.stringify(restricted)
+  ], { encoding: "utf8" });
+  assert.equal(restrictedSeed.status, 0, restrictedSeed.stderr || restrictedSeed.stdout);
+
+  const vectorPath = join(repoRoot, "tests", "fep-vectors", "protocol-cases.json");
+  const protocolVectors = JSON.parse(await readFile(vectorPath, "utf8")) as {
+    cases: Array<{ case_id: string; path: string; expected_status: number; expected_error_code?: string }>;
+  };
+  for (const vector of protocolVectors.cases) {
+    const response = await fetch(origin + vector.path);
+    assert.equal(response.status, vector.expected_status, vector.case_id);
+    if (vector.expected_error_code) {
+      const body = await response.json() as { error?: { code?: string } };
+      assert.equal(body.error?.code, vector.expected_error_code, vector.case_id);
+    }
+  }
 
   const report = await runConformance(origin, { allowLoopbackHttp: true });
   assert.equal(report.summary.failed, 0, JSON.stringify(report.checks.filter((item) => item.status === "fail")));
