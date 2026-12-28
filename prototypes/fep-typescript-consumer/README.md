@@ -406,3 +406,27 @@ old private key. Recovery must use a separately governed out-of-band process
 or a pre-established recovery authority; it must not pretend that the old
 key approved a transition it could not sign. The statement is experimental,
 package-local, and not part of normative FEP 0.1.
+
+
+### Threshold-authorized key recovery (experimental)
+
+The `key-recovery.ts` module provides a recovery statement for cases where
+the old participant key is lost, unavailable, or suspected compromised. Unlike
+ordinary rotation, it does not require the old key to sign. Instead, the
+statement is approved by a configurable threshold of independently provisioned
+Ed25519 recovery authorities and includes proof of possession of the new key.
+
+The policy supplies an explicit authority set and threshold (for example,
+two valid signatures from three configured authorities). Each authority ID is
+counted at most once. The statement binds the participant, old and new key IDs,
+the SHA-256 digest of the new key's DER SubjectPublicKeyInfo, issue/effective/
+expiry timestamps, and a constrained recovery reason.
+
+This module verifies evidence only; it does not mutate the participant key
+registry or automatically revoke/register keys. Applying a verified recovery
+must be a separate, controlled operation that checks the effective time,
+records the decision, and handles concurrent/replayed requests. Authority
+provisioning, independence, threshold governance, secure key custody, and
+out-of-band identity checks remain deployment responsibilities. A threshold
+signature proves approval by the configured keys, not that those authorities
+are honest or that the participant's real-world identity is established.
