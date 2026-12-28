@@ -40,6 +40,10 @@ test("rate limit uses a bounded fixed window and resets after expiry", () => {
 test("security rejects weak credentials, duplicate tokens and invalid limits", () => {
   assert.throws(() => new PeerGovernanceSecurity({ operatorToken: "short" }), /credential/);
   assert.throws(() => new PeerGovernanceSecurity({ operatorToken: OP, adminToken: OP }), /duplicate/);
+  assert.throws(() => new PeerGovernanceSecurity({ credentials: [
+    { operatorId: "same", role: "operator", token: OP },
+    { operatorId: "same", role: "administrator", token: ADMIN }
+  ] }), /multiple roles/);
   assert.throws(() => new PeerGovernanceSecurity({ operatorToken: OP, maxRequests: 0 }), /limits/);
 });
 
