@@ -160,13 +160,13 @@ export class PeerGovernanceSecurity {
     const token = randomBytes(32).toString("base64url");
     const expiresAt = this.now() + this.credentialTtlMs;
     const mutation = this.transaction(() => {
-      const active = this.db.prepare(`SELECT DISTINCT role FROM fep_peer_credentials
-        WHERE operator_id=? AND revoked_at IS NULL AND expires_at>?`).all(targetOperatorId, this.now()) as Array<{role:PeerGovernanceRole}>;
-      if (!active.length) throw Object.assign(new Error("operator_not_found"), { status: 404 });
-      if (active.length !== 1) throw new Error("credential_role_invariant_violation");
-      this.db.prepare("UPDATE fep_peer_credentials SET revoked_at=? WHERE operator_id=? AND revoked_at IS NULL")
+      const known = this.db.prepare("SELECT DISTINCT role FROM fep_peer_credentials WHERE operator_id=?")
+        .all(targetOperatorId) as Array<{role:PeerGovernanceRole}>;
+      if (!known.length) throw Object.assign(new Error("operator_not_found"), { status: 404 });
+      if (known.length !== 1) throw new Error("credential_role_invariant_violation");
+      this.db.prepare("UPDATE fep_peer_credentials SET revoked_at=COALESCE(revoked_at,?) WHERE operator_id=?")
         .run(this.now(), targetOperatorId);
-      const created = this.insertCredential({ operatorId: targetOperatorId, role: active[0].role, token }, expiresAt);
+      const created = this.insertCredential({ operatorId: targetOperatorId, role: known[0].role, token }, expiresAt);
       onChange?.(created);
       return created;
     });
