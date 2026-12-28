@@ -14,10 +14,10 @@ function seed(store:SqliteSyncStore,id:string,count:number,previous="0".repeat(6
  const entry=digest(JSON.stringify({participant_id:id,sequence:n,event_type:type,subject_sha256:subject,occurred_at:at,previous_hash:previous}));
  store.database.prepare("INSERT INTO fep_policy_transparency_log (participant_id,sequence,event_type,subject_sha256,occurred_at,previous_hash,entry_hash) VALUES (?,?,?,?,?,?,?)").run(id,n,type,subject,at,previous,entry);previous=entry;}
 }
-function setup(store:SqliteSyncStore,id:string){const key=generateKeyPairSync("ed25519");store.registerPolicyWitness(id,"w",pem(key.publicKey));store.createPolicyWitnessSet(id,"wset",1,["w"]);return key;}
+function setup(store:SqliteSyncStore,id:string,publicKey?:string){const key=generateKeyPairSync("ed25519");store.registerPolicyWitness(id,"w",publicKey??pem(key.publicKey));store.createPolicyWitnessSet(id,"wset",1,["w"]);return key;}
 function checkpoint(store:SqliteSyncStore,id:string,key:ReturnType<typeof generateKeyPairSync>,at:string){return createSignedMerkleCheckpoint(store,id,"wset",[{witness_id:"w",private_key:key.privateKey}],at,"2027-01-02T00:00:00.000Z");}
 test("two nodes exchange a signed genesis checkpoint and an append-only extension",()=>{
- const sender=new SqliteSyncStore(),receiver=new SqliteSyncStore(),id="origin:A",recipient="node:B",key=setup(sender,id);setup(receiver,id);
+ const sender=new SqliteSyncStore(),receiver=new SqliteSyncStore(),id="origin:A",recipient="node:B",key=setup(sender,id);setup(receiver,id,pem(key.publicKey));
  seed(sender,id,3);const first=checkpoint(sender,id,key,"2026-12-29T01:00:00.000Z");
  const m1=createDistributedTrustMessage({messageId:"msg-1",senderParticipantId:id,recipientParticipantId:recipient,sentAt:"2026-12-29T01:01:00.000Z",checkpoint:first,consistencyProof:null});
  assert.equal(receiveDistributedTrustMessage(receiver,m1,recipient,new Date("2026-12-29T01:02:00.000Z")).accepted,true);
@@ -28,7 +28,7 @@ test("two nodes exchange a signed genesis checkpoint and an append-only extensio
  assert.equal(receiver.getTrustedMerkleHead(id)?.treeSize,5);sender.close();receiver.close();
 });
 test("receiver rejects wrong recipient, sender mismatch, tampered proof and witness failure",()=>{
- const sender=new SqliteSyncStore(),receiver=new SqliteSyncStore(),id="origin:negative",recipient="node:receiver",key=setup(sender,id);setup(receiver,id);
+ const sender=new SqliteSyncStore(),receiver=new SqliteSyncStore(),id="origin:negative",recipient="node:receiver",key=setup(sender,id);setup(receiver,id,pem(key.publicKey));
  seed(sender,id,4);const cp=checkpoint(sender,id,key,"2026-12-29T01:00:00.000Z");
  const base=createDistributedTrustMessage({messageId:"neg-1",senderParticipantId:id,recipientParticipantId:recipient,sentAt:"2026-12-29T01:01:00.000Z",checkpoint:cp,consistencyProof:null});
  assert.equal(receiveDistributedTrustMessage(receiver,base,"node:other").reason,"wrong_recipient");
