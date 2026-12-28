@@ -92,7 +92,7 @@ export function createSignedRecordEnvelope(
 }
 
 export function signRecordEnvelope(envelope: SignedRecordEnvelope, privateKey: KeyLike | string): string {
-  const key = typeof privateKey === "string" ? createPrivateKey(privateKey) : privateKey;
+  const key = typeof privateKey === "string" || Buffer.isBuffer(privateKey) ? createPrivateKey(privateKey) : privateKey;
   if (key.asymmetricKeyType !== "ed25519") throw new TypeError("only Ed25519 private keys are supported");
   return signBytes(null, Buffer.from(serializeSignedRecordEnvelope(envelope), "utf8"), key).toString("base64url");
 }
