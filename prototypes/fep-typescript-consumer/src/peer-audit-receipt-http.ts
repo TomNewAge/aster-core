@@ -92,8 +92,17 @@ export function createPeerAuditReceiptServer(options: PeerAuditReceiptServerOpti
       participant_id TEXT NOT NULL, tree_size INTEGER NOT NULL, publication_sha256 TEXT NOT NULL,
       payload_json TEXT NOT NULL, receipt_json TEXT NOT NULL, created_at TEXT NOT NULL,
       PRIMARY KEY(participant_id, tree_size), UNIQUE(participant_id, publication_sha256));
+    CREATE TABLE IF NOT EXISTS peer_audit_security_events(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, event_type TEXT NOT NULL, participant_id TEXT NOT NULL,
+      tree_size INTEGER NOT NULL, observed_digest TEXT NOT NULL, stored_digest TEXT,
+      occurred_at TEXT NOT NULL, detail TEXT NOT NULL);
   `);
   const now = options.now ?? (() => new Date());
+  const alert = (eventType: string, participantId: string, treeSize: number, observedDigest: string,
+    storedDigest: string | null, detail: string) => {
+    db.prepare("INSERT INTO peer_audit_security_events(event_type,participant_id,tree_size,observed_digest,stored_digest,occurred_at,detail) VALUES(?,?,?,?,?,?,?)")
+      .run(eventType, participantId, treeSize, observedDigest, storedDigest, now().toISOString(), detail);
+  };
   const limit = options.maxBodyBytes ?? MAX_BODY;
   if (!Number.isSafeInteger(limit) || limit < 1024 || limit > 32 * 1024 * 1024) throw new RangeError("invalid receipt body limit");
   return createServer({ ...options.tls, requestCert: true, rejectUnauthorized: true }, async (req, res) => {
@@ -107,6 +116,32 @@ export function createPeerAuditReceiptServer(options: PeerAuditReceiptServerOpti
       }
       if (req.headers.authorization !== "Bearer " + options.bearerToken) { json(res, 401, { error: "unauthorized" }); return; }
       const path = req.url ?? "";
+      if (req.method === "GET" && path === "/healthz") {
+        const integrity = db.prepare("PRAGMA quick_check").all() as Array<{ quick_check: string }>;
+        const count = db.prepare("SELECT COUNT(*) AS count FROM peer_audit_receipts").get() as { count: number };
+        const healthy = integrity.length === 1 && integrity[0].quick_check === "ok";
+        json(res, healthy ? 200 : 503, { status: healthy ? "ok" : "degraded",
+          publisher_id: options.publisherId, durable_receipts: Number(count.count) });
+        return;
+      }
+      if (req.method === "GET" && path === "/v1/monitor") {
+        const receipts = db.prepare("SELECT COUNT(*) AS count FROM peer_audit_receipts").get() as { count: number };
+        const participants = db.prepare("SELECT COUNT(DISTINCT participant_id) AS count FROM peer_audit_receipts").get() as { count: number };
+        const alerts = db.prepare("SELECT COUNT(*) AS count FROM peer_audit_security_events").get() as { count: number };
+        const integrity = db.prepare("PRAGMA quick_check").all() as Array<{ quick_check: string }>;
+        json(res, 200, { publisher_id: options.publisherId, status: integrity[0]?.quick_check === "ok" ? "ok" : "degraded",
+          durable_receipts: Number(receipts.count), participants: Number(participants.count),
+          security_alerts: Number(alerts.count), sqlite_integrity: integrity[0]?.quick_check ?? "unknown" });
+        return;
+      }
+      if (req.method === "GET" && path.startsWith("/v1/alerts")) {
+        const url = new URL(path, "https://receipt.invalid");
+        const limitValue = url.searchParams.get("limit") ?? "100";
+        if (!/^(?:[1-9]\\d{0,2}|1000)$/.test(limitValue)) { json(res, 400, { error: "invalid_alert_limit" }); return; }
+        const rows = db.prepare("SELECT id,event_type,participant_id,tree_size,observed_digest,stored_digest,occurred_at,detail FROM peer_audit_security_events ORDER BY id DESC LIMIT ?")
+          .all(Number(limitValue));
+        json(res, 200, { alerts: rows }); return;
+      }
       const latestMatch = /^\/v1\/participants\/([^/]+)\/latest$/.exec(path);
       if (req.method === "GET" && latestMatch) {
         const participant = decodeURIComponent(latestMatch[1]);
@@ -126,15 +161,25 @@ export function createPeerAuditReceiptServer(options: PeerAuditReceiptServerOpti
         if (previous) {
           const priorPayload = JSON.parse(previous.payload_json) as PeerAuditPublicationPayload;
           const priorSize = priorPayload.checkpoint.statement.tree_size;
-          if (cp.tree_size < priorSize) { json(res, 409, { error: "stale_or_replayed_publication" }); return; }
+          if (cp.tree_size < priorSize) {
+            alert("stale_replay", payload.participant_id, cp.tree_size, digest,
+              peerAuditPublicationDigest(priorPayload), "publication tree size is behind the stored trusted head");
+            json(res, 409, { error: "stale_or_replayed_publication" }); return;
+          }
           if (cp.tree_size === priorSize) {
-            if (peerAuditPublicationDigest(priorPayload) !== digest) { json(res, 409, { error: "split_view_same_tree_size" }); return; }
+            if (peerAuditPublicationDigest(priorPayload) !== digest) {
+              alert("split_view", payload.participant_id, cp.tree_size, digest,
+                peerAuditPublicationDigest(priorPayload), "different publication digest observed at an already stored tree size");
+              json(res, 409, { error: "split_view_same_tree_size" }); return;
+            }
             const stored = db.prepare("SELECT receipt_json FROM peer_audit_receipts WHERE participant_id=? AND tree_size=?").get(payload.participant_id, cp.tree_size) as any;
             json(res, 200, { receipt: JSON.parse(stored.receipt_json), idempotent: true }); return;
           }
           const proof = payload.consistency_proof;
           if (!proof || proof.old_tree_size !== priorSize || proof.new_tree_size !== cp.tree_size ||
               !verifyMerkleConsistencyProof(proof, priorPayload.checkpoint.statement.merkle_root, cp.merkle_root)) {
+            alert("invalid_extension", payload.participant_id, cp.tree_size, digest,
+              peerAuditPublicationDigest(priorPayload), "append-only consistency proof missing or invalid");
             json(res, 409, { error: "consistency_proof_required_or_invalid" }); return;
           }
         } else if (payload.consistency_proof !== null) { json(res, 409, { error: "genesis_must_not_have_consistency_proof" }); return; }
