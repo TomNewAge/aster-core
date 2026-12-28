@@ -8,7 +8,7 @@ export interface DiagnosticsServerOptions {
   host?: "127.0.0.1" | "::1" | "localhost";
 }
 
-const ROUTES = new Set(["/healthz", "/diagnostics", "/participants", "/history", "/metrics", "/monitor", "/participant", "/events", "/audit", "/audit/history"]);
+const ROUTES = new Set(["/healthz", "/diagnostics", "/participants", "/history", "/metrics", "/monitor", "/participant", "/events", "/audit", "/audit/history", "/audit/diff"]);
 
 /**
  * Read-only local diagnostics HTTP server. It deliberately binds only to a
@@ -165,6 +165,24 @@ export function createDiagnosticsServer(
         response.writeHead(400);
         response.end(JSON.stringify({ error: "invalid_limit" }));
       }
+      return;
+    }
+    if (pathname === "/audit/diff") {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const participantId = url.searchParams.get("participantId");
+      if (!participantId) {
+        response.writeHead(400);
+        response.end(JSON.stringify({ error: "participantId_required" }));
+        return;
+      }
+      if (!coordinator.listParticipants().includes(participantId)) {
+        response.writeHead(404);
+        response.end(JSON.stringify({ error: "participant_not_registered" }));
+        return;
+      }
+      response.writeHead(200);
+      response.end(JSON.stringify({ schema: "aster-fep-integrity-audit-diff", version: "0.1-alpha",
+        diff: coordinator.diffIntegrityAudits(participantId) }));
       return;
     }
     if (pathname === "/audit") {
