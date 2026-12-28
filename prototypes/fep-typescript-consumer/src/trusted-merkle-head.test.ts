@@ -19,7 +19,7 @@ function append(store:SqliteSyncStore,participant:string,count:number,previous="
       subject_sha256:subjectSha256,occurred_at:occurredAt,previous_hash:previous});
     const entryHash=digest(canonical);
     store.database.prepare("INSERT INTO fep_policy_transparency_log (participant_id,sequence,event_type,subject_sha256,occurred_at,previous_hash,entry_hash) VALUES (?,?,?,?,?,?,?)")
-      .run(participant,sequence,eventType,subjectSha256,occurredAt,previous);
+      .run(participant,sequence,eventType,subjectSha256,occurredAt,previous,entryHash);
     previous=entryHash;
   }
 }
