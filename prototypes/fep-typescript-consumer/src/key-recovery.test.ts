@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
+import { SqliteSyncStore } from "./sqlite-store.js";
 import { applyVerifiedKeyRecovery, digestRecoveryPublicKey, signKeyRecoveryStatement, verifyKeyRecovery, type KeyRecoveryStatement } from "./key-recovery.js";
 
 const requireStore = () => ({ SqliteSyncStore: Store });\nimport { SqliteSyncStore as Store } from "./sqlite-store.js";\n\nconst pem = (key: ReturnType<typeof generateKeyPairSync>["publicKey"]) => key.export({type:"spki",format:"pem"}).toString();
@@ -32,7 +33,6 @@ test("rejects insufficient, duplicate, expired and mismatched recovery evidence"
 });
 
 test("applies verified recovery atomically and makes replay idempotent",()=>{
-  const {SqliteSyncStore}=requireStore();
   const store=new SqliteSyncStore();
   const old=generateKeyPairSync("ed25519"), next=generateKeyPairSync("ed25519"), auth=generateKeyPairSync("ed25519");
   const participantId="participant:recovery";
@@ -46,7 +46,7 @@ test("applies verified recovery atomically and makes replay idempotent",()=>{
   const policy={threshold:1,authorities:[{authority_id:"authority",public_key_pem:pem(auth.publicKey)}]};
   const verification=verifyKeyRecovery(recovery,nextPem,policy,new Date("2026-12-29T01:00:00.000Z"));
   if (!verification.valid) throw new Error("expected valid recovery");
-  const first=applyVerifiedKeyRecovery(store,recovery,verification,nextPem);
+  const first=applyVerifiedKeyRecovery(store,recovery,nextPem,policy,new Date("2026-12-29T01:00:00.000Z"));
   assert.equal(first.applied,true);
   const second=applyVerifiedKeyRecovery(store,recovery,verification,nextPem);
   assert.equal(second.applied,false);
