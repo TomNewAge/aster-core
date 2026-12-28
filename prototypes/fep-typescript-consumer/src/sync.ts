@@ -44,7 +44,14 @@ export async function synchronizeChanges(
       if (change.operation === "upsert") {
         const result = await client.getRecord(change.key);
         if (!result.record) throw new Error(`Record ${change.key} was not returned for an upsert event`);
-        await target.upsert(change.key, result.record, change);
+        // The record may have changed again after this event was emitted.
+        if (result.record.status === "withdrawn") {
+          await target.remove(change.key, "withdrawn", change);
+        } else if (result.record.visibility !== "public") {
+          await target.remove(change.key, "removed", change);
+        } else {
+          await target.upsert(change.key, result.record, change);
+        }
       } else {
         await target.remove(change.key, change.operation, change);
       }
