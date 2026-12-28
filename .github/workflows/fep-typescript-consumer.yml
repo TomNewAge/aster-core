@@ -1,0 +1,33 @@
+name: FEP TypeScript Consumer
+
+on:
+  push:
+    branches:
+      - test/fep-0.1-interoperability-contract
+  pull_request:
+    branches:
+      - foundation/open-source-v1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: prototypes/fep-typescript-consumer
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: prototypes/fep-typescript-consumer/package.json
+      - name: Install dependencies
+        run: npm install
+      - name: Build and test
+        run: npm test
