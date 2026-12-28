@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { SqliteSyncStore } from "./sqlite-store.js";
-import { persistTransparencyCheckpoint, signTransparencyCheckpoint, verifyPersistedTransparencyCheckpoint,
+import { exportTransparencyCheckpoint, importTransparencyCheckpoint, persistTransparencyCheckpoint,
+  signTransparencyCheckpoint, verifyExportedTransparencyCheckpoint, verifyPersistedTransparencyCheckpoint,
   verifyTransparencyCheckpoint, type TransparencyCheckpointStatement } from "./transparency-checkpoint.js";
 
 const pem=(key:ReturnType<typeof generateKeyPairSync>["publicKey"])=>key.export({type:"spki",format:"pem"}).toString();
@@ -55,4 +56,58 @@ test("rejects stale log heads, invalid witness quorum and altered persisted evid
     .run("2026-12-29T03:00:00.000Z",participant);
   assert.equal(verifyPersistedTransparencyCheckpoint(store,participant,1,now).valid,false);
   store.close();
+});
+
+test("exports a portable checkpoint and verifies/imports it on an independent participant node",()=>{
+  const source=new SqliteSyncStore(),receiver=new SqliteSyncStore(),participant="participant:cross-node";
+  const witnessKeys=[generateKeyPairSync("ed25519"),generateKeyPairSync("ed25519")],ids=["w-a","w-b"];
+  witnessKeys.forEach((key,i)=>{
+    source.registerPolicyWitness(participant,ids[i],pem(key.publicKey));
+    receiver.registerPolicyWitness(participant,ids[i],pem(key.publicKey));
+  });
+  source.createPolicyWitnessSet(participant,"cross-node-witnesses-v1",2,ids);
+  receiver.createPolicyWitnessSet(participant,"cross-node-witnesses-v1",2,ids);
+  const headHash=addLogEntry(source,participant);
+  const statement:TransparencyCheckpointStatement={schema:"aster-fep-transparency-checkpoint",version:"0.1-alpha",
+    participant_id:participant,log_sequence:1,log_head_hash:headHash,
+    issued_at:"2026-12-29T00:01:00.000Z",expires_at:"2027-01-02T00:00:00.000Z"};
+  const checkpoint=signTransparencyCheckpoint(statement,"cross-node-witnesses-v1",
+    witnessKeys.map((key,i)=>({witness_id:ids[i],private_key:key.privateKey})));
+  const now=new Date("2026-12-29T01:00:00.000Z");
+  persistTransparencyCheckpoint(source,checkpoint,now);
+  const envelope=exportTransparencyCheckpoint(source,participant,1);
+  assert.deepEqual(verifyExportedTransparencyCheckpoint(receiver,envelope,now),
+    {valid:true,participantId:participant,sequence:1,headHash,witnessCount:2,threshold:2});
+  assert.deepEqual(importTransparencyCheckpoint(receiver,envelope,now),
+    {valid:true,participantId:participant,sequence:1,headHash,witnessCount:2,threshold:2});
+  assert.equal(receiver.getImportedTransparencyCheckpoint(participant,1)?.logHeadHash,headHash);
+  assert.throws(()=>importTransparencyCheckpoint(receiver,envelope,now),/conflicting imported checkpoint/);
+  source.close();receiver.close();
+});
+
+test("cross-node import rejects altered proofs, wrong witness keys and rollback against a trusted head",()=>{
+  const source=new SqliteSyncStore(),receiver=new SqliteSyncStore(),participant="participant:cross-node-negative";
+  const key=generateKeyPairSync("ed25519"),wrong=generateKeyPairSync("ed25519");
+  source.registerPolicyWitness(participant,"w1",pem(key.publicKey));
+  source.createPolicyWitnessSet(participant,"exchange-v1",1,["w1"]);
+  const headHash=addLogEntry(source,participant);
+  const statement:TransparencyCheckpointStatement={schema:"aster-fep-transparency-checkpoint",version:"0.1-alpha",
+    participant_id:participant,log_sequence:1,log_head_hash:headHash,
+    issued_at:"2026-12-29T00:01:00.000Z",expires_at:"2027-01-02T00:00:00.000Z"};
+  const checkpoint=signTransparencyCheckpoint(statement,"exchange-v1",[{witness_id:"w1",private_key:key.privateKey}]);
+  const now=new Date("2026-12-29T01:00:00.000Z");
+  persistTransparencyCheckpoint(source,checkpoint,now);
+  const envelope=exportTransparencyCheckpoint(source,participant,1);
+  receiver.registerPolicyWitness(participant,"w1",pem(wrong.publicKey));
+  receiver.createPolicyWitnessSet(participant,"exchange-v1",1,["w1"]);
+  assert.equal(verifyExportedTransparencyCheckpoint(receiver,envelope,now).reason,"witness_verification_failed");
+  receiver.close();
+
+  const trustedReceiver=new SqliteSyncStore();
+  trustedReceiver.registerPolicyWitness(participant,"w1",pem(key.publicKey));
+  trustedReceiver.createPolicyWitnessSet(participant,"exchange-v1",1,["w1"]);
+  assert.equal(verifyExportedTransparencyCheckpoint(trustedReceiver,envelope,now,{sequence:2,entryHash:"c".repeat(64)}).reason,"rollback_detected");
+  assert.equal(verifyExportedTransparencyCheckpoint(trustedReceiver,{...envelope,log_entries:[{...envelope.log_entries[0],entryHash:"d".repeat(64)}]},now).reason,"invalid_log_proof");
+  assert.equal(verifyExportedTransparencyCheckpoint(trustedReceiver,envelope,now,{sequence:1,entryHash:"e".repeat(64)}).reason,"trusted_head_conflict");
+  trustedReceiver.close();source.close();
 });
