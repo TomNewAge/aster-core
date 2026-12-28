@@ -898,3 +898,34 @@ await reliability.processOne(workerId, async (peer, payload, messageId) => {
 ```
 
 The reliability tests cover bounded exponential backoff and jitter, per-peer circuit transitions, a single half-open probe, persistent retry across database reopen, worker-crash lease recovery, per-peer metrics, and non-retryable dead-letter handling. The queue and delivery outcomes persist in the local SQLite database. Circuit-breaker state is currently process-local and resets after a process restart; the durable outbox and lease recovery remain authoritative for message recovery. This alpha implementation is single-host SQLite, not a distributed queue across network filesystems. Use a SQLite-consistent backup procedure and secure the database as trust metadata. It does not provide exactly-once remote delivery, global peer ordering, peer discovery, or automatic operator replay of dead-lettered messages.
+
+
+### Peer observability and governance (experimental)
+
+`src/peer-observability.ts` adds an operator-facing governance view over the durable peer outbox:
+
+- `PeerGovernance.inspectPeer(peerId)` classifies a peer as healthy, degraded or silent and reports the reasons, queue metrics and last audited activity.
+- `inspectAll()` and `summary()` expose per-peer health and aggregate pending, in-flight, delivered, dead-letter and attempt totals.
+- Configurable thresholds cover silence age, pending backlog, dead letters and recent failures. An open circuit is always a degradation signal. Defaults are 15 minutes silent, 25 pending messages, one dead letter and a five-minute failure window.
+- `evaluate()` persists incident transitions; repeated evaluations do not duplicate an unchanged incident. When a peer returns to healthy, its open incident is resolved and retained in history.
+- `incidents()`, `deadLetters()` and `audit()` expose operator history and evidence.
+- `retryDeadLetter(peerId, messageId)` manually requeues a dead letter, resets its attempt counter and writes an audit event. It does not bypass normal retry, circuit-breaker or delivery checks.
+
+The `fep_peer_audit` and `fep_peer_incidents` SQLite tables persist delivery decisions, circuit-open deferrals, manual replays and health transitions. Audit records are append-only through this API, but the local database administrator can still alter the database; this is operational traceability, not externally witnessed tamper-proof evidence.
+
+A peer is considered silent when it has no audited activity or its last audited activity is older than the configured silence threshold. Health is derived from local outbox and audit evidence only: it is not an active network probe and does not prove that a remote peer is reachable. The circuit-breaker state remains process-local, so its open state may reset on restart; durable audit records preserve the observed decisions, not a fully restorable breaker state.
+
+Example:
+
+```ts
+const governance = new PeerGovernance(store, {
+  thresholds: { silentAfterMs: 15 * 60_000, pendingWarning: 25, deadWarning: 1, failureWindowMs: 5 * 60_000 }
+});
+const network = governance.summary();
+const peers = governance.inspectAll();
+const newIncidents = governance.evaluate();
+const dead = governance.deadLetters();
+governance.retryDeadLetter(dead[0].peerId, dead[0].messageId);
+```
+
+Tests cover silent and degraded classification, aggregate metrics, incident creation and recovery, durable retry/circuit/delivery audit events, and operator-triggered dead-letter replay. This remains an experimental single-host SQLite governance layer, not a distributed monitoring service or a consensus-based health oracle.
