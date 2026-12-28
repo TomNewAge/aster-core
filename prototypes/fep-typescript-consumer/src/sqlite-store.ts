@@ -132,6 +132,16 @@ export class SqliteSyncStore {
       );
       CREATE INDEX IF NOT EXISTS idx_fep_participant_keys_status
         ON fep_participant_keys (participant_id, status);
+      CREATE TABLE IF NOT EXISTS fep_key_recoveries (
+        recovery_id TEXT PRIMARY KEY,
+        participant_id TEXT NOT NULL,
+        old_key_id TEXT NOT NULL,
+        new_key_id TEXT NOT NULL,
+        statement_sha256 TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_fep_key_recoveries_participant
+        ON fep_key_recoveries (participant_id, applied_at DESC);
       CREATE TABLE IF NOT EXISTS fep_participant_key_events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         participant_id TEXT NOT NULL,
@@ -486,6 +496,50 @@ export class SqliteSyncStore {
       event.run(participantId, oldKeyId, "rotation_out", effectiveAt, reason);
       event.run(participantId, newKeyId, "rotation_in", effectiveAt, reason);
       this.database.exec("COMMIT");
+    } catch (error) {
+      this.database.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  applyRecoveredParticipantKey(
+    recoveryId: string, participantId: string, oldKeyId: string, newKeyId: string,
+    newPublicKeyPem: string, statementSha256: string, effectiveAt: string, reason: string
+  ): { applied: boolean; recoveryId: string } {
+    this.assertParticipantId(participantId);
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(recoveryId) || !/^[A-Za-z0-9._:-]{1,128}$/.test(newKeyId) || oldKeyId === newKeyId) {
+      throw new TypeError("recovery and key IDs are invalid");
+    }
+    if (!/^[a-f0-9]{64}$/.test(statementSha256)) throw new TypeError("statementSha256 must be a SHA-256 hex digest");
+    if (!Number.isFinite(Date.parse(effectiveAt)) || typeof reason !== "string" || !reason.trim() || reason.length > 500) {
+      throw new TypeError("effectiveAt or reason is invalid");
+    }
+    const key = createPublicKey(newPublicKeyPem);
+    if (key.asymmetricKeyType !== "ed25519") throw new TypeError("only Ed25519 public keys are supported");
+    this.database.exec("BEGIN IMMEDIATE");
+    try {
+      const prior = this.database.prepare("SELECT statement_sha256 FROM fep_key_recoveries WHERE recovery_id = ?").get(recoveryId) as {statement_sha256:string} | undefined;
+      if (prior) {
+        if (prior.statement_sha256 !== statementSha256) throw new Error("recovery ID already used for a different statement");
+        this.database.exec("COMMIT");
+        return {applied:false,recoveryId};
+      }
+      const old = this.database.prepare("SELECT status FROM fep_participant_keys WHERE participant_id = ? AND key_id = ?")
+        .get(participantId,oldKeyId) as {status:string} | undefined;
+      if (!old) throw new Error("old participant key must exist before recovery");
+      this.database.prepare("INSERT INTO fep_participant_keys (participant_id,key_id,algorithm,public_key_pem,status,created_at,revoked_at) VALUES (?, ?, 'Ed25519', ?, 'active', ?, NULL)")
+        .run(participantId,newKeyId,newPublicKeyPem,effectiveAt);
+      if (old.status === "active") {
+        this.database.prepare("UPDATE fep_participant_keys SET status='revoked',revoked_at=? WHERE participant_id=? AND key_id=?")
+          .run(effectiveAt,participantId,oldKeyId);
+      }
+      const event=this.database.prepare("INSERT INTO fep_participant_key_events (participant_id,key_id,action,occurred_at,reason) VALUES (?, ?, ?, ?, ?)");
+      event.run(participantId,oldKeyId,"revoked",effectiveAt,"recovery:"+reason);
+      event.run(participantId,newKeyId,"registered",effectiveAt,"recovery:"+reason);
+      this.database.prepare("INSERT INTO fep_key_recoveries (recovery_id,participant_id,old_key_id,new_key_id,statement_sha256,applied_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(recoveryId,participantId,oldKeyId,newKeyId,statementSha256,new Date().toISOString());
+      this.database.exec("COMMIT");
+      return {applied:true,recoveryId};
     } catch (error) {
       this.database.exec("ROLLBACK");
       throw error;
