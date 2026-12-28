@@ -965,7 +965,8 @@ Authenticated routes require `Authorization: Bearer <operator-token>`:
 | GET | `/peer-governance/api/audit?peerId=...&limit=100` | Audited reliability and operator decisions |
 | GET | `/peer-governance/api/dead-letters?peerId=...` | Dead-letter queue |
 | POST | `/peer-governance/api/dead-letters/retry` | Manually requeue one dead letter (operator or administrator) |
-| POST | `/peer-governance/api/tokens/rotate` | Administrator-only persistent token rotation; replacement shown once |\n| POST | `/peer-governance/api/tokens/revoke` | Administrator-only persistent revocation of all active tokens for an identity |
+| POST | `/peer-governance/api/tokens/rotate` | Administrator-only persistent token rotation; replacement shown once |
+| POST | `/peer-governance/api/tokens/revoke` | Administrator-only persistent revocation of all active tokens for an identity |
 | GET | `/peer-governance` | Browser operator console |
 
 The retry endpoint accepts exactly `{"peerId":"...","messageId":"..."}` as JSON. It rejects unauthenticated calls, weak server tokens, media types other than `application/json` (parameters such as `charset` are allowed), extra fields, oversized bodies and invalid identifiers. Known routes return 405 for unsupported methods; unknown routes return 404. Unexpected internal exception text is not returned to clients. Replay is a state transition, not direct delivery: the item returns to pending and is processed through the existing retry and circuit-breaker path. Each accepted replay creates a durable audit record.
