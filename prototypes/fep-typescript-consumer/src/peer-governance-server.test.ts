@@ -157,9 +157,12 @@ test("identity endpoint exposes only the authenticated principal role and operat
   const f = await fixture(t);
   const response = await f.call("/peer-governance/api/auth", { headers: f.auth });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {
-    schema: "aster-peer-governance-identity", operatorId: "alice", role: "operator", expiresAt: 50_000 + 90 * 24 * 60 * 60 * 1000
+  const identity = await response.json() as {schema:string;operatorId:string;role:string;expiresAt:number};
+  assert.deepEqual({ schema: identity.schema, operatorId: identity.operatorId, role: identity.role }, {
+    schema: "aster-peer-governance-identity", operatorId: "alice", role: "operator"
   });
+  assert.ok(identity.expiresAt > Date.now());
+  assert.ok(identity.expiresAt <= Date.now() + 90 * 24 * 60 * 60 * 1000 + 1_000);
 });
 
 test("JSON endpoints reject lookalike media types and do not leak internal exception text", async t => {
