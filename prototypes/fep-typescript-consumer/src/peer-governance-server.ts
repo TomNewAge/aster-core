@@ -161,10 +161,17 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
         if (typeof body.peerId !== "string" || !body.peerId.trim() || body.peerId.length > 256 ||
             typeof body.messageId !== "string" || !body.messageId.trim() || body.messageId.length > 256 ||
             Object.keys(body).some(k => k !== "peerId" && k !== "messageId")) return json(response, 400, { error: "invalid_replay_request" });
-        const item = governance.retryDeadLetter(body.peerId, body.messageId);
-        governance.store.recordAudit(body.peerId, body.messageId, "operator_action",
-          { action: "dead_letter_manual_replay", operatorId: principal.operatorId, role: principal.role, tokenId: principal.tokenId }, Date.now());
-        return json(response, 200, { schema: "aster-peer-dead-letter-replay", item });
+        governance.store.db.exec("BEGIN IMMEDIATE");
+        try {
+          const item = governance.retryDeadLetter(body.peerId, body.messageId);
+          governance.store.recordAudit(body.peerId, body.messageId, "operator_action",
+            { action: "dead_letter_manual_replay", operatorId: principal.operatorId, role: principal.role, tokenId: principal.tokenId }, Date.now());
+          governance.store.db.exec("COMMIT");
+          return json(response, 200, { schema: "aster-peer-dead-letter-replay", item });
+        } catch (error) {
+          governance.store.db.exec("ROLLBACK");
+          throw error;
+        }
       }
       const known = ["/peer-governance/api/auth", "/peer-governance/api/summary", "/peer-governance/api/peers", "/peer-governance/api/incidents", "/peer-governance/api/audit", "/peer-governance/api/audit/export", "/peer-governance/api/audit/transparency/status", "/peer-governance/api/audit/transparency/proof", "/peer-governance/api/audit/transparency/publish", "/peer-governance/api/audit/transparency/verify", "/peer-governance/api/dead-letters", "/peer-governance/api/tokens/rotate", "/peer-governance/api/tokens/revoke", "/peer-governance/api/dead-letters/retry"];
       return json(response, known.includes(path) ? 405 : 404, { error: known.includes(path) ? "method_not_allowed" : "not_found" });
