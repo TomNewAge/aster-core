@@ -5,7 +5,7 @@ import { SqliteSyncStore } from "./sqlite-store.js";
 import { applyRecoveryPolicyBootstrap, signRecoveryPolicyBootstrap, verifyRecoveryPolicyBootstrap, serializeRecoveryPolicyBootstrap } from "./policy-bootstrap.js";
 import { signPolicyWitnessAttestation, policySubjectDigest } from "./policy-witness.js";
 import { applyRecoveryPolicyTransition, digestRecoveryPolicy, signRecoveryPolicyTransition,
-  verifyRecoveryPolicyTransition, type RecoveryPolicyTransitionStatement } from "./policy-governance.js";
+  verifyRecoveryPolicyTransition, serializeRecoveryPolicyTransition, type RecoveryPolicyTransitionStatement } from "./policy-governance.js";
 
 const pem=(key:ReturnType<typeof generateKeyPairSync>["publicKey"])=>key.export({type:"spki",format:"pem"}).toString();
 
@@ -34,10 +34,18 @@ test("activates a new recovery policy with threshold approval from the current p
     issued_at:"2026-12-29T00:00:00.000Z",effective_at:"2026-12-29T00:05:00.000Z",expires_at:"2026-12-30T00:00:00.000Z"};
   const transition=signRecoveryPolicyTransition(statement,[{authority_id:"a",private_key:a.privateKey},{authority_id:"b",private_key:b.privateKey}]);
   assert.equal(verifyRecoveryPolicyTransition(store,transition,new Date("2026-12-29T01:00:00.000Z")).valid,true);
-  const applied=applyRecoveryPolicyTransition(store,transition,new Date("2026-12-29T01:00:00.000Z"));
+  const w1=generateKeyPairSync("ed25519"),w2=generateKeyPairSync("ed25519");
+  store.registerPolicyWitness(participant,"w1",pem(w1.publicKey));store.registerPolicyWitness(participant,"w2",pem(w2.publicKey));
+  store.createPolicyWitnessSet(participant,"wset1",2,["w1","w2"]);
+  const witnessStatement={schema:"aster-fep-policy-witness-attestation" as const,version:"0.1-alpha" as const,
+    participant_id:participant,witness_set_version:"wset1",subject_type:"policy_transition" as const,
+    subject_sha256:policySubjectDigest(serializeRecoveryPolicyTransition(transition.statement)),
+    issued_at:"2026-12-29T00:00:00.000Z",expires_at:"2026-12-30T00:00:00.000Z"};
+  const witnesses=signPolicyWitnessAttestation(witnessStatement,[{witness_id:"w1",private_key:w1.privateKey},{witness_id:"w2",private_key:w2.privateKey}]);
+  const applied=applyRecoveryPolicyTransition(store,transition,witnesses,new Date("2026-12-29T01:00:00.000Z"));
   assert.equal(applied.applied,true);
   assert.equal(store.getActiveRecoveryPolicyVersion(participant),"v2");
-  assert.throws(()=>applyRecoveryPolicyTransition(store,transition,new Date("2026-12-29T01:00:00.000Z")),/stale_policy_head/);
+  assert.throws(()=>applyRecoveryPolicyTransition(store,transition,witnesses,new Date("2026-12-29T01:00:00.000Z")),/stale_policy_head/);
   store.close();
 });
 
