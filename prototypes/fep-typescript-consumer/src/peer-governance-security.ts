@@ -6,6 +6,7 @@ export interface PeerGovernancePrincipal {
   operatorId: string;
   role: PeerGovernanceRole;
   tokenId: string;
+  expiresAt: number;
 }
 export interface PeerGovernanceCredential {
   operatorId: string;
@@ -139,14 +140,14 @@ export class PeerGovernanceSecurity {
   authenticate(token: string): PeerGovernancePrincipal | null {
     if (typeof token !== "string" || !token) return null;
     const digest = createHash("sha256").update(token, "utf8").digest();
-    const rows = this.db.prepare(`SELECT token_id,operator_id,role,token_digest FROM fep_peer_credentials
+    const rows = this.db.prepare(`SELECT token_id,operator_id,role,token_digest,expires_at FROM fep_peer_credentials
       WHERE revoked_at IS NULL AND expires_at>?`).all(this.now()) as Array<{
-        token_id:string;operator_id:string;role:PeerGovernanceRole;token_digest:string
+        token_id:string;operator_id:string;role:PeerGovernanceRole;token_digest:string;expires_at:number
       }>;
     for (const c of rows) {
       const expected = Buffer.from(c.token_digest, "hex");
       if (expected.length === digest.length && timingSafeEqual(expected, digest)) {
-        return { operatorId: c.operator_id, role: c.role, tokenId: c.token_id };
+        return { operatorId: c.operator_id, role: c.role, tokenId: c.token_id, expiresAt: Number(c.expires_at) };
       }
     }
     return null;
