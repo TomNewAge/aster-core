@@ -89,3 +89,68 @@ test("two independent Node processes mutually authenticate a trust-message excha
   rmSync(dir,{recursive:true,force:true});
  }
 });
+
+
+test("SQLite replay claims remain unique across concurrent connections and survive restart",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"aster-peer-concurrency-")),file=join(dir,"replay.sqlite");
+ try{
+  const left=new PeerReplayStore(file),right=new PeerReplayStore(file);
+  const claims=Array.from({length:64},(_,i)=>
+   (i%2===0?left:right).claimNonce("peer:A",i===63?"shared-nonce":"nonce-"+i,"2026-12-29T00:00:00.000Z"));
+  assert.equal(claims.filter(Boolean).length,64);
+  assert.equal(left.claimNonce("peer:A","shared-nonce","2026-12-29T00:00:01.000Z"),false);
+  assert.equal(right.claimNonce("peer:A","shared-nonce","2026-12-29T00:00:02.000Z"),false);
+  left.close();right.close();
+  const recovered=new PeerReplayStore(file);
+  assert.equal(recovered.claimNonce("peer:A","shared-nonce","2026-12-29T00:01:00.000Z"),false);
+  assert.equal(recovered.claimNonce("peer:A","nonce-0","2026-12-29T00:01:00.000Z"),false);
+  recovered.close();
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("peer endpoint handles concurrent duplicate delivery idempotently and rejects nonce replay",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"aster-peer-load-")),file=join(dir,"replay.sqlite");
+ const sender=generateKeyPairSync("ed25519"),receiver=generateKeyPairSync("ed25519"),replay=new PeerReplayStore(file);
+ const server=createPeerTransportServer({localParticipantId:"peer:B",store:{} as never,replayStore:replay,
+  verifyPeerSignature:(id,k,p,s)=>({valid:id==="peer:A"&&k==="key-A"&&verify(null,Buffer.from(p),sender.publicKey,Buffer.from(s,"base64url"))}),
+  responseKeyId:"key-B",responsePrivateKey:receiver.privateKey});
+ await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+ const address=server.address();assert.ok(address&&typeof address!=="string");
+ const url="http://127.0.0.1:"+address.port+"/peer/v1/trust-messages";
+ const body=JSON.stringify({schema:"aster-fep-trust-sync",version:"0.1-alpha",message_id:"load-message-1",
+  sender_participant_id:"peer:A",recipient_participant_id:"peer:B",sent_at:new Date().toISOString(),
+  checkpoint:{statement:{participant_id:"peer:A"}},consistency_proof:null});
+ const request=(nonce:string)=>fetch(url,{method:"POST",body,headers:{"content-type":"application/json",
+  "x-aster-sender":"peer:A","x-aster-key-id":"key-A","x-aster-timestamp":new Date().toISOString(),
+  "x-aster-nonce":nonce,"x-aster-signature":sign(null,Buffer.from(["POST","/peer/v1/trust-messages",
+   new Date().toISOString(),nonce,createHash("sha256").update(body).digest("hex")].join("\\n")),sender.privateKey).toString("base64url")}});
+ try{
+  const responses=await Promise.all(Array.from({length:24},(_,i)=>request("load-nonce-"+String(i).padStart(16,"0"))));
+  assert.ok(responses.every(r=>r.status===200));
+  const envelopes=await Promise.all(responses.map(r=>r.json() as Promise<{duplicate?:boolean;result:{accepted:boolean;reason?:string}} >));
+  assert.equal(envelopes.filter(e=>e.duplicate!==true).length,1);
+  assert.equal(envelopes.filter(e=>e.duplicate===true).length,23);
+  assert.ok(envelopes.every(e=>e.result.accepted===false&&e.result.reason==="invalid_checkpoint"));
+  const reused=await request("load-nonce-0000000000000000");
+  assert.equal(reused.status,409);
+  assert.equal((await reused.json() as {error:string}).error,"replayed_nonce");
+ }finally{
+  await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));
+  replay.close();rmSync(dir,{recursive:true,force:true});
+ }
+});
+
+test("peer client reports interrupted network connections without accepting a response",async()=>{
+ const key=generateKeyPairSync("ed25519");
+ const server=createServer((_req,res)=>res.destroy());
+ await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
+ const address=server.address();assert.ok(address&&typeof address!=="string");
+ try{
+  await assert.rejects(sendDistributedTrustMessage("http://127.0.0.1:"+address.port+"/peer/v1/trust-messages",{
+   schema:"aster-fep-trust-sync",version:"0.1-alpha",message_id:"interrupted-message",
+   sender_participant_id:"peer:A",recipient_participant_id:"peer:B",sent_at:new Date().toISOString(),
+   checkpoint:{statement:{participant_id:"peer:A"}} as never,consistency_proof:null
+  },{participantId:"peer:A",keyId:"key-A",privateKey:key.privateKey,expectedPeerId:"peer:B",
+   verifyPeerResponse:()=>true}));
+ }finally{await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
+});
