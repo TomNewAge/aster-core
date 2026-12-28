@@ -233,8 +233,9 @@ export class PeerAuditTransparencyService {
     if (bundle.inclusion_proofs.length !== statement.tree_size) throw new Error("external audit publication must prove every included event");
     const seen = new Set<number>();
     for (const item of bundle.inclusion_proofs) {
-      const index = item.proof?.leaf_index, row = Number.isSafeInteger(index) ? prefix[index] : undefined;
-      if (!row || !item.proof || item.audit_sequence !== row.auditSequence || seen.has(index) ||
+      const index = item?.proof?.leaf_index;
+      const row = typeof index === "number" && Number.isSafeInteger(index) ? prefix[index] : undefined;
+      if (!item || !row || !item.proof || typeof index !== "number" || item.audit_sequence !== row.auditSequence || seen.has(index) ||
           item.proof.tree_size !== statement.tree_size || item.proof.leaf_hash !== row.entryHash ||
           !verifyMerkleInclusionProof(item.proof, statement.merkle_root))
         throw new Error("external audit inclusion proof invalid or incomplete");
