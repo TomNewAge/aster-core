@@ -126,7 +126,7 @@ test("two independently running receipt operators reach quorum and recover their
       localStore.registerPolicyWitness(participant, witness.id, pem(witness.keys.publicKey));
     localStore.createPolicyWitnessSet(participant, setVersion, 2, witnesses.map(w => w.id));
     const clients = receipts.map((receipt, index) => ({
-      id: receipt.id,
+      id: receipt.id, receiptPublicKeyPem: pem(receipt.keys.publicKey),
       publisher: new HttpPeerAuditExternalPublisher({ baseUrl: "https://127.0.0.1:" + ports[index],
         publisherId: receipt.id, bearerToken: index === 0 ? tokenA : tokenB,
         ca: index === 0 ? cert.caA : cert.caB, cert: index === 0 ? cert.clientACert : cert.clientBCert, key: index === 0 ? cert.clientAKey : cert.clientBKey, timeoutMs: 2000, maxAttempts: 2 })
