@@ -64,13 +64,13 @@ export function serializeKeyRecoveryStatement(s: KeyRecoveryStatement): string {
 export function signKeyRecoveryStatement(statement: KeyRecoveryStatement, newPrivateKey: KeyLike | string,
   authorityPrivateKeys: Array<{authority_id:string; private_key:KeyLike|string}>): SignedKeyRecovery {
   const payload = Buffer.from(serializeKeyRecoveryStatement(statement),"utf8");
-  const newKey = typeof newPrivateKey === "string" ? createPrivateKey(newPrivateKey) : newPrivateKey;
+  const newKey = typeof newPrivateKey === "string" || Buffer.isBuffer(newPrivateKey) ? createPrivateKey(newPrivateKey) : newPrivateKey;
   if (newKey.asymmetricKeyType !== "ed25519") throw new TypeError("new key must be Ed25519");
   const seen = new Set<string>();
   const authority_signatures = authorityPrivateKeys.map(item => {
     if (!/^[A-Za-z0-9._:-]{1,128}$/.test(item.authority_id) || seen.has(item.authority_id)) throw new TypeError("authority IDs must be unique safe identifiers");
     seen.add(item.authority_id);
-    const key = typeof item.private_key === "string" ? createPrivateKey(item.private_key) : item.private_key;
+    const key = typeof item.private_key === "string" || Buffer.isBuffer(item.private_key) ? createPrivateKey(item.private_key) : item.private_key;
     if (key.asymmetricKeyType !== "ed25519") throw new TypeError("recovery authority keys must be Ed25519");
     return {authority_id:item.authority_id,signature:signBytes(null,payload,key).toString("base64url")};
   });
