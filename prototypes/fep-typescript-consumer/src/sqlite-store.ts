@@ -1188,7 +1188,7 @@ export class SqliteSyncStore {
   acceptTrustedMerkleHead(input: {
     participantId: string; treeSize: number; logHeadHash: string; merkleRoot: string;
     checkpointJson: string; trustedAt: string;
-    expectedPrevious: { treeSize: number; merkleRoot: string } | null;
+    expectedPrevious: { treeSize: number; logHeadHash: string; merkleRoot: string } | null;
   }): "accepted_genesis" | "accepted_extension" | "duplicate" | "concurrent_update" {
     this.assertParticipantId(input.participantId);
     this.database.exec("BEGIN IMMEDIATE");
