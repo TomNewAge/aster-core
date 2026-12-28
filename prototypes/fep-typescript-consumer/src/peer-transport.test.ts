@@ -75,7 +75,7 @@ test("two independent Node processes mutually authenticate a trust-message excha
   const result=await sendDistributedTrustMessage("http://127.0.0.1:"+started+"/peer/v1/trust-messages",{
    schema:"aster-fep-trust-sync",version:"0.1-alpha",message_id:"process-message-1",
    sender_participant_id:"peer:A",recipient_participant_id:"peer:B",sent_at:new Date().toISOString(),
-   checkpoint:{} as never,consistency_proof:null
+   checkpoint:{statement:{participant_id:"peer:A"}} as never,consistency_proof:null
   },{participantId:"peer:A",keyId:"key-A",privateKey:sender.privateKey,expectedPeerId:"peer:B",
    verifyPeerResponse:(id,key,payload,signature)=>id==="peer:B"&&key==="key-B"&&
     verify(null,Buffer.from(payload),receiver.publicKey,Buffer.from(signature,"base64url"))});
