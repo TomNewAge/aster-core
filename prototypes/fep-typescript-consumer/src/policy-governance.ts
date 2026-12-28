@@ -1,4 +1,4 @@
-import { createHash, createPrivateKey, createPublicKey as createPublicKeyImported, sign as signBytes, verify as verifyBytes, type KeyLike } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, sign as signBytes, verify as verifyBytes, type KeyLike } from "node:crypto";
 
 export interface PolicyAuthority { authority_id: string; public_key_pem: string }
 export interface StoredRecoveryPolicy { threshold: number; authorities: PolicyAuthority[]; createdAt: string }
@@ -83,9 +83,7 @@ export function verifyRecoveryPolicyTransition(
   if(counted.size<oldPolicy.threshold)return {valid:false,reason:"insufficient_approvals"};
   return {valid:true,reason:"valid",participantId:s.participant_id,fromVersion:s.from_policy_version,toVersion:s.to_policy_version,approvalCount:counted.size,threshold:oldPolicy.threshold};
 }
-function awaitlessPublicKey(pem:string){const {createPublicKey}=requireCrypto();const key=createPublicKey(pem);if(key.asymmetricKeyType!=="ed25519")throw new TypeError("authority key must be Ed25519");return key;}
-function requireCrypto(){return {createPublicKey:(pem:string)=>createPublicKeySafe(pem)};}
-function createPublicKeySafe(pem:string){return createPublicKeyImported(pem);}
+function awaitlessPublicKey(pem:string){const key=createPublicKey(pem);if(key.asymmetricKeyType!=="ed25519")throw new TypeError("authority key must be Ed25519");return key;}
 
 export function applyRecoveryPolicyTransition(
   store:{
