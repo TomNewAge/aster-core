@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:https";
 import { request as httpsRequest, type RequestOptions } from "node:https";
+import type { TLSSocket } from "node:tls";
 import { createPrivateKey, createPublicKey, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -96,9 +97,10 @@ export function createPeerAuditReceiptServer(options: PeerAuditReceiptServerOpti
   if (!Number.isSafeInteger(limit) || limit < 1024 || limit > 32 * 1024 * 1024) throw new RangeError("invalid receipt body limit");
   return createServer({ ...options.tls, requestCert: true, rejectUnauthorized: true }, async (req, res) => {
     try {
-      const cert = req.socket.getPeerCertificate();
+      const tlsSocket = req.socket as TLSSocket;
+      const cert = tlsSocket.getPeerCertificate();
       const fingerprint = cert?.fingerprint256?.replaceAll(":", "").toLowerCase();
-      if (!req.socket.authorized || !fingerprint ||
+      if (!tlsSocket.authorized || !fingerprint ||
           !options.allowedClientFingerprints.some(v => v.replaceAll(":", "").toLowerCase() === fingerprint)) {
         json(res, 401, { error: "client_certificate_required" }); return;
       }
