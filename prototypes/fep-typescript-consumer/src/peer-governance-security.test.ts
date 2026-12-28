@@ -84,7 +84,6 @@ test("credential digests, rotation and revocation survive closing and reopening 
   let db = new DatabaseSync(file);
   let security = new PeerGovernanceSecurity({ database: db, operatorToken: OP, operatorId: "alice", adminToken: ADMIN, adminId: "root" });
   const rotated = security.rotate(security.authenticate(ADMIN)!, "alice");
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM fep_peer_credentials WHERE token_digest=?").get(OP) as any && 0, 0);
   const rows = db.prepare("SELECT token_digest FROM fep_peer_credentials").all() as Array<{token_digest:string}>;
   assert.ok(rows.every(row => row.token_digest !== OP && row.token_digest !== rotated.token));
   db.close();
@@ -123,7 +122,7 @@ test("rotation and its audit callback roll back together if audit persistence fa
   const admin = security.authenticate(ADMIN)!;
   assert.throws(() => security.rotate(admin, "local-operator", () => { throw new Error("audit_write_failed"); }), /audit_write_failed/);
   assert.ok(security.authenticate(OP), "old token must remain active after transaction rollback");
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM fep_peer_credentials").get() as any .n, 2);
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM fep_peer_credentials").get() as {n:number}).n, 2);
   db.close();
 });
 
