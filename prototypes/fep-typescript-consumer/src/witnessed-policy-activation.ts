@@ -14,7 +14,7 @@ export function applyWitnessedRecoveryPolicyBootstrap(
   const digest=digestPolicyOperation(serializeRecoveryPolicyBootstrap(bootstrap.statement));
   const check=verifyPolicyWitnessAttestation(store,witnesses,"bootstrap",digest,now);
   if(!check.valid)throw new Error("policy bootstrap witness verification failed: "+check.reason);
-  return {...applyRecoveryPolicyBootstrap(store,bootstrap,now),witnessCount:check.witnessCount};
+  return {...applyRecoveryPolicyBootstrap(store,bootstrap,witnesses,now),witnessCount:check.witnessCount};
 }
 export function applyWitnessedRecoveryPolicyTransition(
   store:Parameters<typeof applyRecoveryPolicyTransition>[0]&WitnessStore,
@@ -23,5 +23,5 @@ export function applyWitnessedRecoveryPolicyTransition(
   const digest=digestPolicyOperation(serializeRecoveryPolicyTransition(transition.statement));
   const check=verifyPolicyWitnessAttestation(store,witnesses,"transition",digest,now);
   if(!check.valid)throw new Error("policy transition witness verification failed: "+check.reason);
-  return {...applyRecoveryPolicyTransition(store,transition,now),witnessCount:check.witnessCount};
+  return {...applyRecoveryPolicyTransition(store,transition,witnesses,now),witnessCount:check.witnessCount};
 }
