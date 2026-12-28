@@ -31,6 +31,7 @@ export interface AppliedEventHistory {
   recordType: HumanityRecord["type"];
   operation: FepChange["operation"];
   appliedAs: "upsert" | "withdrawn" | "removed";
+  result: "applied" | "ignored_stale";
   revision: number;
   updatedAt: string;
   observedAt: string;
@@ -104,6 +105,7 @@ export class SqliteSyncStore {
         record_type TEXT NOT NULL,
         operation TEXT NOT NULL CHECK (operation IN ('upsert', 'withdrawn', 'removed')),
         applied_as TEXT NOT NULL CHECK (applied_as IN ('upsert', 'withdrawn', 'removed')),
+        result TEXT NOT NULL DEFAULT 'applied' CHECK (result IN ('applied', 'ignored_stale')),
         revision INTEGER NOT NULL,
         updated_at TEXT NOT NULL,
         observed_at TEXT NOT NULL,
@@ -125,6 +127,11 @@ export class SqliteSyncStore {
         updated_at TEXT NOT NULL
       );
     `);
+    // Backward-compatible migration for databases created before result tracking.
+    const eventColumns = this.database.prepare("PRAGMA table_info(fep_applied_events)").all() as Array<{ name: string }>;
+    if (!eventColumns.some(column => column.name === "result")) {
+      this.database.exec("ALTER TABLE fep_applied_events ADD COLUMN result TEXT NOT NULL DEFAULT 'applied' CHECK (result IN ('applied', 'ignored_stale'))");
+    }
   }
 
   getCheckpoint(participantId: string): string {
@@ -267,16 +274,16 @@ export class SqliteSyncStore {
       participants };
   }
 
-  appendAppliedEvent(participantId: string, event: FepChange, appliedAs: AppliedEventHistory["appliedAs"], observedAt = new Date().toISOString()): void {
+  appendAppliedEvent(participantId: string, event: FepChange, appliedAs: AppliedEventHistory["appliedAs"], result: AppliedEventHistory["result"] = "applied", observedAt = new Date().toISOString()): void {
     this.assertParticipantId(participantId);
     this.database.prepare(`
       INSERT INTO fep_applied_events
         (participant_id, sequence, record_key, record_id, record_type, operation,
-         applied_as, revision, updated_at, observed_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         applied_as, result, revision, updated_at, observed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(participant_id, sequence) DO NOTHING
     `).run(participantId, event.sequence, event.key, event.id, event.type, event.operation,
-      appliedAs, event.revision, event.updated_at, observedAt);
+      appliedAs, result, event.revision, event.updated_at, observedAt);
   }
 
   listAppliedEvents(participantId: string, limit = 100): AppliedEventHistory[] {
@@ -286,7 +293,7 @@ export class SqliteSyncStore {
     }
     const rows = this.database.prepare(`
       SELECT participant_id, sequence, record_key, record_id, record_type, operation,
-             applied_as, revision, updated_at, observed_at
+             applied_as, result, revision, updated_at, observed_at
       FROM fep_applied_events WHERE participant_id = ?
       ORDER BY id DESC LIMIT ?
     `).all(participantId, limit) as Array<Record<string, unknown>>;
@@ -296,6 +303,7 @@ export class SqliteSyncStore {
       recordType: row.record_type as HumanityRecord["type"],
       operation: row.operation as FepChange["operation"],
       appliedAs: row.applied_as as AppliedEventHistory["appliedAs"],
+      result: row.result as AppliedEventHistory["result"],
       revision: Number(row.revision), updatedAt: String(row.updated_at),
       observedAt: String(row.observed_at)
     }));
@@ -315,7 +323,7 @@ export class SqliteSyncStore {
     this.assertParticipantId(participantId);
     const checkpointPresent = this.getCheckpoint(participantId).length > 0;
     const journal = this.database.prepare(
-      "SELECT sequence, record_key FROM fep_applied_events WHERE participant_id = ? ORDER BY sequence"
+      "SELECT sequence, record_key FROM fep_applied_events WHERE participant_id = ? AND result = 'applied' ORDER BY sequence"
     ).all(participantId) as Array<{ sequence: number; record_key: string }>;
     const projections = this.database.prepare(
       "SELECT record_key, last_change_sequence FROM fep_local_records WHERE participant_id = ?"
@@ -408,11 +416,11 @@ export class SqliteSyncStore {
     };
   }
 
-  upsert(participantId: string, key: string, record: HumanityRecord, change: FepChange): void {
+  upsert(participantId: string, key: string, record: HumanityRecord, change: FepChange): boolean {
     this.assertParticipantId(participantId);
     const revision = record.revision ?? change.revision;
     const existing = this.readVersion(participantId, key);
-    if (existing && (existing.last_change_sequence > change.sequence || existing.revision > revision)) return;
+    if (existing && (existing.last_change_sequence > change.sequence || existing.revision > revision)) return false;
 
     this.database.prepare(`
       INSERT INTO fep_local_records
@@ -427,12 +435,13 @@ export class SqliteSyncStore {
         last_change_sequence = excluded.last_change_sequence
     `).run(participantId, key, record.id, record.type, revision, record.status,
       record.visibility, record.updated_at, JSON.stringify(record), change.sequence);
+    return true;
   }
 
-  remove(participantId: string, key: string, reason: "withdrawn" | "removed", change: FepChange): void {
+  remove(participantId: string, key: string, reason: "withdrawn" | "removed", change: FepChange): boolean {
     this.assertParticipantId(participantId);
     const existing = this.readVersion(participantId, key);
-    if (existing && (existing.last_change_sequence > change.sequence || existing.revision > change.revision)) return;
+    if (existing && (existing.last_change_sequence > change.sequence || existing.revision > change.revision)) return false;
     this.database.prepare(`
       INSERT INTO fep_local_records
         (participant_id, record_key, record_id, record_type, revision, status, visibility,
@@ -446,6 +455,7 @@ export class SqliteSyncStore {
         last_change_sequence = excluded.last_change_sequence
     `).run(participantId, key, change.id, change.type, change.revision, reason,
       change.updated_at, reason, change.sequence);
+    return true;
   }
 
   getRecord(participantId: string, key: string): StoredRecord | null {
