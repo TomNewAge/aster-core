@@ -539,3 +539,25 @@ SQLite registry cannot establish that independence. This alpha also lacks
 external transparency logs, cross-node witness-set consensus, trusted
 timestamping, and a standard canonical JSON encoding. Witness quorum is an
 additional verification gate, not a replacement for authority approval.
+
+
+### Independent policy witnesses (experimental)
+
+Policy bootstrap and subsequent policy transitions now require two distinct
+quorums: the recovery-authority threshold authorizes the policy operation,
+and a separately configured witness-set threshold attests to the exact
+SHA-256 digest of the serialized bootstrap or transition statement.
+
+Witness identities and Ed25519 public keys are registered separately from
+recovery authorities. Versioned witness sets snapshot their membership and
+threshold, so later witness revocation does not rewrite historical sets.
+Attestations bind the participant, witness-set version, subject type, subject
+digest, issue time and expiry. Activation rejects missing witness sets,
+subject mismatches, expired attestations and insufficient valid signatures.
+
+The witness registry is still local to one SQLite store. A witness key is
+only operationally independent if its controller and signing infrastructure
+are genuinely separate from the participant's operator and recovery
+authorities. This prototype does not yet provide network witness discovery,
+external transparency logs, cross-node consistency proofs, trusted timestamp
+services or protection against a compromised local database.
