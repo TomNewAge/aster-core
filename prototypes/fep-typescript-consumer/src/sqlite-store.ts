@@ -576,10 +576,29 @@ export class SqliteSyncStore {
         if (!row) throw new Error("policy authority must exist and be active: "+id);
         insert.run(participantId,policyVersion,id,row.public_key_pem);
       }
-      this.database.prepare("INSERT INTO fep_recovery_policy_heads (participant_id,active_policy_version,activated_at) VALUES (?, ?, ?) ON CONFLICT(participant_id) DO NOTHING")
-        .run(participantId,policyVersion,createdAt);
       this.database.exec("COMMIT");
     } catch (error) { this.database.exec("ROLLBACK"); throw error; }
+  }
+
+  initializeRecoveryPolicyHead(participantId: string, policyVersion: string, bootstrapSha256: string, activatedAt: string): { applied: boolean } {
+    this.assertParticipantId(participantId);
+    if (!/^[a-f0-9]{64}$/.test(bootstrapSha256) || !Number.isFinite(Date.parse(activatedAt)) ||
+        new Date(activatedAt).toISOString() !== activatedAt) throw new TypeError("bootstrap digest or activation time is invalid");
+    this.database.exec("BEGIN IMMEDIATE");
+    try {
+      const policy=this.database.prepare("SELECT 1 AS found FROM fep_recovery_policies WHERE participant_id=? AND policy_version=?")
+        .get(participantId,policyVersion) as {found:number}|undefined;
+      if(!policy) throw new Error("bootstrap policy does not exist");
+      const prior=this.database.prepare("SELECT active_policy_version FROM fep_recovery_policy_heads WHERE participant_id=?")
+        .get(participantId) as {active_policy_version:string}|undefined;
+      if(prior) throw new Error("recovery policy head is already initialized");
+      this.database.prepare("INSERT INTO fep_recovery_policy_heads (participant_id,active_policy_version,activated_at) VALUES (?, ?, ?)")
+        .run(participantId,policyVersion,activatedAt);
+      this.database.prepare("INSERT INTO fep_recovery_policy_transitions (transition_sha256,participant_id,from_version,to_version,effective_at,applied_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(bootstrapSha256,participantId,"__genesis__",policyVersion,activatedAt,activatedAt);
+      this.database.exec("COMMIT");
+      return {applied:true};
+    } catch(error) { this.database.exec("ROLLBACK"); throw error; }
   }
 
   getActiveRecoveryPolicyVersion(participantId: string): string | null {
