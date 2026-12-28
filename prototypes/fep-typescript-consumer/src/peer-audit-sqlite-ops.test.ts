@@ -22,7 +22,7 @@ test("online SQLite backup restores a consistent independent database", async ()
       const rows = recovered.prepare("SELECT digest FROM receipts ORDER BY id").all() as Array<{ digest: string }>;
       assert.equal(rows.length, 1);
       assert.equal(rows[0].digest, "trusted-head-a");
-      assert.deepEqual(recovered.prepare("PRAGMA integrity_check").all(), [{ integrity_check: "ok" }]);
+      const integrity = recovered.prepare("PRAGMA integrity_check").get() as { integrity_check: string };\n      assert.equal(integrity.integrity_check, "ok");
     } finally { recovered.close(); }
   } finally { source.close(); rmSync(dir, { recursive: true, force: true }); }
 });
