@@ -19,8 +19,9 @@ test("online SQLite backup restores a consistent independent database", async ()
     assert.equal(existsSync(restored), true);
     const recovered = new DatabaseSync(restored, { readOnly: true });
     try {
-      assert.deepEqual(recovered.prepare("SELECT digest FROM receipts ORDER BY id").all(),
-        [{ digest: "trusted-head-a" }]);
+      const rows = recovered.prepare("SELECT digest FROM receipts ORDER BY id").all() as Array<{ digest: string }>;
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].digest, "trusted-head-a");
       assert.deepEqual(recovered.prepare("PRAGMA integrity_check").all(), [{ integrity_check: "ok" }]);
     } finally { recovered.close(); }
   } finally { source.close(); rmSync(dir, { recursive: true, force: true }); }
