@@ -38,7 +38,7 @@ export function signPolicyWitnessAttestation(statement:PolicyWitnessStatement,
   return {statement,signatures:signatures.map(item=>{
     if(!/^[A-Za-z0-9._:-]{1,128}$/.test(item.witness_id)||seen.has(item.witness_id))throw new TypeError("duplicate or invalid witness ID");
     seen.add(item.witness_id);
-    const key=typeof item.private_key==="string"?createPrivateKey(item.private_key):item.private_key;
+    const key=typeof item.private_key==="string"||Buffer.isBuffer(item.private_key)?createPrivateKey(item.private_key):item.private_key;
     if(key.asymmetricKeyType!=="ed25519")throw new TypeError("witness signatures require Ed25519");
     return {witness_id:item.witness_id,signature:sign(null,payload,key).toString("base64url")};
   })};
