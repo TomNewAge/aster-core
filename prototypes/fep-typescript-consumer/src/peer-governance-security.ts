@@ -53,8 +53,10 @@ export class PeerGovernanceSecurity {
     if (this.credentials.size >= this.maxCredentials) throw new RangeError("governance credential capacity reached");
     if (!/^[A-Za-z0-9._:@-]{1,128}$/.test(c.operatorId) || !["operator", "administrator"].includes(c.role) ||
         typeof c.token !== "string" || Buffer.byteLength(c.token, "utf8") < 32) throw new RangeError("invalid governance credential");
+    const existing = [...this.credentials.values()].filter(x => x.operatorId === c.operatorId);
+    if (existing.some(x => x.role !== c.role)) throw new Error("operator identity cannot have multiple roles");
     const digest = createHash("sha256").update(c.token, "utf8").digest();
-    if ([...this.credentials.values()].some(x => x.active && timingSafeEqual(x.digest, digest))) throw new Error("duplicate governance token");
+    if ([...this.credentials.values()].some(x => timingSafeEqual(x.digest, digest))) throw new Error("duplicate governance token");
     const item: StoredCredential = { operatorId: c.operatorId, role: c.role, tokenId: randomBytes(12).toString("hex"), digest, active: true };
     this.credentials.set(item.tokenId, item);
     return item;
