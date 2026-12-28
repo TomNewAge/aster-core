@@ -124,7 +124,8 @@ export async function sendDistributedTrustMessage(url:string,message:Distributed
   let envelope:any;try{envelope=JSON.parse(response.body);}catch{throw new Error("peer_returned_invalid_json");}
   if(response.status!==200||!envelope.auth||!envelope.result)throw new Error("peer_transport_error:"+response.status+":"+String(envelope.error??"invalid_response"));
   const auth=envelope.auth as {participant_id:string;key_id:string;timestamp:string;nonce:string;signature:string};
-  const responsePayload=canonical("RESPONSE","200",auth.timestamp,auth.nonce,JSON.stringify({result:envelope.result}));
+  const responseBody=JSON.stringify(envelope.duplicate?{result:envelope.result,duplicate:true}:{result:envelope.result});
+  const responsePayload=canonical("RESPONSE","200",auth.timestamp,auth.nonce,responseBody);
   if(auth.participant_id!==options.expectedPeerId||auth.nonce!==nonce||
     !options.verifyPeerResponse(auth.participant_id,auth.key_id,responsePayload,auth.signature,auth.timestamp))
     throw new Error("peer_response_authentication_failed");
