@@ -148,6 +148,31 @@ export class SqliteSyncStore {
         created_at TEXT NOT NULL,
         PRIMARY KEY (participant_id, policy_version)
       );
+      CREATE TABLE IF NOT EXISTS fep_policy_witnesses (
+        participant_id TEXT NOT NULL,
+        witness_id TEXT NOT NULL,
+        public_key_pem TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
+        created_at TEXT NOT NULL,
+        revoked_at TEXT,
+        PRIMARY KEY (participant_id, witness_id)
+      );
+      CREATE TABLE IF NOT EXISTS fep_policy_witness_sets (
+        participant_id TEXT NOT NULL,
+        witness_set_version TEXT NOT NULL,
+        threshold INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (participant_id, witness_set_version)
+      );
+      CREATE TABLE IF NOT EXISTS fep_policy_witness_set_members (
+        participant_id TEXT NOT NULL,
+        witness_set_version TEXT NOT NULL,
+        witness_id TEXT NOT NULL,
+        public_key_pem TEXT NOT NULL,
+        PRIMARY KEY (participant_id, witness_set_version, witness_id),
+        FOREIGN KEY (participant_id, witness_set_version)
+          REFERENCES fep_policy_witness_sets(participant_id, witness_set_version)
+      );
       CREATE TABLE IF NOT EXISTS fep_recovery_policy_heads (
         participant_id TEXT PRIMARY KEY,
         active_policy_version TEXT NOT NULL,
@@ -599,6 +624,52 @@ export class SqliteSyncStore {
       this.database.exec("COMMIT");
       return {applied:true};
     } catch(error) { this.database.exec("ROLLBACK"); throw error; }
+  }
+
+  registerPolicyWitness(participantId:string,witnessId:string,publicKeyPem:string,createdAt=new Date().toISOString()):void {
+    this.assertParticipantId(participantId);
+    if(!/^[A-Za-z0-9._:-]{1,128}$/.test(witnessId)||!Number.isFinite(Date.parse(createdAt))||new Date(createdAt).toISOString()!==createdAt) throw new TypeError("witness ID or timestamp is invalid");
+    const key=createPublicKey(publicKeyPem);if(key.asymmetricKeyType!=="ed25519")throw new TypeError("policy witness keys must be Ed25519");
+    this.database.prepare("INSERT INTO fep_policy_witnesses (participant_id,witness_id,public_key_pem,status,created_at,revoked_at) VALUES (?, ?, ?, 'active', ?, NULL)")
+      .run(participantId,witnessId,publicKeyPem,createdAt);
+  }
+
+  revokePolicyWitness(participantId:string,witnessId:string,revokedAt=new Date().toISOString()):boolean {
+    this.assertParticipantId(participantId);
+    if(!Number.isFinite(Date.parse(revokedAt))||new Date(revokedAt).toISOString()!==revokedAt)throw new TypeError("revocation time must be canonical UTC");
+    const result=this.database.prepare("UPDATE fep_policy_witnesses SET status='revoked',revoked_at=? WHERE participant_id=? AND witness_id=? AND status='active'")
+      .run(revokedAt,participantId,witnessId);
+    return Number(result.changes)===1;
+  }
+
+  createPolicyWitnessSet(participantId:string,version:string,threshold:number,witnessIds:string[],createdAt=new Date().toISOString()):void {
+    this.assertParticipantId(participantId);
+    if(!/^[A-Za-z0-9._:-]{1,128}$/.test(version)||!Array.isArray(witnessIds)||witnessIds.length===0||
+      new Set(witnessIds).size!==witnessIds.length||!Number.isInteger(threshold)||threshold<1||threshold>witnessIds.length||
+      !Number.isFinite(Date.parse(createdAt))||new Date(createdAt).toISOString()!==createdAt)throw new TypeError("witness set definition is invalid");
+    this.database.exec("BEGIN IMMEDIATE");
+    try{
+      this.database.prepare("INSERT INTO fep_policy_witness_sets (participant_id,witness_set_version,threshold,created_at) VALUES (?, ?, ?, ?)")
+        .run(participantId,version,threshold,createdAt);
+      const insert=this.database.prepare("INSERT INTO fep_policy_witness_set_members (participant_id,witness_set_version,witness_id,public_key_pem) VALUES (?, ?, ?, ?)");
+      for(const id of witnessIds){
+        const row=this.database.prepare("SELECT public_key_pem FROM fep_policy_witnesses WHERE participant_id=? AND witness_id=? AND status='active'")
+          .get(participantId,id) as {public_key_pem:string}|undefined;
+        if(!row)throw new Error("witness must exist and be active: "+id);
+        insert.run(participantId,version,id,row.public_key_pem);
+      }
+      this.database.exec("COMMIT");
+    }catch(error){this.database.exec("ROLLBACK");throw error;}
+  }
+
+  getPolicyWitnessSet(participantId:string,version:string):{threshold:number;witnesses:Array<{witness_id:string;public_key_pem:string}>}|null {
+    this.assertParticipantId(participantId);
+    const row=this.database.prepare("SELECT threshold FROM fep_policy_witness_sets WHERE participant_id=? AND witness_set_version=?")
+      .get(participantId,version) as {threshold:number}|undefined;
+    if(!row)return null;
+    const witnesses=this.database.prepare("SELECT witness_id,public_key_pem FROM fep_policy_witness_set_members WHERE participant_id=? AND witness_set_version=? ORDER BY witness_id")
+      .all(participantId,version) as Array<{witness_id:string;public_key_pem:string}>;
+    return {threshold:Number(row.threshold),witnesses};
   }
 
   getActiveRecoveryPolicyVersion(participantId: string): string | null {
