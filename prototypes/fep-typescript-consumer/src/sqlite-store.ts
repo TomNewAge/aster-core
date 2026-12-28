@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { FepChange, HumanityRecord } from "./client.js";
 import type { SyncTarget } from "./sync.js";
@@ -120,6 +120,18 @@ export class SqliteSyncStore {
       );
       CREATE INDEX IF NOT EXISTS idx_fep_applied_events_participant_time
         ON fep_applied_events (participant_id, id DESC);
+      CREATE TABLE IF NOT EXISTS fep_participant_keys (
+        participant_id TEXT NOT NULL,
+        key_id TEXT NOT NULL,
+        algorithm TEXT NOT NULL CHECK (algorithm = 'Ed25519'),
+        public_key_pem TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
+        created_at TEXT NOT NULL,
+        revoked_at TEXT,
+        PRIMARY KEY (participant_id, key_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_fep_participant_keys_status
+        ON fep_participant_keys (participant_id, status);
       CREATE TABLE IF NOT EXISTS fep_provenance_checks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         participant_id TEXT NOT NULL,
@@ -397,6 +409,48 @@ export class SqliteSyncStore {
       legacyWithoutDigest: findings.filter(item => item.status === "missing_digest").length, findings };
   }
 
+
+
+  registerParticipantKey(participantId: string, keyId: string, publicKeyPem: string, createdAt = new Date().toISOString()): void {
+    this.assertParticipantId(participantId);
+    if (typeof keyId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(keyId)) throw new TypeError("keyId must be 1-128 safe identifier characters");
+    if (typeof publicKeyPem !== "string" || publicKeyPem.length > 16_384) throw new TypeError("publicKeyPem must be a PEM string no longer than 16384 characters");
+    const key = createPublicKey(publicKeyPem);
+    if (key.asymmetricKeyType !== "ed25519") throw new TypeError("only Ed25519 public keys are supported");
+    if (!Number.isFinite(Date.parse(createdAt))) throw new TypeError("createdAt must be a valid timestamp");
+    this.database.prepare("INSERT INTO fep_participant_keys (participant_id, key_id, algorithm, public_key_pem, status, created_at, revoked_at) VALUES (?, ?, 'Ed25519', ?, 'active', ?, NULL)")
+      .run(participantId, keyId, publicKeyPem, createdAt);
+  }
+
+  revokeParticipantKey(participantId: string, keyId: string, revokedAt = new Date().toISOString()): boolean {
+    this.assertParticipantId(participantId);
+    if (!Number.isFinite(Date.parse(revokedAt))) throw new TypeError("revokedAt must be a valid timestamp");
+    const result = this.database.prepare("UPDATE fep_participant_keys SET status = 'revoked', revoked_at = ? WHERE participant_id = ? AND key_id = ? AND status = 'active'")
+      .run(revokedAt, participantId, keyId);
+    return Number(result.changes) === 1;
+  }
+
+  listParticipantKeys(participantId: string): Array<{ keyId: string; algorithm: "Ed25519"; status: "active" | "revoked"; createdAt: string; revokedAt: string | null }> {
+    this.assertParticipantId(participantId);
+    const rows = this.database.prepare("SELECT key_id, algorithm, status, created_at, revoked_at FROM fep_participant_keys WHERE participant_id = ? ORDER BY key_id")
+      .all(participantId) as Array<Record<string, unknown>>;
+    return rows.map(row => ({ keyId: String(row.key_id), algorithm: row.algorithm as "Ed25519",
+      status: row.status as "active" | "revoked", createdAt: String(row.created_at), revokedAt: row.revoked_at == null ? null : String(row.revoked_at) }));
+  }
+
+  verifyParticipantSignature(participantId: string, keyId: string, payload: string, signatureBase64Url: string): { valid: boolean; reason: "valid" | "key_not_found" | "key_revoked" | "invalid_signature" } {
+    this.assertParticipantId(participantId);
+    const row = this.database.prepare("SELECT public_key_pem, status FROM fep_participant_keys WHERE participant_id = ? AND key_id = ?")
+      .get(participantId, keyId) as { public_key_pem: string; status: string } | undefined;
+    if (!row) return { valid: false, reason: "key_not_found" };
+    if (row.status !== "active") return { valid: false, reason: "key_revoked" };
+    if (typeof payload !== "string" || typeof signatureBase64Url !== "string" || !/^[A-Za-z0-9_-]+$/.test(signatureBase64Url)) return { valid: false, reason: "invalid_signature" };
+    try {
+      const signature = Buffer.from(signatureBase64Url, "base64url");
+      const valid = verifySignature(null, Buffer.from(payload, "utf8"), createPublicKey(row.public_key_pem), signature);
+      return valid ? { valid: true, reason: "valid" } : { valid: false, reason: "invalid_signature" };
+    } catch { return { valid: false, reason: "invalid_signature" }; }
+  }
 
   saveProvenanceCheck(participantId: string, checkedAt = new Date().toISOString()): {
     id: number; checkedAt: string; report: ReturnType<SqliteSyncStore["verifyProjectionProvenance"]>;
