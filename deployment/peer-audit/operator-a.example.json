@@ -14,7 +14,7 @@
   },
   "receiptSigningKeyFile": "../secrets/operator-a-receipt-ed25519.key",
   "witnessRegistry": {
-    "participantId": "peer-audit:deployment",
+    "participantIds": ["peer-audit:deployment"],
     "setVersion": "witness-set-2027-01",
     "threshold": 2,
     "witnesses": [
