@@ -212,3 +212,12 @@ Audit snapshots are persisted only through the explicit operator action
 versioned snapshots for comparison by an external tool. The current alpha
 stores immutable report JSON snapshots; it does not calculate a score or
 automatically infer severity from findings.
+
+
+### Integrity audit comparison
+
+`GET /audit/diff?participantId=...` compares the two most recent persisted
+audit snapshots. It separates newly observed, resolved, and persistent finding
+codes. When fewer than two snapshots exist, the response explicitly reports
+`insufficient_history`; no trend or score is inferred. This comparison is
+based on finding-code presence only and does not imply severity or root cause.
