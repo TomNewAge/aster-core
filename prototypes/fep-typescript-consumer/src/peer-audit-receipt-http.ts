@@ -1,4 +1,5 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:https";
+import { createServer, type Server } from "node:https";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { request as httpsRequest, type RequestOptions } from "node:https";
 import type { TLSSocket } from "node:tls";
 import { createPrivateKey, createPublicKey, randomUUID } from "node:crypto";
@@ -57,7 +58,7 @@ function exactPayload(value: any): value is PeerAuditPublicationPayload {
 function bodyOf(req: IncomingMessage, limit: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []; let size = 0;
-    req.on("data", chunk => { size += chunk.length; if (size > limit) { reject(new Error("body_too_large")); req.destroy(); return; } chunks.push(Buffer.from(chunk)); });
+    req.on("data", (chunk: Buffer) => { size += chunk.length; if (size > limit) { reject(new Error("body_too_large")); req.destroy(); return; } chunks.push(Buffer.from(chunk)); });
     req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
