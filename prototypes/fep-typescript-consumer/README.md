@@ -871,3 +871,30 @@ fork-resolution process remain future work. `message_id` is currently an
 exchange correlation identifier, not a durable replay-prevention guarantee.
 The trusted head remains local state; nodes may independently observe
 conflicting signed checkpoints and must preserve evidence for investigation.
+
+
+### Peer reliability layer (experimental)
+
+`src/peer-reliability.ts` adds a durable SQLite outbox around peer delivery. Enqueue is idempotent on (peer ID, message ID) and rejects reuse of an identifier with a different JSON payload. Workers claim due messages under `BEGIN IMMEDIATE`, with expiring ownership leases. A worker crash leaves the row recoverable after lease expiry; the next worker reclaims it, and exhausted attempts move to the dead-letter state. Delivery is at-least-once: the remote operation must remain idempotent, and this outbox does not replace the receiver's replay protection.
+
+Transient failures are rescheduled with capped exponential backoff and configurable jitter. The per-peer circuit breaker has closed, open and half-open states, permits one half-open probe, and defers queued work while a circuit is open. Non-retryable failures are dead-lettered immediately and do not trip the circuit. Retry attempts are bounded; operators can inspect per-peer pending, in-flight, delivered, dead-letter, attempt and last-success/last-failure metrics through `PeerReliability.metrics(peerId)`.
+
+Minimal usage:
+
+```ts
+const store = new PeerReliabilityStore("./peer-outbox.sqlite");
+const reliability = new PeerReliability(store, {
+  maxAttempts: 8,
+  baseDelayMs: 1_000,
+  maxDelayMs: 60_000,
+  jitterRatio: 0.2,
+  circuitFailureThreshold: 3,
+  circuitResetMs: 30_000
+});
+reliability.enqueue(peerId, message.message_id, message);
+await reliability.processOne(workerId, async (peer, payload, messageId) => {
+  await sendToPeer(peer, JSON.parse(payload), messageId);
+});
+```
+
+The queue and delivery outcomes persist in the local SQLite database. Circuit-breaker state is currently process-local and resets after a process restart; the durable outbox and lease recovery remain authoritative for message recovery. This alpha implementation is single-host SQLite, not a distributed queue across network filesystems. Use a SQLite-consistent backup procedure and secure the database as trust metadata. It does not provide exactly-once remote delivery, global peer ordering, peer discovery, or automatic operator replay of dead-lettered messages.
