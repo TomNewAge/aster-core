@@ -140,3 +140,18 @@ test("revocation protects the last active administrator and enforces administrat
   assert.equal(security.authenticate(OP), null);
   db.close();
 });
+
+
+test("administrator can renew an expired operator identity without reviving its previous token", () => {
+  const db = new DatabaseSync(":memory:");
+  const now = 500_000;
+  const security = new PeerGovernanceSecurity({ database: db, operatorToken: OP, operatorId: "alice",
+    adminToken: ADMIN, adminId: "root", now: () => now, credentialTtlMs: 60_000 });
+  db.prepare("UPDATE fep_peer_credentials SET expires_at=? WHERE operator_id='alice'").run(now - 1);
+  assert.equal(security.authenticate(OP), null);
+  const renewed = security.rotate(security.authenticate(ADMIN)!, "alice");
+  assert.equal(security.authenticate(OP), null);
+  assert.equal(security.authenticate(renewed.token)?.operatorId, "alice");
+  assert.equal(renewed.expiresAt, now + 60_000);
+  db.close();
+});
