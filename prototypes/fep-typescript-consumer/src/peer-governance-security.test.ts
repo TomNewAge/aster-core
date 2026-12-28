@@ -42,3 +42,29 @@ test("security rejects weak credentials, duplicate tokens and invalid limits", (
   assert.throws(() => new PeerGovernanceSecurity({ operatorToken: OP, adminToken: OP }), /duplicate/);
   assert.throws(() => new PeerGovernanceSecurity({ operatorToken: OP, maxRequests: 0 }), /limits/);
 });
+
+test("explicit credentials support multiple operators and bounded rotation remains possible at capacity", () => {
+  const security = new PeerGovernanceSecurity({
+    credentials: [
+      { operatorId: "alice", role: "operator", token: OP },
+      { operatorId: "root", role: "administrator", token: ADMIN }
+    ],
+    maxCredentials: 2
+  });
+  const admin = security.authenticate(ADMIN)!;
+  const rotated = security.rotate(admin, "alice");
+  assert.equal(security.authenticate(OP), null);
+  assert.equal(security.authenticate(rotated.token)?.operatorId, "alice");
+  assert.equal(security.authenticate(ADMIN)?.role, "administrator");
+  assert.throws(() => security.rotate(admin, "unknown"), /operator_not_found/);
+});
+
+test("credential capacity is enforced during bootstrap", () => {
+  assert.throws(() => new PeerGovernanceSecurity({
+    credentials: [
+      { operatorId: "alice", role: "operator", token: OP },
+      { operatorId: "root", role: "administrator", token: ADMIN }
+    ],
+    maxCredentials: 1
+  }), /capacity/);
+});
