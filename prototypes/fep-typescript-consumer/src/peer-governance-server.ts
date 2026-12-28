@@ -97,7 +97,7 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
         if (typeof body.operatorId !== "string" || Object.keys(body).some(k => k !== "operatorId")) return json(response, 400, { error: "invalid_rotation_request" });
         const rotated = security.rotate(principal, body.operatorId);
         governance.store.recordAudit("system:governance", null, "operator_token_rotated",
-          { actorId: principal.operatorId, actorRole: principal.role, targetOperatorId: rotated.operatorId }, Date.now());
+          { actorId: principal.operatorId, actorRole: principal.role, actorTokenId: principal.tokenId, targetOperatorId: rotated.operatorId }, Date.now());
         return json(response, 200, { schema: "aster-peer-token-rotation", operatorId: rotated.operatorId, token: rotated.token,
           warning: "Store this token now; it is returned only once and is process-local." });
       }
