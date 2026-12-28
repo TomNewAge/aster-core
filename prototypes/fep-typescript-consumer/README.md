@@ -118,6 +118,42 @@ The SQLite store now retains a bounded-by-database-growth append-only history of
 
 **Important boundary:** this authenticated publisher API is a Python reference-implementation extension, not a write capability in FEP 0.1. The FEP discovery document correctly continues to advertise `write_api: false`. The client is intended for trusted operator-side Node.js use; never expose its bearer token to browser code, commit it, or put it in a URL.
 
+
+## Peer transport and mutual authentication (experimental)
+
+`createPeerTransportServer()` exposes `POST /peer/v1/trust-messages`. The sender authenticates the HTTP method, path, UTC timestamp, random nonce and SHA-256 body digest with an Ed25519 signature. The receiver verifies the sender through an operator-provisioned participant-key registry before parsing or applying the trust message. The response is independently signed by the receiver; the client pins the expected peer participant ID and verifies that response signature and request nonce.
+
+`PeerReplayStore` persists sender/nonce claims and sender/message-ID outcomes in SQLite. A repeated nonce is rejected; a repeated message ID with the same body returns the stored result as an idempotent duplicate; reuse of a message ID with a different body returns HTTP 409. Message results and nonce claims survive process restarts. The transport applies the existing distributed trust verifier only after request authentication.
+
+Minimal server wiring:
+
+```ts
+const replay = new PeerReplayStore("./peer-replay.sqlite");
+const server = createPeerTransportServer({
+  localParticipantId,
+  store: trustStore,
+  replayStore: replay,
+  verifyPeerSignature: (participantId, keyId, payload, signature, signedAt) =>
+    identityStore.verifyParticipantSignatureAt(participantId, keyId, payload, signature, signedAt),
+  responseKeyId: localKeyId,
+  responsePrivateKey: localPrivateKey
+});
+server.listen(8443, "127.0.0.1");
+```
+
+Client calls use `sendDistributedTrustMessage(url, message, options)`; configure `verifyPeerResponse` with the recipient's independently provisioned public-key registry. Use HTTPS with certificate validation in any network deployment. The HTTP transport is deliberately not a replacement for TLS.
+
+### Security limits
+
+- Mutual authentication is application-layer Ed25519 request/response signing. Peer public keys, participant-to-key bindings, revocation state and trust roots must be provisioned and governed out of band; this prototype does not implement certificate issuance or discovery.
+- Deploy behind correctly configured TLS (prefer mTLS as an additional channel control). The HTTP client supports HTTP for local integration only; it does not itself enforce HTTPS.
+- Timestamp freshness uses a bounded clock-skew window. Hosts need synchronized clocks. Nonces and message IDs are retained indefinitely in this alpha; operators must plan database growth and secure backups.
+- SQLite uniqueness provides durable replay claims for one shared database file. Multi-host deployments require a shared transactional store with equivalent uniqueness/atomicity; copying separate SQLite files does not provide global replay protection.
+- Request signatures cover method, path, timestamp, nonce and exact body bytes, but not proxy metadata or the remote network endpoint. Restrict ingress, validate reverse-proxy configuration and apply rate limits at the edge.
+- The API has a bounded request body but no built-in per-peer quotas, queueing, circuit breaker, distributed denial-of-service protection or operational key rotation workflow.
+- Response signatures authenticate the responding participant and response body; clients must still validate the expected participant ID and manage trusted peer keys safely.
+- This remains an experimental alpha transport. It is not a security certification, production-ready federation service or proof of global consensus.
+
 ## Requirements and tests
 
 - Node.js 22.5+ (built-in `node:sqlite` adapter)
