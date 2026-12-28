@@ -8,7 +8,7 @@ export interface DiagnosticsServerOptions {
   host?: "127.0.0.1" | "::1" | "localhost";
 }
 
-const ROUTES = new Set(["/healthz", "/diagnostics", "/participants", "/history", "/metrics", "/monitor", "/participant", "/events", "/audit"]);
+const ROUTES = new Set(["/healthz", "/diagnostics", "/participants", "/history", "/metrics", "/monitor", "/participant", "/events", "/audit", "/audit/history"]);
 
 /**
  * Read-only local diagnostics HTTP server. It deliberately binds only to a
@@ -29,13 +29,14 @@ export function createDiagnosticsServer(
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Content-Type", "application/json; charset=utf-8");
 
-    if (request.method !== "GET") {
-      response.writeHead(405, { Allow: "GET" });
+    const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+    const allowedMethod = pathname === "/audit/run" ? "POST" : "GET";
+    if (request.method !== allowedMethod) {
+      response.writeHead(405, { Allow: allowedMethod });
       response.end(JSON.stringify({ error: "method_not_allowed" }));
       return;
     }
-    const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
-    if (!ROUTES.has(pathname)) {
+    if (!ROUTES.has(pathname) && pathname !== "/audit/run") {
       response.writeHead(404);
       response.end(JSON.stringify({ error: "not_found" }));
       return;
@@ -121,6 +122,49 @@ export function createDiagnosticsServer(
       response.writeHead(200);
       response.end(JSON.stringify({ schema: "aster-fep-applied-event-history", version: "0.1-alpha",
         participantId, events: coordinator.getAppliedEvents(participantId, limit) }));
+      return;
+    }
+    if (pathname === "/audit/run") {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const participantId = url.searchParams.get("participantId");
+      if (!participantId) {
+        response.writeHead(400);
+        response.end(JSON.stringify({ error: "participantId_required" }));
+        return;
+      }
+      if (!coordinator.listParticipants().includes(participantId)) {
+        response.writeHead(404);
+        response.end(JSON.stringify({ error: "participant_not_registered" }));
+        return;
+      }
+      const result = coordinator.saveIntegrityAudit(participantId);
+      response.writeHead(201);
+      response.end(JSON.stringify({ schema: "aster-fep-integrity-audit-snapshot", version: "0.1-alpha", ...result }));
+      return;
+    }
+    if (pathname === "/audit/history") {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const participantId = url.searchParams.get("participantId");
+      if (!participantId) {
+        response.writeHead(400);
+        response.end(JSON.stringify({ error: "participantId_required" }));
+        return;
+      }
+      if (!coordinator.listParticipants().includes(participantId)) {
+        response.writeHead(404);
+        response.end(JSON.stringify({ error: "participant_not_registered" }));
+        return;
+      }
+      const rawLimit = url.searchParams.get("limit");
+      const limit = rawLimit === null ? 50 : Number(rawLimit);
+      try {
+        const audits = coordinator.listIntegrityAudits(participantId, limit);
+        response.writeHead(200);
+        response.end(JSON.stringify({ schema: "aster-fep-integrity-audit-history", version: "0.1-alpha", participantId, audits }));
+      } catch {
+        response.writeHead(400);
+        response.end(JSON.stringify({ error: "invalid_limit" }));
+      }
       return;
     }
     if (pathname === "/audit") {
