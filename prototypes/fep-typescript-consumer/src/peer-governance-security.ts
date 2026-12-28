@@ -22,6 +22,7 @@ export interface PeerGovernanceSecurityOptions {
   windowMs?: number;
   maxRequests?: number;
   maxBuckets?: number;
+  maxCredentials?: number;
 }
 export interface RateLimitDecision { allowed: boolean; retryAfterSeconds: number; remaining: number; }
 
@@ -32,14 +33,16 @@ export class PeerGovernanceSecurity {
   private readonly windowMs: number;
   private readonly maxRequests: number;
   private readonly maxBuckets: number;
+  private readonly maxCredentials: number;
   private readonly buckets = new Map<string, { startedAt: number; count: number }>();
   constructor(options: PeerGovernanceSecurityOptions) {
     this.now = options.now ?? Date.now;
     this.windowMs = options.windowMs ?? 60_000;
     this.maxRequests = options.maxRequests ?? 60;
     this.maxBuckets = options.maxBuckets ?? 10_000;
+    this.maxCredentials = options.maxCredentials ?? 1_000;
     if (!Number.isInteger(this.windowMs) || this.windowMs < 1_000 || !Number.isInteger(this.maxRequests) || this.maxRequests < 1 ||
-        !Number.isInteger(this.maxBuckets) || this.maxBuckets < 1) throw new RangeError("invalid governance security limits");
+        !Number.isInteger(this.maxBuckets) || this.maxBuckets < 1 || !Number.isInteger(this.maxCredentials) || this.maxCredentials < 1 || this.maxCredentials > 10_000) throw new RangeError("invalid governance security limits");
     const initial = [...(options.credentials ?? [])];
     if (options.operatorToken) initial.push({ operatorId: options.operatorId ?? "local-operator", role: "operator", token: options.operatorToken });
     if (options.adminToken) initial.push({ operatorId: options.adminId ?? "local-administrator", role: "administrator", token: options.adminToken });
@@ -47,6 +50,7 @@ export class PeerGovernanceSecurity {
     if (!this.credentials.size) throw new RangeError("at least one governance credential is required");
   }
   private add(c: PeerGovernanceCredential): StoredCredential {
+    if (this.credentials.size >= this.maxCredentials) throw new RangeError("governance credential capacity reached");
     if (!/^[A-Za-z0-9._:@-]{1,128}$/.test(c.operatorId) || !["operator", "administrator"].includes(c.role) ||
         typeof c.token !== "string" || Buffer.byteLength(c.token, "utf8") < 32) throw new RangeError("invalid governance credential");
     const digest = createHash("sha256").update(c.token, "utf8").digest();
@@ -69,10 +73,11 @@ export class PeerGovernanceSecurity {
     if (!/^[A-Za-z0-9._:@-]{1,128}$/.test(targetOperatorId)) throw new TypeError("invalid_operator_id");
     const active = [...this.credentials.values()].filter(c => c.active && c.operatorId === targetOperatorId);
     if (!active.length) throw Object.assign(new Error("operator_not_found"), { status: 404 });
-    for (const c of active) c.active = false;
     const token = randomBytes(32).toString("base64url");
     const role = active.some(c => c.role === "administrator") ? "administrator" : "operator";
-    this.add({ operatorId: targetOperatorId, role, token });
+    const replacement = this.add({ operatorId: targetOperatorId, role, token });
+    for (const c of active) this.credentials.delete(c.tokenId);
+    if (!replacement.active) throw new Error("replacement credential activation failed");
     return { operatorId: targetOperatorId, token };
   }
   limit(key: string): RateLimitDecision {
