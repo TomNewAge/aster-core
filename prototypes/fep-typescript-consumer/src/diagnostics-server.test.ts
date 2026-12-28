@@ -78,6 +78,15 @@ test("serves local health, participant and federation diagnostic endpoints", asy
     assert.equal(provenanceBody.verification.mismatches, 0);
     const missingProvenanceId = await fetch(`${base}/provenance`);
     assert.equal(missingProvenanceId.status, 400);
+    const provenanceRun = await fetch(`${base}/provenance/run?participantId=https%3A%2F%2Flocal-participant.example`, { method: "POST" });
+    assert.equal(provenanceRun.status, 201);
+    const provenanceSnapshot = await provenanceRun.json() as { schema: string; id: number };
+    assert.equal(provenanceSnapshot.schema, "aster-fep-provenance-snapshot");
+    assert.equal(provenanceSnapshot.id, 1);
+    const provenanceHistory = await fetch(`${base}/provenance/history?participantId=https%3A%2F%2Flocal-participant.example`);
+    assert.equal(provenanceHistory.status, 200);
+    const provenanceHistoryBody = await provenanceHistory.json() as { checks: unknown[] };
+    assert.equal(provenanceHistoryBody.checks.length, 1);
 
     const audit = await fetch(`${base}/audit?participantId=https%3A%2F%2Flocal-participant.example`);
     assert.equal(audit.status, 200);
