@@ -161,9 +161,10 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
         if (typeof body.peerId !== "string" || !body.peerId.trim() || body.peerId.length > 256 ||
             typeof body.messageId !== "string" || !body.messageId.trim() || body.messageId.length > 256 ||
             Object.keys(body).some(k => k !== "peerId" && k !== "messageId")) return json(response, 400, { error: "invalid_replay_request" });
+        const peerId = body.peerId as string, messageId = body.messageId as string;
         const item = governance.store.transaction(() => {
-          const replayed = governance.retryDeadLetter(body.peerId, body.messageId);
-          governance.store.recordAudit(body.peerId, body.messageId, "operator_action",
+          const replayed = governance.retryDeadLetter(peerId, messageId);
+          governance.store.recordAudit(peerId, messageId, "operator_action",
             { action: "dead_letter_manual_replay", operatorId: principal.operatorId, role: principal.role, tokenId: principal.tokenId }, Date.now());
           return replayed;
         });
