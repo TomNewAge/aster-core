@@ -22,6 +22,7 @@ const record = {
 let server: Server;
 let origin: string;
 let requestsToEmbeddedUrl = 0;
+let oversizedDiscovery = false;
 const etag = '"fixture-v1"';
 
 test("independent TypeScript consumer reads an FEP 0.1 participant", async (t) => {
@@ -29,6 +30,10 @@ test("independent TypeScript consumer reads an FEP 0.1 participant", async (t) =
     const path = new URL(req.url ?? "/", origin).pathname;
     res.setHeader("Content-Type", "application/json; charset=utf-8");
     if (path === "/.well-known/humanity-federation") {
+      if (oversizedDiscovery) {
+        res.end(JSON.stringify({ padding: "x".repeat(1024 * 1024 + 64) }));
+        return;
+      }
       res.end(JSON.stringify({
         protocol: "aster-fep",
         protocol_version: "0.1",
@@ -109,6 +114,14 @@ test("independent TypeScript consumer reads an FEP 0.1 participant", async (t) =
   const unsafe = await client.getRecord("unsafe-link");
   assert.equal(unsafe.record?.links instanceof Array, true);
   assert.equal(requestsToEmbeddedUrl, 0, "consumer must not automatically fetch embedded URLs");
+
+  oversizedDiscovery = true;
+  try {
+    await assert.rejects(() => new FepClient(origin, true).discover(),
+      (error: unknown) => error instanceof FepError && /1 MiB limit/.test(error.message));
+  } finally {
+    oversizedDiscovery = false;
+  }
 });
 
 test("rejects a discovery endpoint on a different origin", async () => {
