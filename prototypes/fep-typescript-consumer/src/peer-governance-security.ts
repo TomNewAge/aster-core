@@ -125,6 +125,8 @@ export class PeerGovernanceSecurity {
   }
 
   private insertCredential(c: PeerGovernanceCredential, expiresAt: number): CredentialMutation {
+    const active = this.db.prepare("SELECT COUNT(*) AS count FROM fep_peer_credentials WHERE revoked_at IS NULL AND expires_at>?").get(this.now()) as {count:number};
+    if (Number(active.count) >= this.maxCredentials) throw new RangeError("governance credential capacity reached");
     this.validateCredential(c);
     const tokenId = randomBytes(12).toString("hex");
     const createdAt = this.now();
