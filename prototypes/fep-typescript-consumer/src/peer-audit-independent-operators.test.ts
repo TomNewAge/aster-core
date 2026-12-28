@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, X509Certificate } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,8 +28,8 @@ function makeCertificates(dir: string) {
     run(["req", "-newkey", "rsa:2048", "-nodes", "-keyout", join(dir, role + ".key"),
       "-out", join(dir, role + ".csr"), "-subj", "/CN=ASTER-" + role]);
     writeFileSync(join(dir, role + ".ext"), role.startsWith("client")
-      ? "extendedKeyUsage=clientAuth\\n"
-      : "subjectAltName=IP:127.0.0.1,DNS:localhost\\nextendedKeyUsage=serverAuth\\n");
+      ? "extendedKeyUsage=clientAuth\n"
+      : "subjectAltName=IP:127.0.0.1,DNS:localhost\nextendedKeyUsage=serverAuth\n");
     run(["x509", "-req", "-in", join(dir, role + ".csr"), "-CA", join(dir, "ca-" + id + ".crt"),
       "-CAkey", join(dir, "ca-" + id + ".key"), "-CAcreateserial", "-out", join(dir, role + ".crt"),
       "-days", "1", "-extfile", join(dir, role + ".ext")]);
@@ -102,7 +102,8 @@ test("two independently running receipt operators reach quorum and recover their
   writeFileSync(join(secrets, "operator-a.token"), tokenA, { mode: 0o600 });
   writeFileSync(join(secrets, "operator-b.token"), tokenB, { mode: 0o600 });
   const participant = "peer-audit:independent-process-test", setVersion = "witness-set-test";
-  const portA = await freePort(); let portB = await freePort(); while (portB === portA) portB = await freePort();\n  const ports = [portA, portB];
+  const portA = await freePort(); let portB = await freePort(); while (portB === portA) portB = await freePort();
+  const ports = [portA, portB];
   const configs = receipts.map((receipt, index) => {
     const id = receipt.id, port = ports[index];
     const value = { publisherId: id, bearerTokenFile: "secrets/" + id + ".token",
@@ -119,7 +120,8 @@ test("two independently running receipt operators reach quorum and recover their
   let operators: Operator[] = [];
   const source = new PeerReliabilityStore(), localStore = new SqliteSyncStore();
   try {
-    operators.push(await startOperator(configs[0], ports[0]));\n    operators.push(await startOperator(configs[1], ports[1]));
+    operators.push(await startOperator(configs[0], ports[0]));
+    operators.push(await startOperator(configs[1], ports[1]));
     for (const witness of witnesses)
       localStore.registerPolicyWitness(participant, witness.id, pem(witness.keys.publicKey));
     localStore.createPolicyWitnessSet(participant, setVersion, 2, witnesses.map(w => w.id));
