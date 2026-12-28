@@ -104,8 +104,11 @@ export interface ExportedTransparencyCheckpoint {
   log_entries:Array<{sequence:number;eventType:"policy_bootstrap"|"policy_transition";subjectSha256:string;
     occurredAt:string;previousHash:string;entryHash:string}>;
 }
-export interface ImportedCheckpointStore extends Pick<TransparencyCheckpointStore,
-  "getPolicyWitnessSet"|"saveImportedTransparencyCheckpoint"> {}
+export interface ImportedCheckpointStore {
+  getPolicyWitnessSet(participantId:string,version:string):{threshold:number;witnesses:Array<{witness_id:string;public_key_pem:string}>}|null;
+  saveImportedTransparencyCheckpoint(participantId:string,logSequence:number,logHeadHash:string,envelopeJson:string,
+    importedAt?:string):{saved:boolean};
+}
 export interface TrustedTransparencyHead {sequence:number;entryHash:string}
 export type ExchangeVerification=
   | {valid:true;participantId:string;sequence:number;headHash:string;witnessCount:number;threshold:number}
