@@ -95,6 +95,8 @@ export class SyncCoordinator {
         const completedAt = new Date(now()).toISOString();
         this.store.saveCheckpoint(participantId, sync.checkpoint);
         this.store.recordSyncSuccess(participantId, completedAt, sync.eventsProcessed);
+        this.store.appendSyncRun({ participantId, outcome: "success", startedAt: attemptedAt,
+          finishedAt: completedAt, eventsProcessed: sync.eventsProcessed, error: null });
         return { participantId, status: "success", sync };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -102,6 +104,8 @@ export class SyncCoordinator {
         const delay = Math.min(maxDelay, baseDelay * 2 ** Math.min(failures - 1, 30));
         const retryAt = new Date(now() + delay).toISOString();
         const health = this.store.recordSyncFailure(participantId, attemptedAt, message, retryAt);
+        this.store.appendSyncRun({ participantId, outcome: "error", startedAt: attemptedAt,
+          finishedAt: new Date(now()).toISOString(), eventsProcessed: 0, error: message });
         return { participantId, status: "error", error: message, health };
       }
     })();
