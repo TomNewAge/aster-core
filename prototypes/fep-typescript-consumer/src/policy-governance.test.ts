@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { SqliteSyncStore } from "./sqlite-store.js";
+import { applyRecoveryPolicyBootstrap, signRecoveryPolicyBootstrap } from "./policy-bootstrap.js";
 import { applyRecoveryPolicyTransition, digestRecoveryPolicy, signRecoveryPolicyTransition,
   verifyRecoveryPolicyTransition, type RecoveryPolicyTransitionStatement } from "./policy-governance.js";
 
@@ -14,6 +15,11 @@ test("activates a new recovery policy with threshold approval from the current p
   store.registerRecoveryAuthority(participant,"b",pem(b.publicKey));
   store.registerRecoveryAuthority(participant,"c",pem(c.publicKey));
   store.createRecoveryPolicy(participant,"v1",2,["a","b"],"2026-12-28T00:00:00.000Z");
+  const bootstrapStatement={schema:"aster-fep-recovery-policy-bootstrap" as const,version:"0.1-alpha" as const,
+    participant_id:participant,policy_version:"v1",policy_sha256:digestRecoveryPolicy(store.getRecoveryPolicy(participant,"v1")!),
+    issued_at:"2026-12-28T00:00:00.000Z",expires_at:"2026-12-31T00:00:00.000Z"};
+  const bootstrap=signRecoveryPolicyBootstrap(bootstrapStatement,[{authority_id:"a",private_key:a.privateKey},{authority_id:"b",private_key:b.privateKey}]);
+  applyRecoveryPolicyBootstrap(store,bootstrap,new Date("2026-12-28T01:00:00.000Z"));
   store.createRecoveryPolicy(participant,"v2",2,["b","c"],"2026-12-29T00:00:00.000Z");
   const target=store.getRecoveryPolicy(participant,"v2")!;
   const statement:RecoveryPolicyTransitionStatement={schema:"aster-fep-recovery-policy-transition",version:"0.1-alpha",
@@ -35,6 +41,11 @@ test("rejects policy transition with insufficient old-policy approvals or altere
   store.registerRecoveryAuthority(participant,"b",pem(b.publicKey));
   store.registerRecoveryAuthority(participant,"c",pem(c.publicKey));
   store.createRecoveryPolicy(participant,"v1",2,["a","b"]);
+  const bootstrapStatement={schema:"aster-fep-recovery-policy-bootstrap" as const,version:"0.1-alpha" as const,
+    participant_id:participant,policy_version:"v1",policy_sha256:digestRecoveryPolicy(store.getRecoveryPolicy(participant,"v1")!),
+    issued_at:"2026-12-28T00:00:00.000Z",expires_at:"2026-12-31T00:00:00.000Z"};
+  const bootstrap=signRecoveryPolicyBootstrap(bootstrapStatement,[{authority_id:"a",private_key:a.privateKey},{authority_id:"b",private_key:b.privateKey}]);
+  applyRecoveryPolicyBootstrap(store,bootstrap,new Date("2026-12-28T01:00:00.000Z"));
   store.createRecoveryPolicy(participant,"v2",1,["c"]);
   const target=store.getRecoveryPolicy(participant,"v2")!;
   const statement:RecoveryPolicyTransitionStatement={schema:"aster-fep-recovery-policy-transition",version:"0.1-alpha",
