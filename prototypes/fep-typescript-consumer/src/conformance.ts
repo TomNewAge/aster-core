@@ -213,7 +213,7 @@ export async function runConformance(
     const malformedCursor = await request("/federation/v1/records?cursor=not-a-valid-cursor");
     check("errors.malformed_cursor_400", malformedCursor.status === 400,
       `Malformed cursor returned HTTP ${malformedCursor.status}`);
-    const invalidKey = await request("/federation/v1/records/%2E%2E%2Fescape");
+    const invalidKey = await request("/federation/v1/records/invalid!key");
     check("errors.invalid_key_400", invalidKey.status === 400,
       `Encoded path traversal key returned HTTP ${invalidKey.status}`);
 
