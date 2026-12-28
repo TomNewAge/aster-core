@@ -121,7 +121,7 @@ export class SyncCoordinator {
         const checkpoint = this.store.getCheckpoint(participantId);
         const sync = await synchronizeChanges(client, this.store.targetFor(participantId), checkpoint, {
           ...options,
-          onEventApplied: ({ change, appliedAs }) => this.store.appendAppliedEvent(participantId, change, appliedAs, new Date(now()).toISOString())
+          onEventApplied: ({ change, appliedAs, result }) => this.store.appendAppliedEvent(participantId, change, appliedAs, result, new Date(now()).toISOString())
         });
         const completedAt = new Date(now()).toISOString();
         this.store.saveCheckpoint(participantId, sync.checkpoint);
