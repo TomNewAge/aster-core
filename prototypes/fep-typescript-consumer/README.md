@@ -16,6 +16,27 @@ This package contains an independent TypeScript read client for FEP 0.1 and a na
 - Never automatically fetch links embedded in records.
 - Reject invalid record keys and restricted records in the unauthenticated profile.
 
+
+## Incremental synchronization engine
+
+`synchronizeChanges()` applies a bounded number of change-feed pages to a local projection. The caller supplies a `SyncTarget` with idempotent `upsert` and `remove` operations keyed by the participant-local record key. `upsert` events retrieve the current record; `withdrawn` and `removed` events remove it from the local public projection.
+
+The function returns an opaque checkpoint only after all events in the processed pages have been applied. Persist that checkpoint after the function resolves, then pass it into the next run. If a local write fails, the function throws and the caller must keep its previous checkpoint; events may be replayed, so target operations must be idempotent. `maxPages` bounds each run and lets a worker yield before continuing from the returned checkpoint.
+
+Example:
+
+```ts
+import { synchronizeChanges } from "./sync.js";
+
+const result = await synchronizeChanges(client, localProjection, savedCheckpoint, {
+  limit: 50,
+  maxPages: 10
+});
+await checkpointStore.save(participantId, result.checkpoint);
+```
+
+Checkpoint storage and the local projection are application responsibilities; this package does not assume a database or filesystem.
+
 ## Optional publisher extension client
 
 `FepPublisherClient` supports:
