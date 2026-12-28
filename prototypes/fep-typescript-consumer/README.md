@@ -385,3 +385,24 @@ Important limits:
   key-transition statements, external timestamping and shared test vectors.
 - This remains a local experimental lifecycle primitive, not a normative FEP
   identity or trust standard.
+
+
+### Dual-signed participant key transition (experimental)
+
+The `key-transition.ts` module defines a transition statement linking an
+old participant key to a new one. The statement includes participant ID,
+both key IDs, issue time, effective time and a constrained reason code.
+It requires two Ed25519 signatures over the same fixed-order serialized
+statement: one from the old key and one from the new key.
+
+Verification checks the old signature against the old key's recorded active
+interval at the declared issue time, and checks the new signature against the
+currently active new key. This is a continuity proof only when both private
+keys are available and the local key registry is trustworthy. It is not a
+proof of legal identity or independent time.
+
+This dual-signature flow is not a recovery mechanism for a lost or compromised
+old private key. Recovery must use a separately governed out-of-band process
+or a pre-established recovery authority; it must not pretend that the old
+key approved a transition it could not sign. The statement is experimental,
+package-local, and not part of normative FEP 0.1.
