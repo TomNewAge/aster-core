@@ -111,4 +111,7 @@ test("TypeScript publisher uses the optional Python reference extension; FEP rea
   const finalRecord = await reader.getRecord(created.key);
   assert.equal(finalRecord.record?.status, "withdrawn");
   assert.equal(finalRecord.record?.revision, 3);
+  const publicListing = await reader.listRecords();
+  assert.ok(!publicListing.items.some((item) => item.key === created.key),
+    "logically withdrawn records must disappear from public discovery listings");
 });
