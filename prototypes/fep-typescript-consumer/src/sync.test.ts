@@ -95,3 +95,33 @@ test("does not re-add a record that was withdrawn after its upsert event", async
   await synchronizeChanges(client, target, "");
   assert.deepEqual(calls, ["withdrawn:key-1"]);
 });
+
+
+test("records applied event provenance only after a local operation succeeds", async () => {
+  const events: Array<{ sequence: number; appliedAs: string }> = [];
+  const client = {
+    listChanges: async () => ({ protocol: "aster-fep" as const, protocol_version: "0.1" as const,
+      items: [change(10), change(11, "withdrawn")], next_cursor: null, checkpoint: "cp-11" }),
+    getRecord: async () => ({ record, etag: undefined, notModified: false })
+  };
+  const target: SyncTarget = { upsert: () => undefined, remove: () => undefined };
+  const result = await synchronizeChanges(client, target, "", {
+    onEventApplied: ({ change: item, appliedAs }) => events.push({ sequence: item.sequence, appliedAs })
+  });
+  assert.equal(result.eventsProcessed, 2);
+  assert.deepEqual(events, [{ sequence: 10, appliedAs: "upsert" }, { sequence: 11, appliedAs: "withdrawn" }]);
+});
+
+test("does not report an event as applied when the local operation fails", async () => {
+  let journalCalls = 0;
+  const client = {
+    listChanges: async () => ({ protocol: "aster-fep" as const, protocol_version: "0.1" as const,
+      items: [change(12)], next_cursor: null, checkpoint: "cp-12" }),
+    getRecord: async () => ({ record, etag: undefined, notModified: false })
+  };
+  const target: SyncTarget = { upsert: () => { throw new Error("write failed"); }, remove: () => undefined };
+  await assert.rejects(() => synchronizeChanges(client, target, "", {
+    onEventApplied: () => { journalCalls += 1; }
+  }), /write failed/);
+  assert.equal(journalCalls, 0);
+});
