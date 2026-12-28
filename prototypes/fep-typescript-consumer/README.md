@@ -1,12 +1,12 @@
-# ASTER-CORE FEP TypeScript Consumer
+# ASTER-CORE FEP TypeScript Consumer and Publisher Extension
 
-**Version:** 0.1.0-alpha.1  
-**Status:** Experimental independent consumer prototype  
+**Version:** 0.1.0-alpha.2  
+**Status:** Experimental interoperability prototype  
 **Protocol:** FEP 0.1-draft
 
-This is a small TypeScript read client intended to act as an implementation independent from the Python reference server. It uses Node.js built-in `fetch`, `URL` and test facilities; it does not import or reuse Python code.
+This package contains an independent TypeScript read client for FEP 0.1 and a narrowly scoped client for the optional publisher API implemented by the Python reference server.
 
-## Scope
+## FEP read client
 
 - Fetch and validate the FEP 0.1 discovery envelope.
 - Enforce same-origin endpoint URLs and HTTPS, with loopback HTTP allowed only when explicitly enabled for local tests.
@@ -15,27 +15,36 @@ This is a small TypeScript read client intended to act as an implementation inde
 - Never automatically fetch links embedded in records.
 - Reject invalid record keys and restricted records in the unauthenticated profile.
 
-This alpha is a consumer library and test fixture, not a complete publisher server or production SSRF defense. In particular, same-origin checks and redirect rejection do not replace DNS/IP-level outbound network controls for a public deployment. It does not claim full FEP conformance.
+## Optional publisher extension client
 
-## Requirements
+`FepPublisherClient` supports:
+- `POST /publisher/v1/records` to publish a record.
+- `PUT /publisher/v1/records/{record_key}` with `If-Match` to update an owned record.
+- `DELETE /publisher/v1/records/{record_key}` with `If-Match` to logically withdraw an owned record.
+
+**Important boundary:** this authenticated publisher API is a Python reference-implementation extension, not a write capability in FEP 0.1. The FEP discovery document correctly continues to advertise `write_api: false`. The client is intended for trusted operator-side Node.js use; never expose its bearer token to browser code, commit it, or put it in a URL.
+
+## Requirements and tests
 
 - Node.js 20+
+- Python 3.11+ for cross-language integration tests
 - npm
 
-## Run
+Run:
 
 ```bash
 npm install
 npm test
 ```
 
-The tests use an isolated loopback fixture server and synthetic records. The next integration step is to point this consumer at the Python reference participant and run the bidirectional exchange suite. The fixture tests alone do not demonstrate cross-implementation interoperability.
+Tests include local TypeScript consumer fixtures, Python reference server → TypeScript consumer exchange, and TypeScript publisher client → Python reference publisher API → TypeScript read-back. The integration uses synthetic records, an isolated SQLite database, loopback HTTP and a temporary test token.
 
-## Security boundary
+## Security and conformance boundaries
 
-- No arbitrary record links are fetched.
-- Redirects are rejected.
-- The configured participant origin is the only accepted endpoint origin.
-- Loopback HTTP is enabled only in the test setup.
+- Redirects are rejected; the configured participant origin is the only accepted endpoint origin.
+- Same-origin checks and redirect rejection do not replace DNS/IP-level SSRF protections for a public deployment.
+- The TypeScript client validates the common record envelope, not every type-specific JSON Schema.
+- The bearer token is a single operator credential in the Python prototype, not a complete multi-user authorization system.
+- Logical withdrawal changes record status; it is not physical erasure.
 - No children's personal or safeguarding information is used.
-- Schema validation against the full Humanity Record type-specific schemas remains a required integration-test step; this consumer currently checks the common record envelope only.
+- This alpha is not production-ready and does not claim complete FEP conformance.
