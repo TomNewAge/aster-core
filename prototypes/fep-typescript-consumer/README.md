@@ -441,3 +441,12 @@ database constraint make replay of the same statement idempotent; reuse of
 that identifier for different statement bytes is rejected. This local guard
 does not prevent replay across independent installations or provide a
 globally witnessed audit trail.
+
+
+The application boundary re-verifies the complete signed recovery evidence
+against the supplied policy and current time immediately before mutation; it
+does not accept a caller-provided boolean or verification result as authority.
+The verification and SQLite mutation are still separate operations, so
+deployments must protect policy integrity and serialize policy changes with
+recovery application. The local store's transaction and replay key protect
+the mutation itself, not the authority-policy source.
