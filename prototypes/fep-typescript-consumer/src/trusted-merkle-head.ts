@@ -52,7 +52,7 @@ export function observeTrustedMerkleCheckpoint(
   }
   const status=store.acceptTrustedMerkleHead({participantId,treeSize:s.tree_size,logHeadHash:s.log_head_hash,
     merkleRoot:s.merkle_root,checkpointJson,trustedAt:observedAt,
-    expectedPrevious:current?{treeSize:current.treeSize,merkleRoot:current.merkleRoot}:null});
+    expectedPrevious:current?{treeSize:current.treeSize,logHeadHash:current.logHeadHash,merkleRoot:current.merkleRoot}:null});
   if(status==="concurrent_update")return {accepted:false,reason:"concurrent_update",current:store.getTrustedMerkleHead(participantId)};
   const head=store.getTrustedMerkleHead(participantId);
   if(!head)throw new Error("trusted Merkle head was not persisted");
