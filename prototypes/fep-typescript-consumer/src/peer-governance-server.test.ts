@@ -155,7 +155,7 @@ test("identity endpoint exposes only the authenticated principal role and operat
   const response = await f.call("/peer-governance/api/auth", { headers: f.auth });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    schema: "aster-peer-governance-identity", operatorId: "alice", role: "operator"
+    schema: "aster-peer-governance-identity", operatorId: "alice", role: "operator", expiresAt: 50_000 + 90 * 24 * 60 * 60 * 1000
   });
 });
 
