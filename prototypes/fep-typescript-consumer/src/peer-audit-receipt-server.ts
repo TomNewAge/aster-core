@@ -22,9 +22,16 @@ function load(path: string): Config {
   const value = JSON.parse(readFileSync(path, "utf8")) as Config;
   if (!value || !/^[A-Za-z0-9._:-]{1,128}$/.test(value.publisherId) ||
       !Number.isInteger(value.port) || value.port < 1 || value.port > 65535 ||
-      !value.host || !value.database || !Array.isArray(value.witnessRegistry?.participantIds) || value.witnessRegistry.participantIds.length === 0 || value.witnessRegistry.participantIds.some(id => typeof id !== "string" || !id.trim()) ||
+      !value.host || !value.database || !value.tls ||
+      !Array.isArray(value.tls.allowedClientFingerprints) || value.tls.allowedClientFingerprints.length === 0 ||
+      value.tls.allowedClientFingerprints.some(fingerprint => typeof fingerprint !== "string" || !/^(?:[a-fA-F0-9]{2}:?){32}$/.test(fingerprint)) ||
+      !Array.isArray(value.witnessRegistry?.participantIds) || value.witnessRegistry.participantIds.length === 0 ||
+      new Set(value.witnessRegistry.participantIds).size !== value.witnessRegistry.participantIds.length ||
+      value.witnessRegistry.participantIds.some(id => typeof id !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(id)) ||
       !/^[A-Za-z0-9._:-]{1,128}$/.test(value.witnessRegistry.setVersion) ||
       !Array.isArray(value.witnessRegistry.witnesses) || value.witnessRegistry.witnesses.length < 2 ||
+      new Set(value.witnessRegistry.witnesses.map(w => w.id)).size !== value.witnessRegistry.witnesses.length ||
+      value.witnessRegistry.witnesses.some(w => !w || typeof w.id !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(w.id) || typeof w.publicKeyFile !== "string") ||
       !Number.isInteger(value.witnessRegistry.threshold) || value.witnessRegistry.threshold < 2 ||
       value.witnessRegistry.threshold > value.witnessRegistry.witnesses.length)
     throw new TypeError("invalid independent receipt operator configuration");
