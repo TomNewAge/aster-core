@@ -800,3 +800,38 @@ through an out-of-band trust decision and must independently provision the
 witness public keys. A consistency proof only proves append-only extension
 relative to that prior trusted root; it does not prove that the candidate is
 the globally latest view.
+
+
+### Distributed trust synchronization messages (experimental)
+
+`src/distributed-trust-sync.ts` defines a transport-neutral message envelope
+for exchanging a participant's signed Merkle checkpoint and the consistency
+proof from the receiver's previously trusted head. The envelope carries a
+message identifier, sender and recipient participant identifiers, send time,
+signed checkpoint and optional consistency proof. The factory rejects
+malformed timestamps and sender/checkpoint identity mismatches.
+
+A receiving node calls `receiveDistributedTrustMessage()` with its local
+SQLite-backed trust store and its own participant identifier. The receiver
+checks envelope shape and recipient routing, binds the checkpoint participant
+to the claimed sender, verifies the checkpoint witness quorum against its
+locally provisioned witness set, and delegates rollback, fork and append-only
+consistency checks to the trusted-head registry. Successful genesis and
+extension observations advance the durable trusted head; rejected forks,
+rollbacks and invalid proofs are recorded in the existing head-event history.
+The message itself never supplies or overrides trusted public keys.
+
+The multi-node tests use separate sender and receiver SQLite stores. They
+cover genesis exchange, a subsequent append-only extension, wrong recipient,
+sender identity mismatch, expired witness attestation, invalid consistency
+evidence and malformed message construction. The receiver is provisioned
+independently with the sender's witness public key, illustrating the trust
+bootstrap requirement.
+
+This is a protocol envelope and receiver workflow, not a network transport.
+HTTP endpoints, authentication, replay/idempotency storage for message IDs,
+peer discovery, retries, rate limits, privacy policy and a globally agreed
+fork-resolution process remain future work. `message_id` is currently an
+exchange correlation identifier, not a durable replay-prevention guarantee.
+The trusted head remains local state; nodes may independently observe
+conflicting signed checkpoints and must preserve evidence for investigation.
