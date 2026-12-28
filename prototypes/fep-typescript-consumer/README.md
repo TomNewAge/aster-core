@@ -94,6 +94,18 @@ const json = coordinator.exportDiagnostics();
 
 These metrics describe observations made by this consumer. They are not a federation-wide availability SLA, and event totals are per participant's most recent successful run rather than a historical throughput time series.
 
+## Local diagnostics HTTP API and sync history
+
+`createDiagnosticsServer()` exposes a read-only HTTP API bound to loopback by default (`127.0.0.1`):
+- `GET /healthz` — process-level health response.
+- `GET /diagnostics` — versioned federation diagnostics JSON.
+- `GET /participants` — participant health rows.
+- `GET /history?participantId=...&limit=100` — recent synchronization attempts for one participant.
+
+Only GET is accepted. Unknown paths return 404, invalid history parameters return 400, and responses disable caching. This endpoint is intentionally unauthenticated only because it is loopback-bound; do not expose it through a reverse proxy or bind it to a public interface without adding an authentication and authorization layer.
+
+The SQLite store now retains a bounded-by-database-growth append-only history of successful and failed synchronization runs. Each row includes start/end timestamps, outcome, processed-event count and (on failure) the error. This supports a basic freshness/throughput timeline; operators should define a retention policy before using it for long-running deployments.
+
 
 ## Optional publisher extension client
 
