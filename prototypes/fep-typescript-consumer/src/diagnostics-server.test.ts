@@ -1,0 +1,54 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createDiagnosticsServer, listenDiagnosticsServer } from "./diagnostics-server.js";
+import { SyncCoordinator } from "./coordinator.js";
+import { SqliteSyncStore } from "./sqlite-store.js";
+
+test("serves local health, participant and federation diagnostic endpoints", async () => {
+  const store = new SqliteSyncStore();
+  const coordinator = new SyncCoordinator(store);
+  coordinator.register({
+    id: "https://local-participant.example",
+    client: {
+      listChanges: async () => ({
+        protocol: "aster-fep", protocol_version: "0.1", items: [],
+        next_cursor: null, checkpoint: "cp"
+      }),
+      getRecord: async () => ({ record: null, etag: undefined, notModified: false })
+    }
+  });
+  const server = createDiagnosticsServer(coordinator);
+  const address = await listenDiagnosticsServer(server);
+  const base = `http://${address.host}:${address.port}`;
+  try {
+    const health = await fetch(`${base}/healthz`);
+    assert.equal(health.status, 200);
+    assert.equal((await health.json() as { status: string }).status, "ok");
+
+    const diagnostics = await fetch(`${base}/diagnostics`);
+    assert.equal(diagnostics.status, 200);
+    const report = await diagnostics.json() as { schema: string; summary: { registeredParticipants: number } };
+    assert.equal(report.schema, "aster-fep-observability");
+    assert.equal(report.summary.registeredParticipants, 1);
+
+    const participants = await fetch(`${base}/participants`);
+    assert.equal(participants.status, 200);
+    assert.equal((await participants.json() as { participants: unknown[] }).participants.length, 1);
+
+    const notFound = await fetch(`${base}/unknown`);
+    assert.equal(notFound.status, 404);
+    const method = await fetch(`${base}/diagnostics`, { method: "POST" });
+    assert.equal(method.status, 405);
+    assert.equal(method.headers.get("allow"), "GET");
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    store.close();
+  }
+});
+
+test("rejects invalid diagnostic server ports", () => {
+  const store = new SqliteSyncStore();
+  const coordinator = new SyncCoordinator(store);
+  assert.throws(() => createDiagnosticsServer(coordinator, { port: 70000 }), RangeError);
+  store.close();
+});
