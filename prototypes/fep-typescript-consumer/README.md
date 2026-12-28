@@ -602,3 +602,37 @@ observed chain head. An administrator able to rewrite the database can
 recompute the entire chain. The log is not yet externally witnessed or
 replicated, does not provide inclusion or consistency proofs, and does not
 by itself prove that an event was truthful or independently observed.
+
+### Signed transparency checkpoints (experimental)
+
+The TypeScript prototype can now issue and verify Ed25519-backed checkpoints
+for the exact head of a participant's policy transparency log.
+
+A checkpoint statement binds the participant ID, log sequence, log-head SHA-256,
+issue time and expiry. Its fixed-field-order serialization is hashed with
+SHA-256. A versioned independent witness set signs an attestation over that
+digest; verification requires the configured witness quorum, a valid local
+transparency chain, and an exact match with the current sequence and head hash.
+
+The public API is in `src/transparency-checkpoint.ts`:
+
+- `signTransparencyCheckpoint()` creates the checkpoint and witness attestation.
+- `verifyTransparencyCheckpoint()` verifies the statement, local log and witness quorum.
+- `persistTransparencyCheckpoint()` verifies before storing the signed evidence.
+- `verifyPersistedTransparencyCheckpoint()` reloads and re-verifies stored evidence.
+
+SQLite stores the statement and complete witness-attestation JSON under the
+participant and log sequence. Re-saving identical evidence is idempotent;
+conflicting evidence for the same sequence is rejected. A checkpoint cannot
+be saved if the referenced sequence and hash are not the current local log
+head.
+
+**External anchoring boundary:** signatures are useful as an external anchor
+only when the signed checkpoint bytes (or their digest) are copied or
+published outside this SQLite database—for example, by independently operated
+witnesses, separate participant nodes, or a public transparency endpoint.
+This prototype does not publish checkpoints, provide network witness discovery,
+trusted timestamps, inclusion/consistency proofs, or protect against a
+compromised witness quorum. The local database can still be rewritten; an
+external copy is needed to detect whole-database rollback or replacement.
+The checkpoint is experimental and is not a normative FEP 0.1 feature.
