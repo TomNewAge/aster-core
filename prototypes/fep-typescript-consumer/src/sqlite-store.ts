@@ -148,6 +148,19 @@ export class SqliteSyncStore {
         created_at TEXT NOT NULL,
         PRIMARY KEY (participant_id, policy_version)
       );
+      CREATE TABLE IF NOT EXISTS fep_recovery_policy_heads (
+        participant_id TEXT PRIMARY KEY,
+        active_policy_version TEXT NOT NULL,
+        activated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS fep_recovery_policy_transitions (
+        transition_sha256 TEXT PRIMARY KEY,
+        participant_id TEXT NOT NULL,
+        from_version TEXT NOT NULL,
+        to_version TEXT NOT NULL,
+        effective_at TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS fep_recovery_policy_authorities (
         participant_id TEXT NOT NULL,
         policy_version TEXT NOT NULL,
@@ -563,8 +576,48 @@ export class SqliteSyncStore {
         if (!row) throw new Error("policy authority must exist and be active: "+id);
         insert.run(participantId,policyVersion,id,row.public_key_pem);
       }
+      this.database.prepare("INSERT INTO fep_recovery_policy_heads (participant_id,active_policy_version,activated_at) VALUES (?, ?, ?) ON CONFLICT(participant_id) DO NOTHING")
+        .run(participantId,policyVersion,createdAt);
       this.database.exec("COMMIT");
     } catch (error) { this.database.exec("ROLLBACK"); throw error; }
+  }
+
+  getActiveRecoveryPolicyVersion(participantId: string): string | null {
+    this.assertParticipantId(participantId);
+    const row = this.database.prepare("SELECT active_policy_version FROM fep_recovery_policy_heads WHERE participant_id=?")
+      .get(participantId) as {active_policy_version:string} | undefined;
+    return row?.active_policy_version ?? null;
+  }
+
+  activateRecoveryPolicyTransition(participantId: string, fromVersion: string, toVersion: string,
+    transitionSha256: string, effectiveAt: string, appliedAt = new Date().toISOString()): {applied:boolean;transitionSha256:string} {
+    this.assertParticipantId(participantId);
+    if (!/^[a-f0-9]{64}$/.test(transitionSha256) || !Number.isFinite(Date.parse(effectiveAt)) ||
+        !Number.isFinite(Date.parse(appliedAt)) || Date.parse(appliedAt) < Date.parse(effectiveAt)) {
+      throw new TypeError("transition digest or activation timestamps are invalid");
+    }
+    this.database.exec("BEGIN IMMEDIATE");
+    try {
+      const prior=this.database.prepare("SELECT participant_id,from_version,to_version FROM fep_recovery_policy_transitions WHERE transition_sha256=?")
+        .get(transitionSha256) as {participant_id:string;from_version:string;to_version:string}|undefined;
+      if (prior) {
+        if (prior.participant_id!==participantId || prior.from_version!==fromVersion || prior.to_version!==toVersion) throw new Error("transition digest conflicts with prior transition");
+        this.database.exec("COMMIT");
+        return {applied:false,transitionSha256};
+      }
+      const head=this.database.prepare("SELECT active_policy_version FROM fep_recovery_policy_heads WHERE participant_id=?")
+        .get(participantId) as {active_policy_version:string}|undefined;
+      if (!head || head.active_policy_version!==fromVersion) throw new Error("transition does not start from the currently active policy");
+      const target=this.database.prepare("SELECT 1 AS found FROM fep_recovery_policies WHERE participant_id=? AND policy_version=?")
+        .get(participantId,toVersion) as {found:number}|undefined;
+      if (!target) throw new Error("target recovery policy does not exist");
+      this.database.prepare("UPDATE fep_recovery_policy_heads SET active_policy_version=?,activated_at=? WHERE participant_id=?")
+        .run(toVersion,appliedAt,participantId);
+      this.database.prepare("INSERT INTO fep_recovery_policy_transitions (transition_sha256,participant_id,from_version,to_version,effective_at,applied_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(transitionSha256,participantId,fromVersion,toVersion,effectiveAt,appliedAt);
+      this.database.exec("COMMIT");
+      return {applied:true,transitionSha256};
+    } catch(error) { this.database.exec("ROLLBACK"); throw error; }
   }
 
   getRecoveryPolicy(participantId: string, policyVersion: string): { threshold: number; authorities: Array<{authority_id:string;public_key_pem:string}>; createdAt: string } | null {
