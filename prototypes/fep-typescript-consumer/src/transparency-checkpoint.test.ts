@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { SqliteSyncStore } from "./sqlite-store.js";
 import { exportTransparencyCheckpoint, importTransparencyCheckpoint, persistTransparencyCheckpoint,
-  signTransparencyCheckpoint, verifyExportedTransparencyCheckpoint, verifyPersistedTransparencyCheckpoint,
+  signTransparencyCheckpoint, verifyExportedTransparencyCheckpoint, verifyImportedTransparencyCheckpoint, verifyPersistedTransparencyCheckpoint,
   verifyTransparencyCheckpoint, type TransparencyCheckpointStatement } from "./transparency-checkpoint.js";
 
 const pem=(key:ReturnType<typeof generateKeyPairSync>["publicKey"])=>key.export({type:"spki",format:"pem"}).toString();
@@ -81,6 +81,8 @@ test("exports a portable checkpoint and verifies/imports it on an independent pa
   assert.deepEqual(importTransparencyCheckpoint(receiver,envelope,now),
     {valid:true,participantId:participant,sequence:1,headHash,witnessCount:2,threshold:2});
   assert.equal(receiver.getImportedTransparencyCheckpoint(participant,1)?.logHeadHash,headHash);
+  assert.deepEqual(verifyImportedTransparencyCheckpoint(receiver,participant,1,now),
+    {valid:true,participantId:participant,sequence:1,headHash,witnessCount:2,threshold:2});
   assert.deepEqual(importTransparencyCheckpoint(receiver,envelope,now),
     {valid:true,participantId:participant,sequence:1,headHash,witnessCount:2,threshold:2});
   source.close();receiver.close();
