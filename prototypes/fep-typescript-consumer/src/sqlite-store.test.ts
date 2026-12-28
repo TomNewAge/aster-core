@@ -61,3 +61,14 @@ test("rejects empty participant identifiers", () => {
   assert.throws(() => store.getCheckpoint(" "), /participantId/);
   store.close();
 });
+
+
+test("returns false when stale operations are rejected by revision or sequence guards", () => {
+  const store = new SqliteSyncStore();
+  store.upsert("https://participant.example", "need-alpha", record, event(8, 2));
+  assert.equal(store.upsert("https://participant.example", "need-alpha", record, event(7, 2)), false);
+  assert.equal(store.remove("https://participant.example", "need-alpha", "withdrawn", event(7, 3, "withdrawn")), false);
+  assert.equal(store.upsert("https://participant.example", "need-alpha", { ...record, revision: 1 }, event(9, 1)), false);
+  assert.equal(store.getRecord("https://participant.example", "need-alpha")?.lastChangeSequence, 8);
+  store.close();
+});
