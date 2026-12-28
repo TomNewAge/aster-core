@@ -111,6 +111,14 @@ export class SqliteSyncStore {
       );
       CREATE INDEX IF NOT EXISTS idx_fep_applied_events_participant_time
         ON fep_applied_events (participant_id, id DESC);
+      CREATE TABLE IF NOT EXISTS fep_integrity_audits (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        participant_id TEXT NOT NULL,
+        audited_at TEXT NOT NULL,
+        report_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_fep_integrity_audits_participant_time
+        ON fep_integrity_audits (participant_id, id DESC);
       CREATE TABLE IF NOT EXISTS fep_sync_checkpoints (
         participant_id TEXT PRIMARY KEY,
         checkpoint TEXT NOT NULL,
@@ -331,6 +339,30 @@ export class SqliteSyncStore {
         "A projection sequence newer than a journal row is valid and is not reported as a mismatch."
       ]
     };
+  }
+
+  saveIntegrityAudit(participantId: string, auditedAt = new Date().toISOString()): {
+    id: number; auditedAt: string; report: ReturnType<SqliteSyncStore["auditParticipant"]>;
+  } {
+    const report = this.auditParticipant(participantId);
+    const result = this.database.prepare(
+      "INSERT INTO fep_integrity_audits (participant_id, audited_at, report_json) VALUES (?, ?, ?)"
+    ).run(participantId, auditedAt, JSON.stringify(report));
+    return { id: Number(result.lastInsertRowid), auditedAt, report };
+  }
+
+  listIntegrityAudits(participantId: string, limit = 50): Array<{
+    id: number; auditedAt: string; report: ReturnType<SqliteSyncStore["auditParticipant"]>;
+  }> {
+    this.assertParticipantId(participantId);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+      throw new RangeError("audit limit must be between 1 and 500");
+    }
+    const rows = this.database.prepare(
+      "SELECT id, audited_at, report_json FROM fep_integrity_audits WHERE participant_id = ? ORDER BY id DESC LIMIT ?"
+    ).all(participantId, limit) as Array<{ id: number; audited_at: string; report_json: string }>;
+    return rows.map(row => ({ id: Number(row.id), auditedAt: String(row.audited_at),
+      report: JSON.parse(row.report_json) as ReturnType<SqliteSyncStore["auditParticipant"]> }));
   }
 
   /** Return a SyncTarget scoped to one participant origin/identity. */
