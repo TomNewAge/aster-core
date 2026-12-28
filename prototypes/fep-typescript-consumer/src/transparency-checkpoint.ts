@@ -21,7 +21,7 @@ export interface SignedTransparencyCheckpoint {
   witness_attestation:SignedPolicyWitnessAttestation;
 }
 export interface TransparencyCheckpointStore {
-  listPolicyTransparencyLog(participantId:string):Array<{sequence:number;entryHash:string}>;
+  listPolicyTransparencyLog(participantId:string):Array<{sequence:number;eventType:"policy_bootstrap"|"policy_transition";subjectSha256:string;occurredAt:string;previousHash:string;entryHash:string}>;
   verifyPolicyTransparencyLog(participantId:string):{valid:boolean;entries:number;reason:string};
   getPolicyWitnessSet(participantId:string,version:string):{threshold:number;witnesses:Array<{witness_id:string;public_key_pem:string}>}|null;
   saveTransparencyCheckpoint(participantId:string,logSequence:number,logHeadHash:string,statementJson:string,
