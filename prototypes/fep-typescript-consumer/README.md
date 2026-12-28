@@ -224,3 +224,7 @@ based on finding-code presence only and does not imply severity or root cause.
 ### Local projection provenance
 
 Each local record projection retains participant-scoped source sequence, source revision and publisher `updated_at`, plus the locally observed timestamp and source feed operation. For active records, `contentSha256` is SHA-256 over the UTF-8 bytes of the exact `JSON.stringify(record)` representation stored in the local projection. This is a local content-change detector, not a canonical cross-implementation digest, publisher signature, proof of origin, or identity-verification mechanism. Tombstones retain operation and observation metadata but no body digest. Existing projection tables are migrated with explicit legacy defaults; old rows have an empty observation timestamp and no digest because those values cannot be reconstructed.
+
+### Local provenance verification
+
+`GET /provenance?participantId=...` recalculates SHA-256 over each active projection row’s stored JSON text and compares it with the locally stored digest. It reports verified records, digest mismatches, and legacy active rows without a digest. Tombstones are expected to have no body digest. This is a local consistency check only: it does not authenticate the publisher, prove source origin, or verify a digital signature. The digest is based on the exact locally stored JSON serialization, not a protocol-wide canonical JSON representation.
