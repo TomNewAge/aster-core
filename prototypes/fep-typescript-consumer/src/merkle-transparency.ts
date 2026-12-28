@@ -65,3 +65,57 @@ export function verifyMerkleInclusionProof(proof:MerkleInclusionProof,expectedRo
   const actual=verifyPath(proof.leaf_hash,proof.leaf_index,proof.tree_size,proof.audit_path);
   return actual!==null&&actual===expectedRoot;
 }
+
+
+/**
+ * RFC-6962-style consistency proof between an older tree and an append-only
+ * larger tree. The proof demonstrates that the old root is a prefix of the
+ * newer tree; it does not establish that either root is globally latest.
+ */
+export interface MerkleConsistencyProof {
+  old_tree_size:number;
+  new_tree_size:number;
+  proof:string[];
+}
+function consistencySubproof(oldSize:number,hashes:string[],complete:boolean):string[] {
+  const size=hashes.length;
+  if(oldSize===size)return complete?[]:[root(hashes)];
+  const k=largestPowerOfTwoLessThan(size);
+  if(oldSize<=k)
+    return [...consistencySubproof(oldSize,hashes.slice(0,k),complete),root(hashes.slice(k))];
+  return [...consistencySubproof(oldSize-k,hashes.slice(k),false),root(hashes.slice(0,k))];
+}
+export function createMerkleConsistencyProof(entryHashes:string[],oldTreeSize:number):MerkleConsistencyProof {
+  merkleRoot(entryHashes);
+  if(!Number.isSafeInteger(oldTreeSize)||oldTreeSize<1||oldTreeSize>entryHashes.length)
+    throw new RangeError("old tree size must be within the new tree");
+  return {old_tree_size:oldTreeSize,new_tree_size:entryHashes.length,
+    proof:oldTreeSize===entryHashes.length?[]:consistencySubproof(oldTreeSize,entryHashes,true)};
+}
+export function verifyMerkleConsistencyProof(proof:MerkleConsistencyProof,oldRoot:string,newRoot:string):boolean {
+  if(!proof||!Number.isSafeInteger(proof.old_tree_size)||!Number.isSafeInteger(proof.new_tree_size)||
+    proof.old_tree_size<1||proof.new_tree_size<proof.old_tree_size||!HEX.test(oldRoot)||!HEX.test(newRoot)||
+    !Array.isArray(proof.proof)||proof.proof.some(h=>typeof h!=="string"||!HEX.test(h)))return false;
+  const oldSize=proof.old_tree_size,newSize=proof.new_tree_size;
+  if(oldSize===newSize)return proof.proof.length===0&&oldRoot===newRoot;
+  let fn=oldSize-1,sn=newSize-1,index=0;
+  while((fn&1)===1){fn>>=1;sn>>=1;}
+  let fr:string,sr:string;
+  if(fn===0){fr=oldRoot;sr=oldRoot;}
+  else {
+    if(proof.proof.length===0)return false;
+    fr=proof.proof[0];sr=proof.proof[0];index=1;
+  }
+  for(;index<proof.proof.length;index++){
+    const c=proof.proof[index];
+    if(sn===0)return false;
+    if((fn&1)===1||fn===sn){
+      fr=node(c,fr);sr=node(c,sr);
+      while(fn!==0&&(fn&1)===0){fn>>=1;sn>>=1;}
+    } else {
+      sr=node(sr,c);
+    }
+    fn>>=1;sn>>=1;
+  }
+  return sn===0&&fr===oldRoot&&sr===newRoot;
+}
