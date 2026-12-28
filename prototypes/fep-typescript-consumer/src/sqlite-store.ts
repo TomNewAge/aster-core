@@ -184,6 +184,15 @@ export class SqliteSyncStore {
         PRIMARY KEY (participant_id, sequence),
         UNIQUE (participant_id, entry_hash)
       );
+      CREATE TABLE IF NOT EXISTS fep_transparency_checkpoints (
+        participant_id TEXT NOT NULL,
+        log_sequence INTEGER NOT NULL,
+        log_head_hash TEXT NOT NULL,
+        statement_json TEXT NOT NULL,
+        attestation_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (participant_id, log_sequence)
+      );
       CREATE TABLE IF NOT EXISTS fep_recovery_policy_heads (
         participant_id TEXT PRIMARY KEY,
         active_policy_version TEXT NOT NULL,
@@ -648,6 +657,41 @@ export class SqliteSyncStore {
       previousHash=row.entryHash;expectedSequence++;
     }
     return {valid:true,entries:rows.length,reason:"valid"};
+  }
+
+  saveTransparencyCheckpoint(participantId:string,logSequence:number,logHeadHash:string,statementJson:string,attestationJson:string,createdAt=new Date().toISOString()):{saved:boolean} {
+    this.assertParticipantId(participantId);
+    if(!Number.isSafeInteger(logSequence)||logSequence<1||!/^[a-f0-9]{64}$/.test(logHeadHash)||
+      typeof statementJson!=="string"||typeof attestationJson!=="string"||
+      !Number.isFinite(Date.parse(createdAt))||new Date(createdAt).toISOString()!==createdAt) throw new TypeError("invalid transparency checkpoint");
+    const log=this.listPolicyTransparencyLog(participantId);
+    const head=log[log.length-1];
+    if(!head||head.sequence!==logSequence||head.entryHash!==logHeadHash) throw new Error("checkpoint does not match current transparency log head");
+    const prior=this.database.prepare("SELECT log_head_hash,statement_json,attestation_json FROM fep_transparency_checkpoints WHERE participant_id=? AND log_sequence=?")
+      .get(participantId,logSequence) as {log_head_hash:string;statement_json:string;attestation_json:string}|undefined;
+    if(prior){
+      if(prior.log_head_hash!==logHeadHash||prior.statement_json!==statementJson||prior.attestation_json!==attestationJson) throw new Error("conflicting checkpoint already exists for log sequence");
+      return {saved:false};
+    }
+    this.database.prepare("INSERT INTO fep_transparency_checkpoints (participant_id,log_sequence,log_head_hash,statement_json,attestation_json,created_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(participantId,logSequence,logHeadHash,statementJson,attestationJson,createdAt);
+    return {saved:true};
+  }
+
+  getTransparencyCheckpoint(participantId:string,logSequence:number):{participantId:string;logSequence:number;logHeadHash:string;statementJson:string;attestationJson:string;createdAt:string}|null {
+    this.assertParticipantId(participantId);
+    const row=this.database.prepare("SELECT log_sequence,log_head_hash,statement_json,attestation_json,created_at FROM fep_transparency_checkpoints WHERE participant_id=? AND log_sequence=?")
+      .get(participantId,logSequence) as Record<string,unknown>|undefined;
+    return row?{participantId,logSequence:Number(row.log_sequence),logHeadHash:String(row.log_head_hash),
+      statementJson:String(row.statement_json),attestationJson:String(row.attestation_json),createdAt:String(row.created_at)}:null;
+  }
+
+  listTransparencyCheckpoints(participantId:string):Array<{participantId:string;logSequence:number;logHeadHash:string;statementJson:string;attestationJson:string;createdAt:string}> {
+    this.assertParticipantId(participantId);
+    const rows=this.database.prepare("SELECT log_sequence,log_head_hash,statement_json,attestation_json,created_at FROM fep_transparency_checkpoints WHERE participant_id=? ORDER BY log_sequence")
+      .all(participantId) as Array<Record<string,unknown>>;
+    return rows.map(row=>({participantId,logSequence:Number(row.log_sequence),logHeadHash:String(row.log_head_hash),
+      statementJson:String(row.statement_json),attestationJson:String(row.attestation_json),createdAt:String(row.created_at)}));
   }
 
   initializeRecoveryPolicyHead(participantId: string, policyVersion: string, bootstrapSha256: string, activatedAt: string): { applied: boolean } {
