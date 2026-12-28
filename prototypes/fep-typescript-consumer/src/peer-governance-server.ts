@@ -13,7 +13,8 @@ export interface PeerGovernanceServerOptions {
   rateLimitMaxRequests?: number;
   host?: "127.0.0.1" | "::1" | "localhost";
   port?: number;
-  maxBodyBytes?: number;\n  credentialTtlMs?: number;
+  maxBodyBytes?: number;
+  credentialTtlMs?: number;
 }
 
 const CONSOLE_HTML = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ASTER-CORE · Peer Governance</title>
@@ -54,7 +55,8 @@ export function createPeerGovernanceServer(governance: PeerGovernance, options: 
   if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 128 || maxBodyBytes > 65536) throw new RangeError("invalid maxBodyBytes");
   const security = new PeerGovernanceSecurity({ operatorToken: options.operatorToken, operatorId: options.operatorId,
     adminToken: options.adminToken, adminId: options.adminId, credentials: options.credentials,
-    windowMs: options.rateLimitWindowMs, maxRequests: options.rateLimitMaxRequests,\n    database: governance.store.db, credentialTtlMs: options.credentialTtlMs });
+    windowMs: options.rateLimitWindowMs, maxRequests: options.rateLimitMaxRequests,
+    database: governance.store.db, credentialTtlMs: options.credentialTtlMs });
   return createServer(async (request, response) => {
     response.setHeader("X-Content-Type-Options", "nosniff");
     const path = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
