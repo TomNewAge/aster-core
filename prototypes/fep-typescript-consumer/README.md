@@ -220,3 +220,7 @@ audit snapshots. It separates newly observed, resolved, and persistent finding
 codes. When fewer than two snapshots exist, the response explicitly reports
 `insufficient_history`; no trend or score is inferred. This comparison is
 based on finding-code presence only and does not imply severity or root cause.
+
+### Local projection provenance
+
+Each local record projection retains participant-scoped source sequence, source revision and publisher `updated_at`, plus the locally observed timestamp and source feed operation. For active records, `contentSha256` is SHA-256 over the UTF-8 bytes of the exact `JSON.stringify(record)` representation stored in the local projection. This is a local content-change detector, not a canonical cross-implementation digest, publisher signature, proof of origin, or identity-verification mechanism. Tombstones retain operation and observation metadata but no body digest. Existing projection tables are migrated with explicit legacy defaults; old rows have an empty observation timestamp and no digest because those values cannot be reconstructed.
