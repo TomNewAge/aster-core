@@ -1,5 +1,5 @@
 import {
-  peerAuditPublicationDigest, type PeerAuditExternalPublisher, type PeerAuditExternalReceipt,
+  peerAuditPublicationDigest, verifyPeerAuditExternalReceipt, type PeerAuditExternalPublisher, type PeerAuditExternalReceipt,
   type PeerAuditPublicationPayload, type PeerAuditPublishedBundle
 } from "./peer-audit-transparency.js";
 
@@ -27,7 +27,7 @@ export class QuorumPeerAuditExternalPublisher implements PeerAuditExternalPublis
   constructor(options: QuorumPeerAuditExternalPublisherOptions) {
     if (!Array.isArray(options.members) || options.members.length < 2 ||
         new Set(options.members.map(m => m.id)).size !== options.members.length ||
-        options.members.some(m => !/^[A-Za-z0-9._:-]{1,128}$/.test(m.id) || !m.publisher) ||
+        options.members.some(m => !/^[A-Za-z0-9._:-]{1,128}$/.test(m.id) || !m.publisher || typeof m.receiptPublicKeyPem !== "string" || !m.receiptPublicKeyPem.includes("PUBLIC KEY")) ||
         !Number.isSafeInteger(options.quorum) || options.quorum < 2 || options.quorum > options.members.length)
       throw new TypeError("independent receipt quorum configuration is invalid");
     this.members = [...options.members];
@@ -48,7 +48,7 @@ export class QuorumPeerAuditExternalPublisher implements PeerAuditExternalPublis
         " durable acknowledgements; primary receipt " + (primary ? "available" : "missing"));
     for (const result of successes) {
       const statement = result.receipt.statement;
-      if (statement.publisher_id !== result.member.id || statement.participant_id !== payload.participant_id ||
+      if (!verifyPeerAuditExternalReceipt(payload, result.receipt, result.member.id, result.member.receiptPublicKeyPem) ||\n          statement.publisher_id !== result.member.id || statement.participant_id !== payload.participant_id ||
           statement.publication_sha256 !== peerAuditPublicationDigest(payload) ||
           statement.tree_size !== payload.checkpoint.statement.tree_size ||
           statement.merkle_root !== payload.checkpoint.statement.merkle_root)
