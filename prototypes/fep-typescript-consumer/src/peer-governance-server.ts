@@ -50,7 +50,6 @@ async function readBody(request: IncomingMessage, maxBytes: number): Promise<unk
 export function createPeerGovernanceServer(governance: PeerGovernance, options: PeerGovernanceServerOptions): Server {
   const host = options.host ?? "127.0.0.1", port = options.port ?? 0, maxBodyBytes = options.maxBodyBytes ?? 4096;
   if (options.operatorToken !== undefined && Buffer.byteLength(options.operatorToken, "utf8") < 32) throw new RangeError("operatorToken must contain at least 32 UTF-8 bytes");
-  if (!options.operatorToken && !options.credentials?.length) throw new RangeError("at least one governance credential is required");
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError("invalid port");
   if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 128 || maxBodyBytes > 65536) throw new RangeError("invalid maxBodyBytes");
   const security = new PeerGovernanceSecurity({ operatorToken: options.operatorToken, operatorId: options.operatorId,
