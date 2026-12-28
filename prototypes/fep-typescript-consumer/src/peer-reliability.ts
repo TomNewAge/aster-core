@@ -110,6 +110,7 @@ export function verifyPeerAuditBundle(bundle:PeerAuditExportBundle,expectedHeadH
 export class PeerReliabilityStore {
   readonly db:DatabaseSync;
   private readonly expectedAuditHeadHash?:string;
+  private transactionCounter=0;
   constructor(database:DatabaseSync|string=":memory:",options:PeerReliabilityStoreOptions={}){
     this.expectedAuditHeadHash=options.expectedAuditHeadHash;
     this.db=typeof database==="string"?new DatabaseSync(database):database;
@@ -160,6 +161,19 @@ export class PeerReliabilityStore {
     }
     const result=this.verifyAuditIntegrity(this.expectedAuditHeadHash);
     if(!result.valid)throw new Error("peer audit integrity verification failed at startup: "+result.reason);
+  }
+  transaction<T>(work:()=>T):T {
+    const savepoint="peer_reliability_"+(++this.transactionCounter);
+    this.db.exec("SAVEPOINT "+savepoint);
+    try {
+      const result=work();
+      this.db.exec("RELEASE SAVEPOINT "+savepoint);
+      return result;
+    } catch(error) {
+      this.db.exec("ROLLBACK TO SAVEPOINT "+savepoint);
+      this.db.exec("RELEASE SAVEPOINT "+savepoint);
+      throw error;
+    }
   }
   enqueue(peerId:string,messageId:string,payload:unknown,now=Date.now()):PeerOutboxItem {
     if(!peerId.trim()||!messageId.trim())throw new TypeError("peer and message identifiers are required");
@@ -286,10 +300,12 @@ export class PeerReliabilityStore {
     return rows.map(r=>this.map(r));
   }
   retryDeadLetter(peerId:string,messageId:string,now:number):PeerOutboxItem {
-    const r=this.db.prepare("UPDATE fep_peer_outbox SET state='pending',attempts=0,available_at=?,lease_owner=NULL,lease_until=NULL,last_error=NULL,updated_at=? WHERE peer_id=? AND message_id=? AND state='dead'").run(now,now,peerId,messageId);
-    if(Number(r.changes)!==1)throw new Error("dead letter not found or no longer dead");
-    this.recordAudit(peerId,messageId,"dead_letter_manual_replay",{operatorAction:"retry",attemptsReset:true},now);
-    const item=this.get(peerId,messageId);if(!item)throw new Error("dead letter disappeared after retry");return item;
+    return this.transaction(()=>{
+      const r=this.db.prepare("UPDATE fep_peer_outbox SET state='pending',attempts=0,available_at=?,lease_owner=NULL,lease_until=NULL,last_error=NULL,updated_at=? WHERE peer_id=? AND message_id=? AND state='dead'").run(now,now,peerId,messageId);
+      if(Number(r.changes)!==1)throw new Error("dead letter not found or no longer dead");
+      this.recordAudit(peerId,messageId,"dead_letter_manual_replay",{operatorAction:"retry",attemptsReset:true},now);
+      const item=this.get(peerId,messageId);if(!item)throw new Error("dead letter disappeared after retry");return item;
+    });
   }
   close():void{this.db.close();}
 }
@@ -314,25 +330,34 @@ export class PeerReliability {
     const now=this.now(),claimed=this.store.claimDue(workerId,now,this.leaseMs,this.maxAttempts,1)[0];
     if(!claimed)return {status:"idle"};
     if(!this.circuit.tryAcquire(claimed.peerId,now)){
-      const circuit=this.circuit.snapshot(claimed.peerId);
-      this.store.deferClaim(claimed,workerId,circuit.openedUntil??now+this.circuitResetMs,now);
-      this.store.recordAudit(claimed.peerId,claimed.messageId,"circuit_open_defer",{workerId,retryAt:circuit.openedUntil??now+this.circuitResetMs},now);
-      return {status:"circuit_open",item:claimed,retryAt:circuit.openedUntil??now+this.circuitResetMs};
+      const circuit=this.circuit.snapshot(claimed.peerId),retryAt=circuit.openedUntil??now+this.circuitResetMs;
+      this.store.transaction(()=>{
+        this.store.deferClaim(claimed,workerId,retryAt,now);
+        this.store.recordAudit(claimed.peerId,claimed.messageId,"circuit_open_defer",{workerId,retryAt},now);
+      });
+      return {status:"circuit_open",item:claimed,retryAt};
     }
     try{
       await deliver(claimed.peerId,claimed.payload,claimed.messageId);
-      this.store.markDelivered(claimed,workerId,this.now());this.circuit.recordSuccess(claimed.peerId);
-      this.store.recordAudit(claimed.peerId,claimed.messageId,"delivery_succeeded",{workerId,attempt:claimed.attempts},this.now());
+      const deliveredAt=this.now();
+      this.store.transaction(()=>{
+        this.store.markDelivered(claimed,workerId,deliveredAt);
+        this.store.recordAudit(claimed.peerId,claimed.messageId,"delivery_succeeded",{workerId,attempt:claimed.attempts},deliveredAt);
+      });
+      this.circuit.recordSuccess(claimed.peerId);
       return {status:"delivered",item:claimed};
     }catch(error){
       const at=this.now(),message=error instanceof Error?error.message:String(error);
       const retryable=!(error&&typeof error==="object"&&"retryable" in error&&(error as {retryable?:boolean}).retryable===false);
       const retryAt=at+calculatePeerRetryDelay(claimed.attempts,this.policy,this.random);
-      const state=this.store.scheduleFailure(claimed,workerId,message,retryAt,at,this.maxAttempts,retryable);
+      const state=this.store.transaction(()=>{
+        const nextState=this.store.scheduleFailure(claimed,workerId,message,retryAt,at,this.maxAttempts,retryable);
+        this.store.recordAudit(claimed.peerId,claimed.messageId,retryable?"retry_scheduled":"dead_lettered",
+          {workerId,attempt:claimed.attempts,retryAt,retryable,error:message},at);
+        return nextState;
+      });
       if(retryable)this.circuit.recordFailure(claimed.peerId,at);
       else this.circuit.recordSuccess(claimed.peerId);
-      this.store.recordAudit(claimed.peerId,claimed.messageId,retryable?"retry_scheduled":"dead_lettered",
-        {workerId,attempt:claimed.attempts,retryAt,retryable,error:message,circuit:this.circuit.snapshot(claimed.peerId)},at);
       return state==="pending"?{status:"retry_scheduled",item:claimed,retryAt,error:message}:
         {status:"dead",item:claimed,error:message};
     }
