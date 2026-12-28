@@ -173,6 +173,17 @@ export class SqliteSyncStore {
         FOREIGN KEY (participant_id, witness_set_version)
           REFERENCES fep_policy_witness_sets(participant_id, witness_set_version)
       );
+      CREATE TABLE IF NOT EXISTS fep_policy_transparency_log (
+        participant_id TEXT NOT NULL,
+        sequence INTEGER NOT NULL,
+        event_type TEXT NOT NULL CHECK (event_type IN ('policy_bootstrap', 'policy_transition')),
+        subject_sha256 TEXT NOT NULL,
+        occurred_at TEXT NOT NULL,
+        previous_hash TEXT NOT NULL,
+        entry_hash TEXT NOT NULL,
+        PRIMARY KEY (participant_id, sequence),
+        UNIQUE (participant_id, entry_hash)
+      );
       CREATE TABLE IF NOT EXISTS fep_recovery_policy_heads (
         participant_id TEXT PRIMARY KEY,
         active_policy_version TEXT NOT NULL,
@@ -603,6 +614,40 @@ export class SqliteSyncStore {
       }
       this.database.exec("COMMIT");
     } catch (error) { this.database.exec("ROLLBACK"); throw error; }
+  }
+
+  private appendPolicyTransparencyEntry(participantId:string,eventType:"policy_bootstrap"|"policy_transition",subjectSha256:string,occurredAt:string):void {
+    const prior=this.database.prepare("SELECT sequence,entry_hash FROM fep_policy_transparency_log WHERE participant_id=? ORDER BY sequence DESC LIMIT 1")
+      .get(participantId) as {sequence:number;entry_hash:string}|undefined;
+    const sequence=prior?Number(prior.sequence)+1:1;
+    const previousHash=prior?.entry_hash??"0".repeat(64);
+    const canonical=JSON.stringify({participant_id:participantId,sequence,event_type:eventType,subject_sha256:subjectSha256,occurred_at:occurredAt,previous_hash:previousHash});
+    const entryHash=createHash("sha256").update(canonical,"utf8").digest("hex");
+    this.database.prepare("INSERT INTO fep_policy_transparency_log (participant_id,sequence,event_type,subject_sha256,occurred_at,previous_hash,entry_hash) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .run(participantId,sequence,eventType,subjectSha256,occurredAt,previousHash,entryHash);
+  }
+
+  listPolicyTransparencyLog(participantId:string):Array<{sequence:number;eventType:"policy_bootstrap"|"policy_transition";subjectSha256:string;occurredAt:string;previousHash:string;entryHash:string}> {
+    this.assertParticipantId(participantId);
+    const rows=this.database.prepare("SELECT sequence,event_type,subject_sha256,occurred_at,previous_hash,entry_hash FROM fep_policy_transparency_log WHERE participant_id=? ORDER BY sequence")
+      .all(participantId) as Array<Record<string,unknown>>;
+    return rows.map(row=>({sequence:Number(row.sequence),eventType:row.event_type as "policy_bootstrap"|"policy_transition",subjectSha256:String(row.subject_sha256),
+      occurredAt:String(row.occurred_at),previousHash:String(row.previous_hash),entryHash:String(row.entry_hash)}));
+  }
+
+  verifyPolicyTransparencyLog(participantId:string):{valid:boolean;entries:number;reason:"valid"|"sequence_gap"|"previous_hash_mismatch"|"entry_hash_mismatch"} {
+    const rows=this.listPolicyTransparencyLog(participantId);
+    let previousHash="0".repeat(64),expectedSequence=1;
+    for(const row of rows){
+      if(row.sequence!==expectedSequence)return {valid:false,entries:rows.length,reason:"sequence_gap"};
+      if(row.previousHash!==previousHash)return {valid:false,entries:rows.length,reason:"previous_hash_mismatch"};
+      const canonical=JSON.stringify({participant_id:participantId,sequence:row.sequence,event_type:row.eventType,
+        subject_sha256:row.subjectSha256,occurred_at:row.occurredAt,previous_hash:row.previousHash});
+      const calculated=createHash("sha256").update(canonical,"utf8").digest("hex");
+      if(calculated!==row.entryHash)return {valid:false,entries:rows.length,reason:"entry_hash_mismatch"};
+      previousHash=row.entryHash;expectedSequence++;
+    }
+    return {valid:true,entries:rows.length,reason:"valid"};
   }
 
   initializeRecoveryPolicyHead(participantId: string, policyVersion: string, bootstrapSha256: string, activatedAt: string): { applied: boolean } {
