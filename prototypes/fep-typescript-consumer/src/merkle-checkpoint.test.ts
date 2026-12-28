@@ -36,10 +36,10 @@ test("rejects altered Merkle inclusion proof and untrusted witness keys",()=>{
   const checkpoint=createSignedMerkleCheckpoint(source,participant,"merkle-v1",[{witness_id:id,private_key:key.privateKey}],
     "2026-12-29T01:00:00.000Z","2027-01-02T00:00:00.000Z");
   const bundle=createPortableMerkleInclusionProof(source,checkpoint,0),now=new Date("2026-12-29T02:00:00.000Z");
-  assert.equal(verifyPortableMerkleInclusionProof(receiver,bundle,now).reason,"witness_verification_failed");
+  const untrusted=verifyPortableMerkleInclusionProof(receiver,bundle,now); assert.equal(untrusted.valid,false); if(!untrusted.valid)assert.equal(untrusted.reason,"witness_verification_failed");
   receiver.close();
   const trusted=new SqliteSyncStore();trusted.registerPolicyWitness(participant,id,pem(key.publicKey));trusted.createPolicyWitnessSet(participant,"merkle-v1",1,[id]);
-  assert.equal(verifyPortableMerkleInclusionProof(trusted,{...bundle,proof:{...bundle.proof,leaf_hash:"f".repeat(64)}},now).reason,"invalid_inclusion_proof");
+  const altered=verifyPortableMerkleInclusionProof(trusted,{...bundle,proof:{...bundle.proof,leaf_hash:"f".repeat(64)}},now); assert.equal(altered.valid,false); if(!altered.valid)assert.equal(altered.reason,"invalid_inclusion_proof");
   assert.equal(bundle.proof.leaf_hash,head);
   source.close();trusted.close();
 });
