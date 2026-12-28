@@ -228,3 +228,10 @@ Each local record projection retains participant-scoped source sequence, source 
 ### Local provenance verification
 
 `GET /provenance?participantId=...` recalculates SHA-256 over each active projection row’s stored JSON text and compares it with the locally stored digest. It reports verified records, digest mismatches, and legacy active rows without a digest. Tombstones are expected to have no body digest. This is a local consistency check only: it does not authenticate the publisher, prove source origin, or verify a digital signature. The digest is based on the exact locally stored JSON serialization, not a protocol-wide canonical JSON representation.
+
+Provenance verification can be recorded as an operator-triggered snapshot with
+`POST /provenance/run?participantId=...`; `GET /provenance/history?participantId=...&limit=50`
+returns the latest persisted reports. `GET /provenance` remains a read-only live
+check and does not create history. Snapshots are local observations, not signed
+attestations. They record what this consumer found at a point in time and do not
+prove that the publisher supplied truthful data or that the remote source has not changed.
