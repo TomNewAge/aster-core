@@ -7,7 +7,7 @@ test("peer health detects silence, backlog, dead letters and recent failures", a
   let now = 10_000;
   const store = new PeerReliabilityStore();
   const reliability = new PeerReliability(store, { now: () => now, maxAttempts: 1, circuitFailureThreshold: 1 });
-  const governance = new PeerGovernance(store, { now: () => now, thresholds: { silentAfterMs: 500, pendingWarning: 2, deadWarning: 1, failureWindowMs: 500 } });
+  const governance = new PeerGovernance(store, { now: () => now, thresholds: { silentAfterMs: 500, pendingWarning: 2, deadWarning: 1, failureWindowMs: 500 }, reliability });
   reliability.enqueue("peer:quiet", "q1", {});
   assert.equal(governance.inspectPeer("peer:quiet").health, "silent");
   reliability.enqueue("peer:busy", "b1", {});
