@@ -1041,3 +1041,56 @@ At server listen time, startup synchronization first verifies and catches up the
 The service currently materializes full audit exports and complete inclusion-proof sets in memory. It is an experimental single-host SQLite adapter; it does not yet provide batching, streaming proofs, a production HTTP publisher implementation, witness gossip, independent key rotation automation or multi-region consensus. Keep private witness keys outside SQLite and outside the API process where practical (for example, through an HSM-backed signer adapter). A signed checkpoint proves a committed tree state, not the truth of the underlying audit event. The independent receipt service and its storage must be operated separately from the peer's SQLite databases for the external anchor to provide meaningful rollback and split-view detection.
 
 Security boundary: a local hash chain is tamper-evident, not tamper-proof. An attacker who can rewrite the complete database can recompute every hash. Deleting the final rows and restoring an older database snapshot is indistinguishable from a legitimate older state unless an independently held checkpoint is checked. A local administrator can also alter the database and its local metadata. External anchoring, independent witnesses, protected checkpoint distribution, encrypted backups and monitoring for divergent heads are required to detect rollback or split views. Hashes provide integrity, not confidentiality or proof that an event was truthful. The migration establishes a cryptographic baseline for pre-existing rows; it cannot prove that legacy history was not altered before migration. This remains an experimental single-host SQLite implementation, not a production audit ledger or a consensus service.
+
+## Independent Peer Audit Receipt Service (experimental)
+
+`src/peer-audit-receipt-http.ts` provides a concrete HTTPS adapter for the existing `PeerAuditExternalPublisher` contract and a reference receipt receiver.
+
+The receiver exposes:
+- `POST /v1/publications` — validates a publication, its complete inclusion-proof set and the signed Merkle checkpoint against the configured witness registry/threshold; stores the payload and Ed25519 receipt durably.
+- `GET /v1/participants/{participant_id}/latest` — returns the latest durable publication for a participant, or `{"publication":null}`.
+
+The publisher uses HTTPS with mutual TLS (client certificate and private key), a pinned CA bundle, a bearer token, bounded response sizes, request timeouts and bounded exponential retry for transient failures. Non-2xx client errors are not retried. The receiver requires an authorized client certificate whose SHA-256 fingerprint is in `allowedClientFingerprints`, in addition to the bearer token. Deploy it behind a TLS endpoint with client-certificate verification; do not terminate TLS at an untrusted intermediary.
+
+The receiver uses SQLite WAL and FULL synchronous mode. A repeat publication with the same participant, tree size and digest returns the original receipt; a different digest at the same size is rejected as a split view. Smaller/replayed heads are rejected. Larger heads require a valid consistency proof from the previously stored head. Checkpoint witness verification uses the configured ASTER witness set and its threshold, so a single witness signature is not sufficient when the set threshold is higher.
+
+Example client wiring:
+
+```ts
+import { HttpPeerAuditExternalPublisher } from "./peer-audit-receipt-http.js";
+
+const publisher = new HttpPeerAuditExternalPublisher({
+  baseUrl: process.env.ASTER_RECEIPT_URL!,
+  publisherId: process.env.ASTER_RECEIPT_PUBLISHER_ID!,
+  bearerToken: process.env.ASTER_RECEIPT_TOKEN!,
+  ca: readFileSync(process.env.ASTER_RECEIPT_CA_FILE!, "utf8"),
+  cert: readFileSync(process.env.ASTER_RECEIPT_CLIENT_CERT_FILE!, "utf8"),
+  key: readFileSync(process.env.ASTER_RECEIPT_CLIENT_KEY_FILE!, "utf8"),
+  timeoutMs: 5000,
+  maxAttempts: 3
+});
+// Inject this object as PeerAuditTransparencyOptions.publisher.
+```
+
+Example receiver wiring:
+
+```ts
+import { createPeerAuditReceiptServer } from "./peer-audit-receipt-http.js";
+
+const server = createPeerAuditReceiptServer({
+  publisherId: process.env.ASTER_RECEIPT_PUBLISHER_ID!,
+  bearerToken: process.env.ASTER_RECEIPT_TOKEN!,
+  tls: {
+    key: readFileSync(process.env.ASTER_RECEIPT_SERVER_KEY_FILE!, "utf8"),
+    cert: readFileSync(process.env.ASTER_RECEIPT_SERVER_CERT_FILE!, "utf8"),
+    ca: readFileSync(process.env.ASTER_RECEIPT_CLIENT_CA_FILE!, "utf8")
+  },
+  allowedClientFingerprints: process.env.ASTER_RECEIPT_CLIENT_FINGERPRINTS!.split(","),
+  receiptPrivateKeyPem: readFileSync(process.env.ASTER_RECEIPT_SIGNING_KEY_FILE!, "utf8"),
+  witnessStore: merkleStore,
+  database: process.env.ASTER_RECEIPT_DB_FILE!
+});
+server.listen(9443, "127.0.0.1");
+```
+
+Keep the receipt signing key, TLS keys, witness private keys and bearer token outside the repository and protect them with a secret manager or HSM-backed deployment. Back up the receiver SQLite database consistently, including WAL state. The reference receiver is single-process and single-database; it does not provide replication, multi-region consensus, witness gossip, automated key rotation or a hosted deployment. The mTLS allowlist and bearer token are independent controls, not a substitute for network segmentation, rate limiting at the edge, operational monitoring or security review. No production service is deployed by this repository change.
