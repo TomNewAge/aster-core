@@ -1,0 +1,35 @@
+{
+  "publisherId": "receipt-operator-b",
+  "bearerTokenFile": "secrets/operator-b.token",
+  "database": "data/operator-b.sqlite",
+  "host": "0.0.0.0",
+  "port": 9443,
+  "tls": {
+    "keyFile": "secrets/operator-b-server.key",
+    "certFile": "secrets/operator-b-server.crt",
+    "caFile": "secrets/operator-b-ca.crt",
+    "allowedClientFingerprints": [
+      "REPLACE_WITH_SHA256_FINGERPRINT"
+    ]
+  },
+  "receiptSigningKeyFile": "secrets/operator-b-receipt-ed25519.key",
+  "witnessRegistry": {
+    "participantIds": ["peer-audit:deployment"],
+    "setVersion": "witness-set-2027-01",
+    "threshold": 2,
+    "witnesses": [
+      {
+        "id": "witness-a",
+        "publicKeyFile": "secrets/witness-a.pub.pem"
+      },
+      {
+        "id": "witness-b",
+        "publicKeyFile": "secrets/witness-b.pub.pem"
+      },
+      {
+        "id": "witness-c",
+        "publicKeyFile": "secrets/witness-c.pub.pem"
+      }
+    ]
+  }
+}

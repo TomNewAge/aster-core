@@ -1,0 +1,19 @@
+{
+  "name": "@aster-core/fep-typescript-consumer",
+  "version": "0.1.0-alpha.2",
+  "private": true,
+  "description": "Independent TypeScript read client for the experimental ASTER-CORE FEP 0.1 profile",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test dist/*.test.js",
+    "conformance": "npm run build && node dist/conformance-cli.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=22.16.0"
+  }
+}

@@ -1,0 +1,43 @@
+name: FEP TypeScript Consumer
+
+on:
+  push:
+    branches:
+      - test/fep-0.1-interoperability-contract
+  pull_request:
+    branches:
+      - foundation/open-source-v1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python FEP reference dependencies
+        working-directory: prototypes/fep-reference
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: prototypes/fep-typescript-consumer/package.json
+      - name: Install TypeScript consumer dependencies
+        working-directory: prototypes/fep-typescript-consumer
+        run: npm install
+      - name: Validate deployment certificate script inputs
+        run: sh deployment/peer-audit/test-rotate-mtls-certificate.sh
+      - name: Build and run unit plus Python interoperability tests
+        working-directory: prototypes/fep-typescript-consumer
+        run: npm test
