@@ -201,6 +201,28 @@ export class SqliteSyncStore {
         imported_at TEXT NOT NULL,
         PRIMARY KEY (participant_id, log_sequence)
       );
+      CREATE TABLE IF NOT EXISTS fep_trusted_merkle_heads (
+        participant_id TEXT PRIMARY KEY,
+        tree_size INTEGER NOT NULL,
+        log_head_hash TEXT NOT NULL,
+        merkle_root TEXT NOT NULL,
+        checkpoint_json TEXT NOT NULL,
+        trusted_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS fep_merkle_head_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        participant_id TEXT NOT NULL,
+        event_type TEXT NOT NULL CHECK (event_type IN ('accepted_genesis', 'accepted_extension', 'duplicate', 'rollback', 'fork', 'invalid_consistency', 'concurrent_update')),
+        observed_tree_size INTEGER NOT NULL,
+        observed_log_head_hash TEXT NOT NULL,
+        observed_merkle_root TEXT NOT NULL,
+        previous_tree_size INTEGER,
+        previous_merkle_root TEXT,
+        observed_at TEXT NOT NULL,
+        detail TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_fep_merkle_head_events_participant
+        ON fep_merkle_head_events (participant_id, id DESC);
       CREATE TABLE IF NOT EXISTS fep_recovery_policy_heads (
         participant_id TEXT PRIMARY KEY,
         active_policy_version TEXT NOT NULL,
@@ -1117,6 +1139,94 @@ export class SqliteSyncStore {
       ORDER BY record_key
     `).all(participantId) as Array<{ record_key: string }>;
     return rows.map(({ record_key }) => this.getRecord(participantId, record_key)!).filter(Boolean);
+  }
+
+
+  getTrustedMerkleHead(participantId: string): {
+    participantId: string; treeSize: number; logHeadHash: string; merkleRoot: string;
+    checkpointJson: string; trustedAt: string;
+  } | null {
+    this.assertParticipantId(participantId);
+    const row = this.database.prepare(
+      "SELECT participant_id, tree_size, log_head_hash, merkle_root, checkpoint_json, trusted_at FROM fep_trusted_merkle_heads WHERE participant_id = ?"
+    ).get(participantId) as Record<string, unknown> | undefined;
+    return row ? { participantId: String(row.participant_id), treeSize: Number(row.tree_size),
+      logHeadHash: String(row.log_head_hash), merkleRoot: String(row.merkle_root),
+      checkpointJson: String(row.checkpoint_json), trustedAt: String(row.trusted_at) } : null;
+  }
+
+  listMerkleHeadEvents(participantId: string, limit = 100): Array<{
+    id: number; eventType: string; observedTreeSize: number; observedLogHeadHash: string;
+    observedMerkleRoot: string; previousTreeSize: number | null; previousMerkleRoot: string | null;
+    observedAt: string; detail: string | null;
+  }> {
+    this.assertParticipantId(participantId);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new RangeError("limit must be between 1 and 1000");
+    const rows = this.database.prepare(
+      "SELECT id, event_type, observed_tree_size, observed_log_head_hash, observed_merkle_root, previous_tree_size, previous_merkle_root, observed_at, detail FROM fep_merkle_head_events WHERE participant_id = ? ORDER BY id DESC LIMIT ?"
+    ).all(participantId, limit) as Array<Record<string, unknown>>;
+    return rows.map(row => ({ id: Number(row.id), eventType: String(row.event_type),
+      observedTreeSize: Number(row.observed_tree_size), observedLogHeadHash: String(row.observed_log_head_hash),
+      observedMerkleRoot: String(row.observed_merkle_root),
+      previousTreeSize: row.previous_tree_size == null ? null : Number(row.previous_tree_size),
+      previousMerkleRoot: row.previous_merkle_root == null ? null : String(row.previous_merkle_root),
+      observedAt: String(row.observed_at), detail: row.detail == null ? null : String(row.detail) }));
+  }
+
+  recordMerkleHeadEvent(input: {
+    participantId: string; eventType: "rollback" | "fork" | "invalid_consistency";
+    treeSize: number; logHeadHash: string; merkleRoot: string;
+    previousTreeSize: number | null; previousMerkleRoot: string | null; observedAt: string; detail?: string;
+  }): void {
+    this.assertParticipantId(input.participantId);
+    this.database.prepare(
+      "INSERT INTO fep_merkle_head_events (participant_id,event_type,observed_tree_size,observed_log_head_hash,observed_merkle_root,previous_tree_size,previous_merkle_root,observed_at,detail) VALUES (?,?,?,?,?,?,?,?,?)"
+    ).run(input.participantId,input.eventType,input.treeSize,input.logHeadHash,input.merkleRoot,
+      input.previousTreeSize,input.previousMerkleRoot,input.observedAt,input.detail ?? null);
+  }
+
+  acceptTrustedMerkleHead(input: {
+    participantId: string; treeSize: number; logHeadHash: string; merkleRoot: string;
+    checkpointJson: string; trustedAt: string;
+    expectedPrevious: { treeSize: number; merkleRoot: string } | null;
+  }): "accepted_genesis" | "accepted_extension" | "duplicate" | "concurrent_update" {
+    this.assertParticipantId(input.participantId);
+    this.database.exec("BEGIN IMMEDIATE");
+    try {
+      const current = this.getTrustedMerkleHead(input.participantId);
+      if (current && current.treeSize === input.treeSize && current.merkleRoot === input.merkleRoot) {
+        this.database.prepare("INSERT INTO fep_merkle_head_events (participant_id,event_type,observed_tree_size,observed_log_head_hash,observed_merkle_root,previous_tree_size,previous_merkle_root,observed_at) VALUES (?,?,?,?,?,?,?,?)")
+          .run(input.participantId,"duplicate",input.treeSize,input.logHeadHash,input.merkleRoot,current.treeSize,current.merkleRoot,input.trustedAt);
+        this.database.exec("COMMIT");
+        return "duplicate";
+      }
+      const matches = current === null ? input.expectedPrevious === null :
+        input.expectedPrevious !== null && current.treeSize === input.expectedPrevious.treeSize &&
+        current.merkleRoot === input.expectedPrevious.merkleRoot;
+      if (!matches) {
+        this.database.prepare("INSERT INTO fep_merkle_head_events (participant_id,event_type,observed_tree_size,observed_log_head_hash,observed_merkle_root,previous_tree_size,previous_merkle_root,observed_at,detail) VALUES (?,?,?,?,?,?,?,?,?)")
+          .run(input.participantId,"concurrent_update",input.treeSize,input.logHeadHash,input.merkleRoot,
+            current?.treeSize ?? null,current?.merkleRoot ?? null,input.trustedAt,"trusted head changed during verification");
+        this.database.exec("COMMIT");
+        return "concurrent_update";
+      }
+      const eventType = current ? "accepted_extension" : "accepted_genesis";
+      this.database.prepare(`
+        INSERT INTO fep_trusted_merkle_heads (participant_id,tree_size,log_head_hash,merkle_root,checkpoint_json,trusted_at)
+        VALUES (?,?,?,?,?,?)
+        ON CONFLICT(participant_id) DO UPDATE SET tree_size=excluded.tree_size,
+          log_head_hash=excluded.log_head_hash, merkle_root=excluded.merkle_root,
+          checkpoint_json=excluded.checkpoint_json, trusted_at=excluded.trusted_at
+      `).run(input.participantId,input.treeSize,input.logHeadHash,input.merkleRoot,input.checkpointJson,input.trustedAt);
+      this.database.prepare("INSERT INTO fep_merkle_head_events (participant_id,event_type,observed_tree_size,observed_log_head_hash,observed_merkle_root,previous_tree_size,previous_merkle_root,observed_at) VALUES (?,?,?,?,?,?,?,?)")
+        .run(input.participantId,eventType,input.treeSize,input.logHeadHash,input.merkleRoot,
+          current?.treeSize ?? null,current?.merkleRoot ?? null,input.trustedAt);
+      this.database.exec("COMMIT");
+      return eventType;
+    } catch (error) {
+      this.database.exec("ROLLBACK");
+      throw error;
+    }
   }
 
   close(): void {
