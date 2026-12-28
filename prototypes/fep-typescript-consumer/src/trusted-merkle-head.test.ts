@@ -2,14 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { SqliteSyncStore } from "./sqlite-store.js";
-import { createSignedMerkleCheckpoint } from "./merkle-checkpoint.js";
+import { createSignedMerkleCheckpoint, signMerkleCheckpoint } from "./merkle-checkpoint.js";
 import { createMerkleConsistencyProof, merkleRoot } from "./merkle-transparency.js";
 import { observeTrustedMerkleCheckpoint } from "./trusted-merkle-head.js";
 
 const pem=(key:ReturnType<typeof generateKeyPairSync>["publicKey"])=>key.export({type:"spki",format:"pem"}).toString();
 const digest=(s:string)=>createHash("sha256").update(s).digest("hex");
 function append(store:SqliteSyncStore,participant:string,count:number,previous="0".repeat(64)) {
-  for(let sequence=1;sequence<=count;sequence++){
+  const start=store.listPolicyTransparencyLog(participant).length+1;\n  for(let offset=0;offset<count;offset++){\n    const sequence=start+offset;
     const occurredAt=new Date(Date.UTC(2026,11,29,0,0,sequence)).toISOString(),subjectSha256=digest(participant+"-"+sequence);
     const eventType=sequence===1?"policy_bootstrap":"policy_transition";
     const canonical=JSON.stringify({participant_id:participant,sequence,event_type:eventType,subject_sha256:subjectSha256,
