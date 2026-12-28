@@ -257,3 +257,40 @@ discover keys from participant metadata, establish legal identity, authenticate
 an organization, define a canonical signed-record representation, or provide
 key-rotation proofs. A valid signature proves only that the supplied payload
 was signed by the private key corresponding to the registered public key.
+
+
+### Experimental participant identity statement
+
+The `identity.ts` module defines a minimal, time-bounded key-binding
+statement with a participant ID, key ID, issue time and expiry time. It is
+separate from normative FEP 0.1 and is verified against the local,
+operator-provisioned Ed25519 key registry.
+
+The alpha serializer emits the six fields in a fixed order and signs the
+exact UTF-8 bytes of that JSON string. This is a package-local deterministic
+encoding only; it is not RFC 8785/JCS and must not be treated as a
+protocol-wide canonical JSON format. Unknown or missing fields and
+non-canonical timestamps are rejected. Statements are valid from
+`issued_at` inclusive until `expires_at` exclusive.
+
+Example:
+
+```ts
+import {
+  signParticipantIdentityStatement,
+  verifyParticipantIdentityStatement
+} from "./identity.js";
+
+const signature = signParticipantIdentityStatement(statement, privateKey);
+const result = verifyParticipantIdentityStatement(store, statement, signature);
+```
+
+Private keys remain with the signer and are never stored by this module.
+Verification distinguishes malformed statements, time-window failures,
+unknown/revoked keys and invalid signatures. A valid result proves only
+possession of the private key corresponding to a locally registered public
+key for the stated participant ID. It does not establish legal identity,
+organizational authority, domain ownership, or trustworthiness, and it does
+not attest to any FEP record. Key provisioning and revocation remain
+operator-controlled. This format is experimental and may change before any
+interoperability commitment.
