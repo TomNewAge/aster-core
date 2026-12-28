@@ -70,6 +70,15 @@ test("serves local health, participant and federation diagnostic endpoints", asy
     assert.equal(eventBody.schema, "aster-fep-applied-event-history");
     assert.equal(eventBody.events.length, 0);
 
+    const provenance = await fetch(`${base}/provenance?participantId=https%3A%2F%2Flocal-participant.example`);
+    assert.equal(provenance.status, 200);
+    const provenanceBody = await provenance.json() as { schema: string; verification: { checked: number; mismatches: number } };
+    assert.equal(provenanceBody.schema, "aster-fep-provenance-verification");
+    assert.equal(provenanceBody.verification.checked, 0);
+    assert.equal(provenanceBody.verification.mismatches, 0);
+    const missingProvenanceId = await fetch(`${base}/provenance`);
+    assert.equal(missingProvenanceId.status, 400);
+
     const audit = await fetch(`${base}/audit?participantId=https%3A%2F%2Flocal-participant.example`);
     assert.equal(audit.status, 200);
     const auditBody = await audit.json() as { schema: string; audit: { findings: string[]; journalEvents: number } };
