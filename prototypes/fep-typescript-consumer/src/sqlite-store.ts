@@ -14,6 +14,15 @@ export interface ParticipantHealth {
   lastEventsProcessed: number;
 }
 
+export interface SyncRunHistory {
+  participantId: string;
+  outcome: "success" | "error";
+  startedAt: string;
+  finishedAt: string;
+  eventsProcessed: number;
+  error: string | null;
+}
+
 export interface StoredRecord {
   participantId: string;
   key: string;
@@ -62,6 +71,17 @@ export class SqliteSyncStore {
         last_error TEXT,
         last_events_processed INTEGER NOT NULL DEFAULT 0
       );
+      CREATE TABLE IF NOT EXISTS fep_sync_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        participant_id TEXT NOT NULL,
+        outcome TEXT NOT NULL CHECK (outcome IN ('success', 'error')),
+        started_at TEXT NOT NULL,
+        finished_at TEXT NOT NULL,
+        events_processed INTEGER NOT NULL DEFAULT 0,
+        error TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_fep_sync_history_participant_time
+        ON fep_sync_history (participant_id, finished_at DESC);
       CREATE TABLE IF NOT EXISTS fep_sync_checkpoints (
         participant_id TEXT PRIMARY KEY,
         checkpoint TEXT NOT NULL,
@@ -143,6 +163,32 @@ export class SqliteSyncStore {
         next_retry_at = excluded.next_retry_at, last_error = excluded.last_error
     `).run(participantId, at, failures, nextRetryAt, error);
     return this.getHealth(participantId);
+  }
+
+  appendSyncRun(run: SyncRunHistory): void {
+    this.assertParticipantId(run.participantId);
+    this.database.prepare(`
+      INSERT INTO fep_sync_history
+        (participant_id, outcome, started_at, finished_at, events_processed, error)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(run.participantId, run.outcome, run.startedAt, run.finishedAt, run.eventsProcessed, run.error);
+  }
+
+  listSyncHistory(participantId: string, limit = 100): SyncRunHistory[] {
+    this.assertParticipantId(participantId);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+      throw new RangeError("history limit must be between 1 and 1000");
+    }
+    const rows = this.database.prepare(`
+      SELECT participant_id, outcome, started_at, finished_at, events_processed, error
+      FROM fep_sync_history WHERE participant_id = ?
+      ORDER BY id DESC LIMIT ?
+    `).all(participantId, limit) as Array<Record<string, unknown>>;
+    return rows.map((row) => ({
+      participantId: String(row.participant_id), outcome: row.outcome as "success" | "error",
+      startedAt: String(row.started_at), finishedAt: String(row.finished_at),
+      eventsProcessed: Number(row.events_processed), error: row.error == null ? null : String(row.error)
+    }));
   }
 
   /** Return a SyncTarget scoped to one participant origin/identity. */
