@@ -949,7 +949,9 @@ const address = await listenPeerGovernanceServer(server, { host: "127.0.0.1", po
 console.log(`Peer console: http://${address.host}:${address.port}/peer-governance`);
 ```
 
-The token must come from a secret manager or protected process environment; do not commit it, put it in a URL, or embed it in static HTML. The console asks the operator to enter it and keeps it in page memory only. Use HTTPS and a secure access gateway before exposing the service beyond loopback.
+The operator token must come from a secret manager or protected process environment; do not commit it, put it in a URL, or embed it in static HTML. An optional administrator token is configured separately. The console asks the operator to enter the token and keeps it in page memory only. Use HTTPS and a secure access gateway before exposing the service beyond loopback.
+
+Configure distinct principals with `operatorId`, `adminToken`, `adminId`, or the explicit `credentials` list. Operators may inspect governance data and replay dead letters; administrators inherit those permissions and may rotate a configured operator's token. Rotation is an authenticated POST to `/peer-governance/api/tokens/rotate` with exactly `{"operatorId":"alice"}`. The replacement is generated server-side, returned once, and immediately invalidates all active tokens for that operator identity. Store the returned secret securely before closing the response. Dead-letter replay and token-rotation audit entries include the authenticated operator ID and role (and token ID for replay).
 
 Authenticated routes require `Authorization: Bearer <operator-token>`:
 
@@ -960,18 +962,18 @@ Authenticated routes require `Authorization: Bearer <operator-token>`:
 | GET | `/peer-governance/api/incidents?peerId=...` | Incident history |
 | GET | `/peer-governance/api/audit?peerId=...&limit=100` | Audited reliability and operator decisions |
 | GET | `/peer-governance/api/dead-letters?peerId=...` | Dead-letter queue |
-| POST | `/peer-governance/api/dead-letters/retry` | Manually requeue one dead letter |
+| POST | `/peer-governance/api/dead-letters/retry` | Manually requeue one dead letter (operator or administrator) |\n| POST | `/peer-governance/api/tokens/rotate` | Administrator-only token rotation for a configured operator identity |
 | GET | `/peer-governance` | Browser operator console |
 
 The retry endpoint accepts exactly `{"peerId":"...","messageId":"..."}` as JSON. It rejects unauthenticated calls, weak server tokens, non-JSON bodies, extra fields, oversized bodies and invalid identifiers. Replay is a state transition, not direct delivery: the item returns to pending and is processed through the existing retry and circuit-breaker path. Each accepted replay creates a durable audit record.
 
 Security properties and boundaries:
 
-- The API compares bearer tokens using constant-time comparison after checking equal byte length. It returns no governance data before authentication. The console HTML itself is public but contains no data or secret.
+- Bearer credentials are SHA-256 digested and compared in constant time. The API returns no governance data before authentication. The console HTML itself is public but contains no data or secret. Role checks are enforced server-side; an operator cannot call the token-rotation route.
 - The server binds to loopback by default. Keep it on loopback unless a separately secured reverse proxy, TLS termination, network policy and operator identity/access controls are in place.
 - Responses disable caching and set `nosniff`, `no-referrer` and anti-framing headers. The console uses DOM text nodes for returned data rather than injecting peer-controlled strings as HTML.
-- Request bodies are bounded (4 KiB default, configurable up to 64 KiB); audit limits are bounded to 1,000 entries. The API does not provide user accounts, token rotation, role separation, remote identity federation, per-operator attribution, rate limiting, or distributed authorization.
-- A bearer token is a shared secret: anyone holding it has operator access, including the ability to requeue dead letters. Protect it as a credential, rotate it out of band and keep access logs outside this service.
-- The console is a lightweight operational view, not a production-grade SIEM or multi-tenant control plane. Health remains based on local queue/audit observations, the SQLite audit log is not externally tamper-proof, and circuit-breaker state remains process-local.
+- Request bodies are bounded (4 KiB default, configurable up to 64 KiB); audit limits are bounded to 1,000 entries. A fixed-window in-memory limiter is applied per remote address and authenticated token (60 requests/minute by default; configurable). Unauthenticated requests are also throttled by remote address. Rate-limit state is bounded and returns HTTP 429 with Retry-After.
+- A bearer token is a shared secret: anyone holding it has the permissions of its configured principal. Protect it as a credential. Rotation revokes all active tokens for the target identity, but the registry is process-local: rotations and credentials revert to startup configuration after restart, so provision replacement startup secrets through the deployment secret manager. Rotation does not yet support expiry, refresh tokens, self-service operator enrollment, or multi-factor authentication.
+- The console is a lightweight operational view, not a production-grade SIEM or multi-tenant control plane. Identity is a configured local operator ID, not an externally verified human or federated identity. Attribution is recorded in the same SQLite audit database and is not tamper-proof against database administrators. The limiter is per-process, not shared across replicas, and can be bypassed by changing source addresses or restarting the process. Health remains based on local queue/audit observations, and circuit-breaker state remains process-local.
 
-The HTTP tests cover missing and incorrect credentials, authenticated read routes, manual replay and audit evidence, content-type and body validation, query bounds, console response headers and weak-token rejection.
+The HTTP/security tests additionally cover operator/admin separation, administrator token rotation and old-token revocation, per-operator action attribution, fixed-window throttling, Retry-After, weak/duplicate credentials, and bounded limiter configuration. The service remains an alpha, single-process local control plane: use a hardened identity-aware gateway, TLS, centralized secret management, network controls and external audit export before any production or multi-replica deployment.
