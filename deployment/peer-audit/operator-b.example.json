@@ -7,7 +7,7 @@
   "tls": {
     "keyFile": "secrets/operator-b-server.key",
     "certFile": "secrets/operator-b-server.crt",
-    "caFile": "secrets/operator-ca.crt",
+    "caFile": "secrets/operator-b-ca.crt",
     "allowedClientFingerprints": [
       "REPLACE_WITH_SHA256_FINGERPRINT"
     ]
