@@ -1,0 +1,112 @@
+{
+  "suite": "ASTER-CORE FEP 0.1 shared test vectors",
+  "version": "0.1.0",
+  "records": [
+    {
+      "case_id": "valid-initiative-minimal",
+      "description": "Minimum valid initiative record.",
+      "record": {
+        "schema_version": "0.1",
+        "id": "https://vectors.example/records/initiative/1",
+        "type": "initiative",
+        "publisher": {
+          "id": "https://vectors.example/org",
+          "name": "Vector Organisation"
+        },
+        "title": "Community learning initiative",
+        "summary": "A synthetic initiative for interoperability testing.",
+        "language": "en",
+        "status": "active",
+        "visibility": "public",
+        "created_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-01T10:00:00Z",
+        "revision": 1,
+        "details": {
+          "focus_areas": [
+            "education"
+          ],
+          "goals": [
+            "Share practical knowledge"
+          ],
+          "delivery_mode": "hybrid"
+        }
+      }
+    },
+    {
+      "case_id": "valid-need-minimal",
+      "description": "Minimum valid need record.",
+      "record": {
+        "schema_version": "0.1",
+        "id": "https://vectors.example/records/need/1",
+        "type": "need",
+        "publisher": {
+          "id": "https://vectors.example/org",
+          "name": "Vector Organisation"
+        },
+        "title": "Volunteer translation support",
+        "summary": "A synthetic need for language support.",
+        "language": "en",
+        "status": "active",
+        "visibility": "public",
+        "created_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-01T10:00:00Z",
+        "revision": 1,
+        "details": {
+          "category": "skills",
+          "priority": "normal",
+          "fulfillment_mode": "volunteer"
+        }
+      }
+    },
+    {
+      "case_id": "valid-offer-minimal",
+      "description": "Minimum valid offer record.",
+      "record": {
+        "schema_version": "0.1",
+        "id": "https://vectors.example/records/offer/1",
+        "type": "offer",
+        "publisher": {
+          "id": "https://vectors.example/org",
+          "name": "Vector Organisation"
+        },
+        "title": "Workshop facilitation",
+        "summary": "A synthetic offer of facilitation skills.",
+        "language": "en",
+        "status": "active",
+        "visibility": "public",
+        "created_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-01T10:00:00Z",
+        "revision": 1,
+        "details": {
+          "category": "skills",
+          "offer_mode": "volunteer"
+        }
+      }
+    },
+    {
+      "case_id": "valid-resource-minimal",
+      "description": "Minimum valid resource record.",
+      "record": {
+        "schema_version": "0.1",
+        "id": "https://vectors.example/records/resource/1",
+        "type": "resource",
+        "publisher": {
+          "id": "https://vectors.example/org",
+          "name": "Vector Organisation"
+        },
+        "title": "Open learning guide",
+        "summary": "A synthetic open knowledge resource.",
+        "language": "en",
+        "status": "active",
+        "visibility": "public",
+        "created_at": "2026-12-01T10:00:00Z",
+        "updated_at": "2026-12-01T10:00:00Z",
+        "revision": 1,
+        "details": {
+          "resource_type": "knowledge",
+          "access_mode": "open"
+        }
+      }
+    }
+  ]
+}
