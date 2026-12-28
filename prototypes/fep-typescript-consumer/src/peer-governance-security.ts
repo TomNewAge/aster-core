@@ -156,13 +156,13 @@ export class PeerGovernanceSecurity {
     { operatorId: string; token: string; tokenId: string; expiresAt: number } {
     if (actor.role !== "administrator") throw Object.assign(new Error("forbidden"), { status: 403 });
     if (!/^[A-Za-z0-9._:@-]{1,128}$/.test(targetOperatorId)) throw new TypeError("invalid_operator_id");
-    const active = this.db.prepare(`SELECT DISTINCT role FROM fep_peer_credentials
-      WHERE operator_id=? AND revoked_at IS NULL AND expires_at>?`).all(targetOperatorId, this.now()) as Array<{role:PeerGovernanceRole}>;
-    if (!active.length) throw Object.assign(new Error("operator_not_found"), { status: 404 });
-    if (active.length !== 1) throw new Error("credential_role_invariant_violation");
     const token = randomBytes(32).toString("base64url");
     const expiresAt = this.now() + this.credentialTtlMs;
     const mutation = this.transaction(() => {
+      const active = this.db.prepare(`SELECT DISTINCT role FROM fep_peer_credentials
+        WHERE operator_id=? AND revoked_at IS NULL AND expires_at>?`).all(targetOperatorId, this.now()) as Array<{role:PeerGovernanceRole}>;
+      if (!active.length) throw Object.assign(new Error("operator_not_found"), { status: 404 });
+      if (active.length !== 1) throw new Error("credential_role_invariant_violation");
       this.db.prepare("UPDATE fep_peer_credentials SET revoked_at=? WHERE operator_id=? AND revoked_at IS NULL")
         .run(this.now(), targetOperatorId);
       const created = this.insertCredential({ operatorId: targetOperatorId, role: active[0].role, token }, expiresAt);
