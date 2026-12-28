@@ -479,10 +479,10 @@ state, not a distributed governance consensus system.
 
 ### Recovery policy activation and governance (experimental)
 
-The store maintains a participant-scoped active recovery-policy head. The
-first policy created for a participant becomes the initial active policy;
-subsequent policy versions are stored as immutable candidates and do not
-become active merely because they were created.
+The store maintains a participant-scoped active recovery-policy head.
+Policy versions are immutable candidates: creating a version does not activate
+it. The initial head requires a threshold-signed bootstrap; later changes
+require a threshold-approved transition.
 
 A policy transition statement binds the participant, current and target
 versions, a digest of the target threshold and sorted authority/key set, and
