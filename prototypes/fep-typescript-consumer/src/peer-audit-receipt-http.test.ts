@@ -51,6 +51,21 @@ function getJson(url: string, ca: string, cert: string, key: string, token: stri
     req.on("error", reject); req.end();
   });
 }
+function postRaw(url: string, ca: string, cert: string, key: string, token: string, body: string): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest(url, { method: "POST", ca, cert, key,
+      headers: { authorization: "Bearer " + token, "content-type": "application/json",
+        "content-length": String(Buffer.byteLength(body)) } }, response => {
+      const chunks: Buffer[] = [];
+      response.on("data", chunk => chunks.push(Buffer.from(chunk)));
+      response.on("end", () => {
+        try { resolve({ status: response.statusCode, body: JSON.parse(Buffer.concat(chunks).toString("utf8")) }); }
+        catch (error) { reject(error); }
+      });
+    });
+    req.on("error", reject); req.end(body);
+  });
+}
 function payloadOnly(bundle: PeerAuditPublishedBundle): PeerAuditPublicationPayload {
   return { schema: bundle.schema, participant_id: bundle.participant_id, checkpoint: bundle.checkpoint,
     consistency_proof: bundle.consistency_proof, inclusion_proofs: bundle.inclusion_proofs };
@@ -66,7 +81,7 @@ test("mTLS receipt service persists, signs, deduplicates and rejects replay/spli
   let server = createPeerAuditReceiptServer({ publisherId, bearerToken: token,
     tls: { key: keys.serverKey, cert: keys.serverCert, ca: keys.ca },
     allowedClientFingerprints: [keys.clientFingerprint], receiptPrivateKeyPem: receiptKeys.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
-    witnessStore: merkle, database: join(dir, "receipts.sqlite") });
+    witnessStore: merkle, database: join(dir, "receipts.sqlite"), maxBodyBytes: 4096 });
   const listen = async () => {
     await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
     return (server.address() as AddressInfo).port;
@@ -74,6 +89,10 @@ test("mTLS receipt service persists, signs, deduplicates and rejects replay/spli
   const port = await listen();
   const publisher = new HttpPeerAuditExternalPublisher({ baseUrl: `https://127.0.0.1:${port}`, publisherId,
     bearerToken: token, ca: keys.ca, cert: keys.clientCert, key: keys.clientKey, timeoutMs: 1500, maxAttempts: 2, retryBaseMs: 10 });
+  const oversized = await postRaw(`https://127.0.0.1:${port}/v1/publications`, keys.ca, keys.clientCert, keys.clientKey,
+    token, JSON.stringify({ oversized: "x".repeat(8192) }));
+  assert.equal(oversized.status, 413);
+
   const service = new PeerAuditTransparencyService(source, merkle, { peerId: "peer:http", witnessSetVersion: "witness-v1",
     witnesses: [{ witness_id: "witness-1", private_key: witness.privateKey }], publisherId,
     publisherPublicKeyPem: pem(receiptKeys.publicKey), publisher });
@@ -103,6 +122,11 @@ test("mTLS receipt service persists, signs, deduplicates and rejects replay/spli
     await assert.rejects(() => publisher.publish(splitView), /publisher rejected request/);
     const splitAlerts = await getJson(`https://127.0.0.1:${port}/v1/alerts?limit=10`, keys.ca, keys.clientCert, keys.clientKey, token);
     assert.equal(splitAlerts.body.alerts[0].event_type, "split_view");
+
+    const duplicateSequence = structuredClone(payloadOnly(second));
+    duplicateSequence.inclusion_proofs[1].audit_sequence = duplicateSequence.inclusion_proofs[0].audit_sequence;
+    await assert.rejects(() => publisher.publish(duplicateSequence), /publisher rejected request/);
+    assert.equal((await publisher.fetchLatest(participant))?.checkpoint.statement.tree_size, 2);
 
     const forged = structuredClone(second);
     forged.receipt.signature = "Zm9yZ2Vk";
