@@ -85,6 +85,11 @@ test("serves local health, participant and federation diagnostic endpoints", asy
     assert.equal(auditHistory.status, 200);
     const auditHistoryBody = await auditHistory.json() as { audits: unknown[] };
     assert.equal(auditHistoryBody.audits.length, 1);
+    const auditDiff = await fetch(`${base}/audit/diff?participantId=https%3A%2F%2Flocal-participant.example`);
+    assert.equal(auditDiff.status, 200);
+    const auditDiffBody = await auditDiff.json() as { schema: string; diff: { status: string } };
+    assert.equal(auditDiffBody.schema, "aster-fep-integrity-audit-diff");
+    assert.equal(auditDiffBody.diff.status, "insufficient_history");
     const missingAuditId = await fetch(`${base}/audit`);
     assert.equal(missingAuditId.status, 400);
 
