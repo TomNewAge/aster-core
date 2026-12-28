@@ -53,6 +53,13 @@ test("bootstrap and transition require both authority and independent witness qu
   const transitionWitnesses=witnessProof(participant,"wset2","policy_transition",transitionDigest,ts.keys,ts.ids,"2026-12-29T00:00:00.000Z");
   assert.equal(applyRecoveryPolicyTransition(store,transition,transitionWitnesses,new Date("2026-12-29T01:00:00.000Z")).applied,true);
   assert.equal(store.getActiveRecoveryPolicyVersion(participant),"v2");
+  const transparency=store.listPolicyTransparencyLog(participant);
+  assert.equal(transparency.length,2);
+  assert.deepEqual(store.verifyPolicyTransparencyLog(participant),{valid:true,entries:2,reason:"valid"});
+  assert.equal(transparency[1].previousHash,transparency[0].entryHash);
+  store.database.prepare("UPDATE fep_policy_transparency_log SET occurred_at=? WHERE participant_id=? AND sequence=1")
+    .run("2026-12-29T02:00:00.000Z",participant);
+  assert.deepEqual(store.verifyPolicyTransparencyLog(participant),{valid:false,entries:2,reason:"entry_hash_mismatch"});
   assert.throws(()=>applyRecoveryPolicyTransition(store,transition,transitionWitnesses,new Date("2026-12-29T01:00:00.000Z")),/stale_policy_head/);
   store.close();
 });
