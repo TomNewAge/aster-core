@@ -164,7 +164,7 @@ export class PeerReliabilityStore {
       SUM(CASE WHEN state='dead' THEN 1 ELSE 0 END) dead,
       COALESCE(SUM(attempts),0) attempts,
       MAX(CASE WHEN state='delivered' THEN updated_at END) last_success_at,
-      MAX(CASE WHEN state='dead' THEN updated_at END) last_failure_at
+      MAX(CASE WHEN last_error IS NOT NULL THEN updated_at END) last_failure_at
       FROM fep_peer_outbox WHERE peer_id=?`).get(peerId) as any;
     return {peerId,pending:Number(r.pending??0),inFlight:Number(r.in_flight??0),delivered:Number(r.delivered??0),
       dead:Number(r.dead??0),attempts:Number(r.attempts??0),lastSuccessAt:r.last_success_at===null?null:Number(r.last_success_at),
@@ -204,9 +204,11 @@ export class PeerReliability {
     }catch(error){
       const at=this.now(),message=error instanceof Error?error.message:String(error);
       const retryable=!(error&&typeof error==="object"&&"retryable" in error&&(error as {retryable?:boolean}).retryable===false);
-      const state=this.store.scheduleFailure(claimed,workerId,message,at+calculatePeerRetryDelay(claimed.attempts,this.policy,this.random),at,this.maxAttempts,retryable);
-      this.circuit.recordFailure(claimed.peerId,at);
-      return state==="pending"?{status:"retry_scheduled",item:claimed,retryAt:at+calculatePeerRetryDelay(claimed.attempts,this.policy,()=>0.5),error:message}:
+      const retryAt=at+calculatePeerRetryDelay(claimed.attempts,this.policy,this.random);
+      const state=this.store.scheduleFailure(claimed,workerId,message,retryAt,at,this.maxAttempts,retryable);
+      if(retryable)this.circuit.recordFailure(claimed.peerId,at);
+      else this.circuit.recordSuccess(claimed.peerId);
+      return state==="pending"?{status:"retry_scheduled",item:claimed,retryAt,error:message}:
         {status:"dead",item:claimed,error:message};
     }
   }
