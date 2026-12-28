@@ -67,6 +67,23 @@ export class SyncCoordinator {
     return this.store.listAppliedEvents(participantId, limit);
   }
 
+
+  registerParticipantKey(participantId: string, keyId: string, publicKeyPem: string, createdAt?: string) {
+    return this.store.registerParticipantKey(participantId, keyId, publicKeyPem, createdAt);
+  }
+
+  revokeParticipantKey(participantId: string, keyId: string, revokedAt?: string) {
+    return this.store.revokeParticipantKey(participantId, keyId, revokedAt);
+  }
+
+  listParticipantKeys(participantId: string) {
+    return this.store.listParticipantKeys(participantId);
+  }
+
+  verifyParticipantSignature(participantId: string, keyId: string, payload: string, signatureBase64Url: string) {
+    return this.store.verifyParticipantSignature(participantId, keyId, payload, signatureBase64Url);
+  }
+
   verifyProjectionProvenance(participantId: string) {
     return this.store.verifyProjectionProvenance(participantId);
   }
