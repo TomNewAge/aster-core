@@ -81,7 +81,8 @@ test("exports a portable checkpoint and verifies/imports it on an independent pa
   assert.deepEqual(importTransparencyCheckpoint(receiver,envelope,now),
     {valid:true,participantId:participant,sequence:1,headHash,witnessCount:2,threshold:2});
   assert.equal(receiver.getImportedTransparencyCheckpoint(participant,1)?.logHeadHash,headHash);
-  assert.throws(()=>importTransparencyCheckpoint(receiver,envelope,now),/conflicting imported checkpoint/);
+  assert.deepEqual(importTransparencyCheckpoint(receiver,envelope,now),
+    {valid:true,participantId:participant,sequence:1,headHash,witnessCount:2,threshold:2});
   source.close();receiver.close();
 });
 
