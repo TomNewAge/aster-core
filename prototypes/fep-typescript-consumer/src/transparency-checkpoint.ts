@@ -108,6 +108,9 @@ export interface ImportedCheckpointStore {
   getPolicyWitnessSet(participantId:string,version:string):{threshold:number;witnesses:Array<{witness_id:string;public_key_pem:string}>}|null;
   saveImportedTransparencyCheckpoint(participantId:string,logSequence:number,logHeadHash:string,envelopeJson:string,
     importedAt?:string):{saved:boolean};
+  getImportedTransparencyCheckpoint(participantId:string,logSequence:number):{
+    participantId:string;logSequence:number;logHeadHash:string;envelopeJson:string;importedAt:string
+  }|null;
 }
 export interface TrustedTransparencyHead {sequence:number;entryHash:string}
 export type ExchangeVerification=
@@ -182,4 +185,17 @@ export function importTransparencyCheckpoint(store:ImportedCheckpointStore,envel
   const serialized=JSON.stringify(envelope);
   store.saveImportedTransparencyCheckpoint(result.participantId,result.sequence,result.headHash,serialized,now.toISOString());
   return result;
+}
+
+export function verifyImportedTransparencyCheckpoint(store:ImportedCheckpointStore,participantId:string,sequence:number,
+  now=new Date(),trustedHead?:TrustedTransparencyHead):ExchangeVerification {
+  const saved=store.getImportedTransparencyCheckpoint(participantId,sequence);
+  if(!saved)return {valid:false,reason:"invalid_envelope"};
+  try {
+    const envelope=JSON.parse(saved.envelopeJson) as ExportedTransparencyCheckpoint;
+    if(envelope.checkpoint.statement.participant_id!==participantId||
+      envelope.checkpoint.statement.log_sequence!==sequence||envelope.checkpoint.statement.log_head_hash!==saved.logHeadHash)
+      return {valid:false,reason:"invalid_envelope"};
+    return verifyExportedTransparencyCheckpoint(store,envelope,now,trustedHead);
+  }catch{return {valid:false,reason:"invalid_envelope"};}
 }
