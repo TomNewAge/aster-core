@@ -139,6 +139,7 @@ test("peer endpoint handles concurrent duplicate delivery idempotently and rejec
   assert.equal(reused.status,409);
   assert.equal((await reused.json() as {error:string}).error,"replayed_nonce");
  }finally{
+  server.closeAllConnections();
   await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));
   replay.close();rmSync(dir,{recursive:true,force:true});
  }
@@ -156,5 +157,5 @@ test("peer client reports interrupted network connections without accepting a re
    checkpoint:{statement:{participant_id:"peer:A"}} as never,consistency_proof:null
   },{participantId:"peer:A",keyId:"key-A",privateKey:key.privateKey,expectedPeerId:"peer:B",
    verifyPeerResponse:()=>true}));
- }finally{await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
+ }finally{server.closeAllConnections();await new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));}
 });
