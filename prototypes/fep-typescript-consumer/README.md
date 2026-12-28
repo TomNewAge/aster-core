@@ -498,3 +498,22 @@ replay idempotent. This is a local SQLite concurrency and audit mechanism,
 not distributed consensus. The initial policy bootstrap remains an operator
 action; this alpha does not yet provide signed bootstrap, external witnesses,
 policy-head replication, or a protocol-wide canonical encoding standard.
+
+
+### Signed recovery policy bootstrap (experimental)
+
+Creating a recovery policy version no longer activates it. The initial
+active-policy head must be initialized explicitly with a bootstrap statement
+signed by the threshold of authorities contained in that candidate policy.
+The statement binds the participant, policy version, policy snapshot digest,
+issue time and expiry. Verification rejects a missing policy, an already
+initialized head, expired or not-yet-valid evidence, a changed policy snapshot,
+and insufficient or invalid Ed25519 approvals.
+
+The bootstrap is applied transactionally: the policy head and its genesis
+transition record are written together. This removes silent first-policy
+activation through ordinary policy creation. It does not remove the need for
+a trusted out-of-band genesis ceremony: the initial authority keys and
+participant-to-key association must still be established securely. Independent
+external witnesses, distributed policy-head proofs and globally trusted time
+remain future work.
