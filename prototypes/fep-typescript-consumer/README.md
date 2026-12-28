@@ -636,3 +636,49 @@ trusted timestamps, inclusion/consistency proofs, or protect against a
 compromised witness quorum. The local database can still be rewritten; an
 external copy is needed to detect whole-database rollback or replacement.
 The checkpoint is experimental and is not a normative FEP 0.1 feature.
+
+### Cross-participant checkpoint exchange (experimental)
+
+Signed checkpoints can now be exported as portable JSON envelopes and
+verified/imported by another ASTER-CORE node.
+
+The envelope contains:
+- the signed checkpoint statement and complete witness attestation;
+- the participant's transparency-log entries from sequence 1 through the
+  checkpoint sequence, allowing the receiver to independently recompute the
+  hash chain and confirm the exact checkpoint head.
+
+The exchange API in `src/transparency-checkpoint.ts` is:
+
+- `exportTransparencyCheckpoint(source, participantId, sequence)` exports a
+  previously persisted checkpoint with its complete log prefix.
+- `verifyExportedTransparencyCheckpoint(receiver, envelope, now, trustedHead?)`
+  validates the envelope, recomputes every log-entry hash, checks the checkpoint
+  sequence/head, and verifies the Ed25519 witness quorum against the receiver's
+  locally pinned witness-set snapshot.
+- `importTransparencyCheckpoint(receiver, envelope, now, trustedHead?)`
+  performs the same checks before persisting the remote evidence.
+- `getImportedTransparencyCheckpoint(participantId, sequence)` retrieves the
+  stored imported envelope from SQLite.
+
+The receiver does not need the source participant's local SQLite log. It does
+need an independently provisioned witness-set snapshot containing the exact
+public keys and threshold referenced by the signed attestation. The local
+witness registry is therefore a trust anchor: do not populate it solely from
+the untrusted envelope being verified.
+
+A receiver may supply a previously trusted `{ sequence, entryHash }` head.
+Verification rejects a checkpoint older than that head, a different hash at
+the same sequence, or a longer proof whose entry at the trusted sequence does
+not match. This provides a basic rollback/fork check relative to the receiver's
+stored trusted head. The caller remains responsible for securely persisting
+and advancing that trusted head after successful verification; the prototype
+does not silently replace it.
+
+Imports are idempotent for identical envelopes. Different evidence for the
+same participant and sequence is rejected rather than overwritten. The full
+log prefix is included, so envelope size grows linearly with log length; this
+alpha exchange format is intended for small prototype logs, not large-scale
+log distribution. It does not yet implement Merkle inclusion/consistency
+proofs, network transport, witness discovery, certificate-based key
+distribution, or a globally agreed fork-resolution protocol.
