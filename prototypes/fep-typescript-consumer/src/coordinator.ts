@@ -79,6 +79,10 @@ export class SyncCoordinator {
     return this.store.listIntegrityAudits(participantId, limit);
   }
 
+  diffIntegrityAudits(participantId: string) {
+    return this.store.diffIntegrityAudits(participantId);
+  }
+
   getSyncMetrics(since?: string) {
     return this.store.getSyncMetrics(since);
   }
