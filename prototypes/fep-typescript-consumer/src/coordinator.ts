@@ -67,6 +67,10 @@ export class SyncCoordinator {
     return this.store.listAppliedEvents(participantId, limit);
   }
 
+  verifyProjectionProvenance(participantId: string) {
+    return this.store.verifyProjectionProvenance(participantId);
+  }
+
   auditParticipant(participantId: string) {
     return this.store.auditParticipant(participantId);
   }
