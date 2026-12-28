@@ -76,6 +76,15 @@ test("serves local health, participant and federation diagnostic endpoints", asy
     assert.equal(auditBody.schema, "aster-fep-integrity-audit");
     assert.equal(auditBody.audit.journalEvents, 0);
     assert.deepEqual(auditBody.audit.findings, []);
+    const auditRun = await fetch(`${base}/audit/run?participantId=https%3A%2F%2Flocal-participant.example`, { method: "POST" });
+    assert.equal(auditRun.status, 201);
+    const snapshot = await auditRun.json() as { id: number; report: { findings: string[] } };
+    assert.equal(snapshot.id, 1);
+    assert.deepEqual(snapshot.report.findings, []);
+    const auditHistory = await fetch(`${base}/audit/history?participantId=https%3A%2F%2Flocal-participant.example`);
+    assert.equal(auditHistory.status, 200);
+    const auditHistoryBody = await auditHistory.json() as { audits: unknown[] };
+    assert.equal(auditHistoryBody.audits.length, 1);
     const missingAuditId = await fetch(`${base}/audit`);
     assert.equal(missingAuditId.status, 400);
 
