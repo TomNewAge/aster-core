@@ -75,9 +75,8 @@ export class PeerGovernanceSecurity {
     if (!active.length) throw Object.assign(new Error("operator_not_found"), { status: 404 });
     const token = randomBytes(32).toString("base64url");
     const role = active.some(c => c.role === "administrator") ? "administrator" : "operator";
-    const replacement = this.add({ operatorId: targetOperatorId, role, token });
     for (const c of active) this.credentials.delete(c.tokenId);
-    if (!replacement.active) throw new Error("replacement credential activation failed");
+    this.add({ operatorId: targetOperatorId, role, token });
     return { operatorId: targetOperatorId, token };
   }
   limit(key: string): RateLimitDecision {
