@@ -204,3 +204,11 @@ older change sequence, and flags a journal with no stored checkpoint. It does
 not decode opaque checkpoints, prove remote feed completeness, or claim
 cryptographic integrity. A projection newer than a journal event is expected
 when later changes have already been applied.
+
+
+Audit snapshots are persisted only through the explicit operator action
+`POST /audit/run?participantId=...`. The read-only
+`GET /audit/history?participantId=...&limit=50` endpoint returns recent
+versioned snapshots for comparison by an external tool. The current alpha
+stores immutable report JSON snapshots; it does not calculate a score or
+automatically infer severity from findings.
