@@ -23,7 +23,7 @@ async function fixture(t: test.TestContext) {
 
 test("peer governance API rejects missing, wrong and malformed bearer credentials", async t => {
   const f = await fixture(t);
-  for (const headers of [{}, { Authorization: "Bearer wrong-token" }, { Authorization: "Basic " + TOKEN }]) {
+  for (const headers of ([{}, { Authorization: "Bearer wrong-token" }, { Authorization: "Basic " + TOKEN }] as HeadersInit[])) {
     const r = await f.call("/peer-governance/api/summary", { headers });
     assert.equal(r.status, 401);
     assert.deepEqual(await r.json(), { error: "unauthorized" });
