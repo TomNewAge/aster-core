@@ -333,3 +333,23 @@ supports integrity and key-possession verification for this exact local
 serialization. It does not prove that the record's claims are true, establish
 legal identity or organizational authority, or make the envelope normative
 FEP 0.1. The format is experimental and may change.
+
+
+### FEP Trust & Verification Profile (experimental)
+
+The `trust-profile.ts` module summarizes the results of identity-statement
+and signed-record verification. It reports one of four technical states:
+
+- `unverified`: no supplied verification has succeeded or failed.
+- `identity_key_possession_verified`: the identity statement's signature
+  and validity window were verified against a locally registered key.
+- `record_signature_and_integrity_verified`: the record envelope signature,
+  record binding and content digest were verified.
+- `verification_failed`: at least one supplied verification failed.
+
+This is deliberately not a trust score. A cryptographically valid signature
+does not establish that a participant is honest, that its claims are true,
+that an organization has legal authority, or that a record is safe or
+beneficial. The report carries these limitations explicitly. A future
+federation policy may combine additional independently governed evidence,
+but such policy must remain distinct from cryptographic verification.
