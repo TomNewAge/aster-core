@@ -1,4 +1,7 @@
 import test from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { PeerReliability, PeerReliabilityStore } from "./peer-reliability.js";
 import { PeerGovernance } from "./peer-observability.js";
@@ -189,8 +192,10 @@ test("console exposes administrator rotation controls but keeps them hidden for 
 
 
 test("credential rotation and revocation API survive server restart on the same SQLite store", async t => {
-  const store = new PeerReliabilityStore();
-  const governance = new PeerGovernance(store);
+  const dir = mkdtempSync(join(tmpdir(), "aster-governance-server-"));
+  const file = join(dir, "governance.sqlite");
+  let store = new PeerReliabilityStore(file);
+  let governance = new PeerGovernance(store);
   const options = { operatorToken: TOKEN, operatorId: "alice", adminToken: ADMIN, adminId: "root" };
   let server = createPeerGovernanceServer(governance, options);
   let address = await listenPeerGovernanceServer(server);
@@ -205,7 +210,10 @@ test("credential rotation and revocation API survive server restart on the same 
   const rotated = await rotatedResponse.json() as {token:string;expiresAt:number};
   assert.ok(rotated.expiresAt > Date.now());
   await new Promise<void>(resolve => server.close(() => resolve()));
+  store.close();
 
+  store = new PeerReliabilityStore(file);
+  governance = new PeerGovernance(store);
   server = createPeerGovernanceServer(governance, options);
   address = await listenPeerGovernanceServer(server);
   assert.equal((await call("/peer-governance/api/summary", TOKEN)).status, 401);
@@ -217,13 +225,17 @@ test("credential rotation and revocation API survive server restart on the same 
   assert.equal(revokedResponse.status, 200);
   assert.equal((await revokedResponse.json() as any).revokedCount, 1);
   await new Promise<void>(resolve => server.close(() => resolve()));
+  store.close();
 
+  store = new PeerReliabilityStore(file);
+  governance = new PeerGovernance(store);
   server = createPeerGovernanceServer(governance, options);
   address = await listenPeerGovernanceServer(server);
   assert.equal((await call("/peer-governance/api/summary", rotated.token)).status, 401);
   assert.equal((await call("/peer-governance/api/summary", ADMIN)).status, 200);
   await new Promise<void>(resolve => server.close(() => resolve()));
   store.close();
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("operator cannot revoke credentials and administrator cannot revoke the last administrator", async t => {
