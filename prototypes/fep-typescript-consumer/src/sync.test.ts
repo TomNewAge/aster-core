@@ -79,3 +79,19 @@ test("rejects invalid page limits", async () => {
     getRecord: async () => ({ record, etag: undefined, notModified: false }) };
   await assert.rejects(() => synchronizeChanges(client, target, "", { limit: 0 }), RangeError);
 });
+
+test("does not re-add a record that was withdrawn after its upsert event", async () => {
+  const latest = { ...record, status: "withdrawn" };
+  const client = {
+    listChanges: async () => ({ protocol: "aster-fep", protocol_version: "0.1",
+      items: [change(1, "upsert")], next_cursor: null, checkpoint: "checkpoint-1" }),
+    getRecord: async () => ({ record: latest, etag: undefined, notModified: false })
+  };
+  const calls: string[] = [];
+  const target: SyncTarget = {
+    upsert: (key) => { calls.push(`upsert:${key}`); },
+    remove: (key, reason) => { calls.push(`${reason}:${key}`); }
+  };
+  await synchronizeChanges(client, target, "");
+  assert.deepEqual(calls, ["withdrawn:key-1"]);
+});
