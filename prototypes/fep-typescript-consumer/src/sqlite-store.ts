@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { FepChange, HumanityRecord } from "./client.js";
 import type { SyncTarget } from "./sync.js";
@@ -49,6 +50,9 @@ export interface StoredRecord {
   state: LocalRecordState;
   record: HumanityRecord | null;
   lastChangeSequence: number;
+  sourceOperation: FepChange["operation"];
+  observedAt: string;
+  contentSha256: string | null;
 }
 
 /**
@@ -74,6 +78,9 @@ export class SqliteSyncStore {
         state TEXT NOT NULL CHECK (state IN ('active', 'withdrawn', 'removed')),
         body_json TEXT,
         last_change_sequence INTEGER NOT NULL,
+        source_operation TEXT NOT NULL DEFAULT 'upsert',
+        observed_at TEXT NOT NULL DEFAULT '',
+        content_sha256 TEXT,
         PRIMARY KEY (participant_id, record_key)
       );
       CREATE TABLE IF NOT EXISTS fep_participant_health (
