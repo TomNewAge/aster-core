@@ -48,7 +48,7 @@ test("applies verified recovery atomically and makes replay idempotent",()=>{
   if (!verification.valid) throw new Error("expected valid recovery");
   const first=applyVerifiedKeyRecovery(store,recovery,nextPem,policy,new Date("2026-12-29T01:00:00.000Z"));
   assert.equal(first.applied,true);
-  const second=applyVerifiedKeyRecovery(store,recovery,verification,nextPem);
+  const second=applyVerifiedKeyRecovery(store,recovery,nextPem,policy,new Date("2026-12-29T01:00:00.000Z"));
   assert.equal(second.applied,false);
   assert.deepEqual(store.listParticipantKeys(participantId).map(k=>[k.keyId,k.status]),[["new","active"],["old","revoked"]]);
   store.close();
