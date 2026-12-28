@@ -29,6 +29,37 @@ export interface HarnessOptions {
 
 const TYPES = ["initiative", "need", "offer", "resource"] as const;
 const KEY_PATTERN = /^[A-Za-z0-9._~-]{1,120}$/;
+const MAX_RESPONSE_BYTES = 1024 * 1024;
+
+async function readResponseText(response: Response): Promise<string> {
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_RESPONSE_BYTES) {
+    if (response.body) await response.body.cancel().catch(() => undefined);
+    throw new Error("Response exceeds the 1 MiB conformance limit");
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_RESPONSE_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error("Response exceeds the 1 MiB conformance limit");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return new TextDecoder("utf-8").decode(bytes);
+}
 
 function loopback(host: string): boolean {
   return ["127.0.0.1", "localhost", "[::1]"].includes(host);
@@ -64,8 +95,11 @@ export async function runConformance(
   };
   const skip = (id: string, detail: string) => checks.push({ id, status: "skip", detail });
   const json = async (response: Response): Promise<any> => {
-    try { return await response.json(); }
-    catch { throw new Error(`Expected JSON response, received invalid JSON (HTTP ${response.status})`); }
+    try { return JSON.parse(await readResponseText(response)); }
+    catch (error) {
+      if (error instanceof Error && error.message.includes("1 MiB conformance limit")) throw error;
+      throw new Error(`Expected JSON response, received invalid JSON (HTTP ${response.status})`);
+    }
   };
 
   let protocolVersion: string | undefined;
