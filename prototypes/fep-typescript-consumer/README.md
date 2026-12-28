@@ -193,3 +193,14 @@ publisher timestamp, and local observation timestamp. A unique
 (participant, sequence) constraint makes replayed journal writes idempotent.
 This is an applied-event audit trail, not a raw network trace: events whose
 local operation fails are not recorded as applied.
+
+
+### Participant integrity audit
+
+`GET /audit?participantId=...` performs a read-only local consistency check
+between the applied-event journal and the participant-scoped local projection.
+It reports journal rows whose corresponding projection is absent or has an
+older change sequence, and flags a journal with no stored checkpoint. It does
+not decode opaque checkpoints, prove remote feed completeness, or claim
+cryptographic integrity. A projection newer than a journal event is expected
+when later changes have already been applied.
