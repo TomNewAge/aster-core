@@ -1,0 +1,6 @@
+/config/
+/secrets/
+/data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
