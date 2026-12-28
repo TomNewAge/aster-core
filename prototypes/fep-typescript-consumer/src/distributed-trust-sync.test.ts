@@ -31,11 +31,11 @@ test("receiver rejects wrong recipient, sender mismatch, tampered proof and witn
  const sender=new SqliteSyncStore(),receiver=new SqliteSyncStore(),id="origin:negative",recipient="node:receiver",key=setup(sender,id);setup(receiver,id,pem(key.publicKey));
  seed(sender,id,4);const cp=checkpoint(sender,id,key,"2026-12-29T01:00:00.000Z");
  const base=createDistributedTrustMessage({messageId:"neg-1",senderParticipantId:id,recipientParticipantId:recipient,sentAt:"2026-12-29T01:01:00.000Z",checkpoint:cp,consistencyProof:null});
- assert.equal(receiveDistributedTrustMessage(receiver,base,"node:other")["reason"],"wrong_recipient");
+ assert.equal(("reason" in receiveDistributedTrustMessage(receiver,base,"node:other") ? receiveDistributedTrustMessage(receiver,base,"node:other").reason : ""),"wrong_recipient");
  assert.equal(receiveDistributedTrustMessage(receiver,{...base,sender_participant_id:"origin:spoof"},recipient).reason,"sender_mismatch");
- assert.equal(receiveDistributedTrustMessage(receiver,base,recipient,new Date("2027-01-03T00:00:00.000Z")).reason,"witness_verification_failed");
+ assert.equal(("reason" in receiveDistributedTrustMessage(receiver,base,recipient,new Date("2027-01-03T00:00:00.000Z")) ? receiveDistributedTrustMessage(receiver,base,recipient,new Date("2027-01-03T00:00:00.000Z")).reason : ""),"witness_verification_failed");
  const wrong={...base,consistency_proof:{old_tree_size:2,new_tree_size:4,proof:[digest("bad")]}};
- assert.equal(receiveDistributedTrustMessage(receiver,wrong,recipient).reason,"invalid_consistency_proof");
+ assert.equal(("reason" in receiveDistributedTrustMessage(receiver,wrong,recipient) ? receiveDistributedTrustMessage(receiver,wrong,recipient).reason : ""),"invalid_consistency_proof");
  sender.close();receiver.close();
 });
 test("message factory rejects mismatched sender and malformed timestamps",()=>{
