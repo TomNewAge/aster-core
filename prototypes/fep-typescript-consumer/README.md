@@ -582,3 +582,23 @@ observed chain head. An administrator able to rewrite the database can
 recompute the entire chain. The log is not yet externally witnessed or
 replicated, does not provide inclusion proofs or consistency proofs, and
 does not by itself prove that an event was truthful or independently observed.
+
+
+### Policy transparency log (experimental)
+
+Successful policy bootstrap and policy-transition activations are recorded
+in a participant-scoped hash chain in SQLite. Each entry contains a
+monotonically increasing sequence, event type, subject SHA-256 digest,
+observation timestamp, previous-entry hash and its own SHA-256 hash. The log
+entry is written in the same SQLite transaction as the policy-head update.
+
+`listPolicyTransparencyLog(participantId)` exports the local entries and
+`verifyPolicyTransparencyLog(participantId)` checks sequence continuity,
+previous-hash linkage and each entry digest. Tests cover a valid two-entry
+chain and detection of a changed stored timestamp.
+
+This is tamper-evident only relative to a trusted copy of a previously
+observed chain head. An administrator able to rewrite the database can
+recompute the entire chain. The log is not yet externally witnessed or
+replicated, does not provide inclusion or consistency proofs, and does not
+by itself prove that an event was truthful or independently observed.
