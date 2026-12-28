@@ -83,7 +83,7 @@ export function buildFederationDiagnostics(
     summary: {
       registeredParticipants: participants.length,
       healthy: count("healthy"), degraded: count("degraded"), offline: count("offline"), unknown: count("unknown"),
-      eventsProcessedInLastSuccessfulRuns: participants.reduce((total, item) => total + item.lastEventsProcessed, 0)
+      eventsProcessedInLastSuccessfulRuns: participants.reduce((total, item) => total + (item.lastSuccessAt === null ? 0 : item.lastEventsProcessed), 0)
     },
     participants
   };
