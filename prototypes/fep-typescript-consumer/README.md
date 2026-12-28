@@ -684,3 +684,29 @@ alpha exchange format is intended for small prototype logs, not large-scale
 log distribution. It does not yet implement Merkle inclusion/consistency
 proofs, network transport, witness discovery, certificate-based key
 distribution, or a globally agreed fork-resolution protocol.
+
+
+### Compact Merkle inclusion proofs (experimental)
+
+The TypeScript consumer now includes standalone RFC-6962-style Merkle
+inclusion-proof primitives in src/merkle-transparency.ts. The module
+constructs a Merkle root from transparency-log entry hashes, creates an
+inclusion proof for a selected leaf, and verifies that proof against a
+separately trusted root.
+
+The construction uses domain separation: leaf hashes are computed as
+SHA-256(0x00 || entry-hash), while internal nodes use
+SHA-256(0x01 || left-child || right-child). This prevents leaf/node
+ambiguity. Proofs contain the tree size, zero-based leaf index, entry hash
+and logarithmic audit path. Tests cover every leaf across uneven tree sizes
+and reject modified leaves, paths, roots and malformed indices.
+
+This is a first compact-proof primitive, not yet a replacement for the
+existing cross-participant export envelope. The current exchange still sends
+the complete log prefix and independently recomputes its hash chain. The next
+integration step is to bind a Merkle root into signed checkpoints and expose
+compact inclusion proofs to receivers. Merkle consistency proofs, trusted
+root distribution, checkpoint-to-root migration and multi-node fork
+resolution remain future work. An inclusion proof establishes membership
+under a root; by itself it does not prove that the root is the latest,
+globally consistent or honest view of the log.
