@@ -475,3 +475,26 @@ The current alpha does not yet implement signed policy activation, a
 participant-side policy head, authority independence proofs, or a globally
 consistent policy transition protocol. The registry is local operator-managed
 state, not a distributed governance consensus system.
+
+
+### Recovery policy activation and governance (experimental)
+
+The store maintains a participant-scoped active recovery-policy head. The
+first policy created for a participant becomes the initial active policy;
+subsequent policy versions are stored as immutable candidates and do not
+become active merely because they were created.
+
+A policy transition statement binds the participant, current and target
+versions, a digest of the target threshold and sorted authority/key set, and
+issue/effective/expiry times. It must receive Ed25519 approvals meeting the
+threshold of the currently active (source) policy. Verification rejects stale
+source versions, altered target-policy snapshots, insufficient approvals,
+and invalid time windows.
+
+Application re-verifies the transition and atomically advances the active
+policy head, recording a transition digest. The store rejects a transition
+whose source version is no longer active and makes an identical transition
+replay idempotent. This is a local SQLite concurrency and audit mechanism,
+not distributed consensus. The initial policy bootstrap remains an operator
+action; this alpha does not yet provide signed bootstrap, external witnesses,
+policy-head replication, or a protocol-wide canonical encoding standard.
