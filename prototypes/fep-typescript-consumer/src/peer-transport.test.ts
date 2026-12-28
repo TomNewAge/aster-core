@@ -112,7 +112,7 @@ test("SQLite replay claims remain unique across concurrent connections and survi
 test("peer endpoint handles concurrent duplicate delivery idempotently and rejects nonce replay",{timeout:10_000},async()=>{
  const dir=mkdtempSync(join(tmpdir(),"aster-peer-load-")),file=join(dir,"replay.sqlite");
  const sender=generateKeyPairSync("ed25519"),receiver=generateKeyPairSync("ed25519"),replay=new PeerReplayStore(file);
- const server=createPeerTransportServer({localParticipantId:"peer:B",store:{} as never,replayStore:replay,
+ const server=createPeerTransportServer({localParticipantId:"peer:B",store:{getPolicyWitnessSet:()=>null,getTrustedMerkleHead:()=>null,recordMerkleHeadEvent:()=>{},acceptTrustedMerkleHead:()=>{throw new Error("not expected");}} as never,replayStore:replay,
   verifyPeerSignature:(id,k,p,s)=>({valid:id==="peer:A"&&k==="key-A"&&verify(null,Buffer.from(p),sender.publicKey,Buffer.from(s,"base64url"))}),
   responseKeyId:"key-B",responsePrivateKey:receiver.privateKey});
  await new Promise<void>(resolve=>server.listen(0,"127.0.0.1",resolve));
