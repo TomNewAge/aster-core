@@ -224,6 +224,19 @@ class FEPTests(unittest.TestCase):
             status, _, _ = self.get("/federation/v1/records?cursor=" + cursor)
             self.assertEqual(status, 400)
 
+    def test_shared_protocol_vectors_match_reference_server(self):
+        vector_path = Path(__file__).resolve().parents[3] / "tests" / "fep-vectors" / "protocol-cases.json"
+        with vector_path.open(encoding="utf-8") as stream:
+            cases = json.load(stream)["cases"]
+
+        self.store.put("restricted-vector", record("need", "restricted"))
+        for vector in cases:
+            with self.subTest(case_id=vector["case_id"]):
+                status, headers, body = self.get(vector["path"])
+                self.assertEqual(status, vector["expected_status"])
+                if "expected_error_code" in vector:
+                    self.assertEqual(json.loads(body)["error"]["code"], vector["expected_error_code"])
+
     def test_record_response_over_one_mib_returns_413(self):
         oversized = record()
         oversized["description"] = "x" * (1024 * 1024)
