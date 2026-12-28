@@ -79,3 +79,21 @@ test("portable audit export verifies independently and detects tampering or roll
   assert.equal(verifyPeerAuditBundle(removedTail).reason, "checkpoint_size_mismatch");
   store.close();
 });
+
+test("startup rejects a database head that rolls back behind an external checkpoint", () => {
+  const dir = mkdtempSync(join(tmpdir(), "aster-audit-anchor-"));
+  const file = join(dir, "audit.sqlite");
+  try {
+    let store = new PeerReliabilityStore(file);
+    store.recordAudit("peer:a","m1","event",{ok:true},100);
+    const trustedHead = store.verifyAuditIntegrity().headHash;
+    store.close();
+    const db = new DatabaseSync(file);
+    assert.throws(() => new PeerReliabilityStore(db, { expectedAuditHeadHash: "f".repeat(64) }),
+      /external_checkpoint_mismatch/);
+    db.close();
+    const reopened = new PeerReliabilityStore(file, { expectedAuditHeadHash: trustedHead });
+    assert.equal(reopened.verifyAuditIntegrity(trustedHead).valid, true);
+    reopened.close();
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+});

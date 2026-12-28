@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 
 export type PeerCircuitState = "closed" | "open" | "half_open";
 export type PeerOutboxState = "pending" | "in_flight" | "delivered" | "dead";
