@@ -1,6 +1,6 @@
 import type { FepClient } from "./client.js";
 import { synchronizeChanges, type SyncResult } from "./sync.js";
-import type { SqliteSyncStore } from "./sqlite-store.js";
+import type { ParticipantHealth, SqliteSyncStore } from "./sqlite-store.js";
 
 export type SyncClient = Pick<FepClient, "listChanges" | "getRecord">;
 
@@ -11,18 +11,23 @@ export interface SyncParticipant {
 
 export type ParticipantSyncResult =
   | { participantId: string; status: "success"; sync: SyncResult }
-  | { participantId: string; status: "error"; error: string };
+  | { participantId: string; status: "error"; error: string; health: ParticipantHealth }
+  | { participantId: string; status: "deferred"; retryAt: string; health: ParticipantHealth };
 
 export interface CoordinatorOptions {
   limit?: number;
   maxPages?: number;
+  /** Bypass a scheduled backoff (manual operator retry). */
+  force?: boolean;
+  baseRetryDelayMs?: number;
+  maxRetryDelayMs?: number;
+  /** Injectable clock for deterministic tests; defaults to Date.now. */
+  now?: () => number;
 }
 
 /**
- * Coordinates independent participant synchronizations.
- * A participant failure is isolated and does not prevent other participants
- * from completing. Checkpoints are committed only after that participant's
- * complete synchronization pass succeeds.
+ * Coordinates independent participant synchronizations and records durable
+ * health/retry state. It does not create timers or retry indefinitely.
  */
 export class SyncCoordinator {
   private readonly participants = new Map<string, SyncClient>();
@@ -45,24 +50,48 @@ export class SyncCoordinator {
     return [...this.participants.keys()].sort();
   }
 
+  getHealth(participantId: string): ParticipantHealth {
+    return this.store.getHealth(participantId);
+  }
+
+  listHealth(): ParticipantHealth[] {
+    return this.listParticipants().map((id) => this.store.getHealth(id));
+  }
+
   async synchronizeParticipant(participantId: string, options: CoordinatorOptions = {}): Promise<ParticipantSyncResult> {
     const existingRun = this.inFlight.get(participantId);
     if (existingRun) return existingRun;
     const client = this.participants.get(participantId);
-    if (!client) return { participantId, status: "error", error: "Participant is not registered" };
+    if (!client) return { participantId, status: "error", error: "Participant is not registered",
+      health: this.store.getHealth(participantId) };
+
+    const now = options.now ?? Date.now;
+    const baseDelay = options.baseRetryDelayMs ?? 1_000;
+    const maxDelay = options.maxRetryDelayMs ?? 5 * 60_000;
+    if (!Number.isFinite(baseDelay) || baseDelay < 0 || !Number.isFinite(maxDelay) || maxDelay < baseDelay) {
+      throw new RangeError("retry delays must be finite, non-negative, and maxRetryDelayMs >= baseRetryDelayMs");
+    }
+    const previousHealth = this.store.getHealth(participantId);
+    if (!options.force && previousHealth.nextRetryAt && Date.parse(previousHealth.nextRetryAt) > now()) {
+      return { participantId, status: "deferred", retryAt: previousHealth.nextRetryAt, health: previousHealth };
+    }
 
     const run = (async (): Promise<ParticipantSyncResult> => {
+      const attemptedAt = new Date(now()).toISOString();
       try {
         const checkpoint = this.store.getCheckpoint(participantId);
         const sync = await synchronizeChanges(client, this.store.targetFor(participantId), checkpoint, options);
+        const completedAt = new Date(now()).toISOString();
         this.store.saveCheckpoint(participantId, sync.checkpoint);
+        this.store.recordSyncSuccess(participantId, completedAt, sync.eventsProcessed);
         return { participantId, status: "success", sync };
       } catch (error) {
-        return {
-          participantId,
-          status: "error",
-          error: error instanceof Error ? error.message : String(error)
-        };
+        const message = error instanceof Error ? error.message : String(error);
+        const failures = previousHealth.consecutiveFailures + 1;
+        const delay = Math.min(maxDelay, baseDelay * 2 ** Math.min(failures - 1, 30));
+        const retryAt = new Date(now() + delay).toISOString();
+        const health = this.store.recordSyncFailure(participantId, attemptedAt, message, retryAt);
+        return { participantId, status: "error", error: message, health };
       }
     })();
     this.inFlight.set(participantId, run);
