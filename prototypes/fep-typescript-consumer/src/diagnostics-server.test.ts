@@ -35,6 +35,12 @@ test("serves local health, participant and federation diagnostic endpoints", asy
     assert.equal(participants.status, 200);
     assert.equal((await participants.json() as { participants: unknown[] }).participants.length, 1);
 
+    const missingHistoryId = await fetch(`${base}/history`);
+    assert.equal(missingHistoryId.status, 400);
+    const history = await fetch(`${base}/history?participantId=https%3A%2F%2Flocal-participant.example`);
+    assert.equal(history.status, 200);
+    assert.equal((await history.json() as { runs: unknown[] }).runs.length, 0);
+
     const notFound = await fetch(`${base}/unknown`);
     assert.equal(notFound.status, 404);
     const method = await fetch(`${base}/diagnostics`, { method: "POST" });
