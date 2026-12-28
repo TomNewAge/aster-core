@@ -1,0 +1,218 @@
+import { DatabaseSync } from "node:sqlite";
+import { randomUUID } from "node:crypto";
+
+export type PeerCircuitState = "closed" | "open" | "half_open";
+export type PeerOutboxState = "pending" | "in_flight" | "delivered" | "dead";
+
+export interface PeerRetryPolicy {
+  maxAttempts?: number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  jitterRatio?: number;
+}
+export interface PeerReliabilityOptions extends PeerRetryPolicy {
+  leaseMs?: number;
+  circuitFailureThreshold?: number;
+  circuitResetMs?: number;
+  now?: () => number;
+  random?: () => number;
+}
+export interface PeerOutboxItem {
+  peerId: string; messageId: string; payload: string; state: PeerOutboxState;
+  attempts: number; availableAt: number; leaseOwner: string | null;
+  leaseUntil: number | null; lastError: string | null;
+}
+export interface PeerMetrics {
+  peerId: string; pending: number; inFlight: number; delivered: number; dead: number;
+  attempts: number; lastSuccessAt: number | null; lastFailureAt: number | null;
+  circuitState: PeerCircuitState; circuitFailures: number; circuitOpenedUntil: number | null;
+}
+export interface PeerProcessResult {
+  status: "idle" | "delivered" | "retry_scheduled" | "dead" | "circuit_open";
+  item?: PeerOutboxItem; retryAt?: number; error?: string;
+}
+
+const clamp=(v:number,min:number,max:number)=>Math.min(max,Math.max(min,v));
+export function calculatePeerRetryDelay(attempt:number,policy:PeerRetryPolicy={},random=Math.random):number {
+  const base=policy.baseDelayMs??1_000,max=policy.maxDelayMs??60_000,jitter=policy.jitterRatio??0.2;
+  if(!Number.isInteger(attempt)||attempt<1||!Number.isFinite(base)||base<0||
+    !Number.isFinite(max)||max<base||!Number.isFinite(jitter)||jitter<0||jitter>1)
+    throw new RangeError("invalid peer retry policy");
+  const unit=random();
+  if(!Number.isFinite(unit)||unit<0||unit>1)throw new RangeError("random source must return a value between 0 and 1");
+  const exponential=Math.min(max,base*2**Math.min(attempt-1,52));
+  return Math.round(clamp(exponential*(1-jitter+2*jitter*unit),0,max));
+}
+
+export class PeerCircuitBreaker {
+  private readonly peers=new Map<string,{state:PeerCircuitState;failures:number;openedUntil:number;probe:boolean}>();
+  constructor(private readonly threshold=3,private readonly resetMs=30_000){
+    if(!Number.isInteger(threshold)||threshold<1||!Number.isFinite(resetMs)||resetMs<1)
+      throw new RangeError("invalid circuit breaker configuration");
+  }
+  tryAcquire(peerId:string,now=Date.now()):boolean {
+    const c=this.peers.get(peerId)??{state:"closed" as const,failures:0,openedUntil:0,probe:false};
+    if(c.state==="open"){
+      if(now<c.openedUntil)return false;
+      c.state="half_open";c.probe=false;
+    }
+    if(c.state==="half_open"){
+      if(c.probe)return false;
+      c.probe=true;
+    }
+    this.peers.set(peerId,c);return true;
+  }
+  recordSuccess(peerId:string):void {this.peers.set(peerId,{state:"closed",failures:0,openedUntil:0,probe:false});}
+  recordFailure(peerId:string,now=Date.now()):void {
+    const c=this.peers.get(peerId)??{state:"closed" as const,failures:0,openedUntil:0,probe:false};
+    c.failures+=1;c.probe=false;
+    if(c.state==="half_open"||c.failures>=this.threshold){c.state="open";c.openedUntil=now+this.resetMs;}
+    this.peers.set(peerId,c);
+  }
+  releaseProbe(peerId:string):void {
+    const c=this.peers.get(peerId);if(c?.state==="half_open")c.probe=false;
+  }
+  snapshot(peerId:string):{state:PeerCircuitState;failures:number;openedUntil:number|null} {
+    const c=this.peers.get(peerId);return c?{state:c.state,failures:c.failures,openedUntil:c.state==="open"?c.openedUntil:null}:
+      {state:"closed",failures:0,openedUntil:null};
+  }
+}
+
+export class PeerReliabilityStore {
+  readonly db:DatabaseSync;
+  constructor(database:DatabaseSync|string=":memory:"){
+    this.db=typeof database==="string"?new DatabaseSync(database):database;
+    this.db.exec("PRAGMA busy_timeout=5000;");
+    if(typeof database==="string"&&database!==":memory:")this.db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;");
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS fep_peer_outbox(
+        peer_id TEXT NOT NULL,message_id TEXT NOT NULL,payload_json TEXT NOT NULL,
+        state TEXT NOT NULL CHECK(state IN ('pending','in_flight','delivered','dead')),
+        attempts INTEGER NOT NULL DEFAULT 0,available_at INTEGER NOT NULL,
+        lease_owner TEXT,lease_until INTEGER,last_error TEXT,
+        created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL,
+        PRIMARY KEY(peer_id,message_id));
+      CREATE INDEX IF NOT EXISTS fep_peer_outbox_due ON fep_peer_outbox(state,available_at,created_at);
+      CREATE INDEX IF NOT EXISTS fep_peer_outbox_lease ON fep_peer_outbox(state,lease_until);
+    `);
+  }
+  enqueue(peerId:string,messageId:string,payload:unknown,now=Date.now()):PeerOutboxItem {
+    if(!peerId.trim()||!messageId.trim())throw new TypeError("peer and message identifiers are required");
+    const encoded=JSON.stringify(payload);if(encoded===undefined)throw new TypeError("peer payload must be JSON serializable");
+    this.db.prepare(`INSERT INTO fep_peer_outbox(peer_id,message_id,payload_json,state,attempts,available_at,created_at,updated_at)
+      VALUES(?,?,?,'pending',0,?,?,?) ON CONFLICT(peer_id,message_id) DO NOTHING`).run(peerId,messageId,encoded,now,now,now);
+    const item=this.get(peerId,messageId);if(!item)throw new Error("peer outbox enqueue failed");
+    if(item.payload!==encoded)throw new Error("peer message identifier already exists with different payload");
+    return item;
+  }
+  get(peerId:string,messageId:string):PeerOutboxItem|null {
+    const r=this.db.prepare("SELECT * FROM fep_peer_outbox WHERE peer_id=? AND message_id=?").get(peerId,messageId) as any;
+    return r?this.map(r):null;
+  }
+  private map(r:any):PeerOutboxItem{return {peerId:String(r.peer_id),messageId:String(r.message_id),payload:String(r.payload_json),
+    state:r.state as PeerOutboxState,attempts:Number(r.attempts),availableAt:Number(r.available_at),
+    leaseOwner:r.lease_owner===null?null:String(r.lease_owner),leaseUntil:r.lease_until===null?null:Number(r.lease_until),
+    lastError:r.last_error===null?null:String(r.last_error)};}
+  recoverExpired(now:number,maxAttempts:number):number {
+    const result=this.db.prepare(`UPDATE fep_peer_outbox SET
+      state=CASE WHEN attempts>=? THEN 'dead' ELSE 'pending' END,
+      available_at=?,lease_owner=NULL,lease_until=NULL,
+      last_error=COALESCE(last_error,'worker_lease_expired'),updated_at=?
+      WHERE state='in_flight' AND lease_until<=?`).run(maxAttempts,now,now,now);
+    return Number(result.changes);
+  }
+  claimDue(workerId:string,now:number,leaseMs:number,maxAttempts:number,limit=1):PeerOutboxItem[] {
+    if(!workerId.trim()||leaseMs<1||maxAttempts<1||limit<1)throw new RangeError("invalid peer claim options");
+    this.db.exec("BEGIN IMMEDIATE");
+    try{
+      this.recoverExpired(now,maxAttempts);
+      const rows=this.db.prepare(`SELECT peer_id,message_id FROM fep_peer_outbox
+        WHERE state='pending' AND available_at<=? AND attempts<? ORDER BY available_at,created_at LIMIT ?`).all(now,maxAttempts,limit) as any[];
+      const update=this.db.prepare(`UPDATE fep_peer_outbox SET state='in_flight',attempts=attempts+1,
+        lease_owner=?,lease_until=?,updated_at=? WHERE peer_id=? AND message_id=? AND state='pending'`);
+      const claimed:PeerOutboxItem[]=[];
+      for(const row of rows){update.run(workerId,now+leaseMs,now,row.peer_id,row.message_id);
+        const item=this.get(String(row.peer_id),String(row.message_id));if(item?.state==="in_flight"&&item.leaseOwner===workerId)claimed.push(item);}
+      this.db.exec("COMMIT");return claimed;
+    }catch(error){this.db.exec("ROLLBACK");throw error;}
+  }
+  deferClaim(item:PeerOutboxItem,workerId:string,availableAt:number,now:number):void {
+    const r=this.db.prepare(`UPDATE fep_peer_outbox SET state='pending',attempts=MAX(0,attempts-1),
+      available_at=?,lease_owner=NULL,lease_until=NULL,updated_at=?
+      WHERE peer_id=? AND message_id=? AND state='in_flight' AND lease_owner=?`).run(availableAt,now,item.peerId,item.messageId,workerId);
+    if(Number(r.changes)!==1)throw new Error("peer outbox lease lost while deferring");
+  }
+  markDelivered(item:PeerOutboxItem,workerId:string,now:number):void {
+    const r=this.db.prepare(`UPDATE fep_peer_outbox SET state='delivered',lease_owner=NULL,lease_until=NULL,
+      last_error=NULL,updated_at=? WHERE peer_id=? AND message_id=? AND state='in_flight' AND lease_owner=?`)
+      .run(now,item.peerId,item.messageId,workerId);
+    if(Number(r.changes)!==1)throw new Error("peer outbox lease lost while completing");
+  }
+  scheduleFailure(item:PeerOutboxItem,workerId:string,error:string,availableAt:number,now:number,maxAttempts:number,retryable=true):"pending"|"dead" {
+    const state:PeerOutboxState=retryable&&item.attempts<maxAttempts?"pending":"dead";
+    const r=this.db.prepare(`UPDATE fep_peer_outbox SET state=?,available_at=?,lease_owner=NULL,lease_until=NULL,
+      last_error=?,updated_at=? WHERE peer_id=? AND message_id=? AND state='in_flight' AND lease_owner=?`)
+      .run(state,availableAt,error.slice(0,1000),now,item.peerId,item.messageId,workerId);
+    if(Number(r.changes)!==1)throw new Error("peer outbox lease lost while recording failure");
+    return state;
+  }
+  metrics(peerId:string):Omit<PeerMetrics,"circuitState"|"circuitFailures"|"circuitOpenedUntil"> {
+    const r=this.db.prepare(`SELECT
+      SUM(CASE WHEN state='pending' THEN 1 ELSE 0 END) pending,
+      SUM(CASE WHEN state='in_flight' THEN 1 ELSE 0 END) in_flight,
+      SUM(CASE WHEN state='delivered' THEN 1 ELSE 0 END) delivered,
+      SUM(CASE WHEN state='dead' THEN 1 ELSE 0 END) dead,
+      COALESCE(SUM(attempts),0) attempts,
+      MAX(CASE WHEN state='delivered' THEN updated_at END) last_success_at,
+      MAX(CASE WHEN state='dead' THEN updated_at END) last_failure_at
+      FROM fep_peer_outbox WHERE peer_id=?`).get(peerId) as any;
+    return {peerId,pending:Number(r.pending??0),inFlight:Number(r.in_flight??0),delivered:Number(r.delivered??0),
+      dead:Number(r.dead??0),attempts:Number(r.attempts??0),lastSuccessAt:r.last_success_at===null?null:Number(r.last_success_at),
+      lastFailureAt:r.last_failure_at===null?null:Number(r.last_failure_at)};
+  }
+  close():void{this.db.close();}
+}
+
+export class PeerReliability {
+  readonly circuit:PeerCircuitBreaker;
+  private readonly now:()=>number;
+  private readonly random:()=>number;
+  private readonly maxAttempts:number;
+  private readonly leaseMs:number;
+  private readonly circuitResetMs:number;
+  private readonly policy:PeerRetryPolicy;
+  constructor(readonly store:PeerReliabilityStore,options:PeerReliabilityOptions={}){
+    this.now=options.now??Date.now;this.random=options.random??Math.random;
+    this.maxAttempts=options.maxAttempts??8;this.leaseMs=options.leaseMs??30_000;
+    this.circuitResetMs=options.circuitResetMs??30_000;
+    this.policy={baseDelayMs:options.baseDelayMs??1_000,maxDelayMs:options.maxDelayMs??60_000,jitterRatio:options.jitterRatio??0.2};
+    this.circuit=new PeerCircuitBreaker(options.circuitFailureThreshold??3,this.circuitResetMs);
+  }
+  enqueue(peerId:string,messageId:string,payload:unknown):PeerOutboxItem{return this.store.enqueue(peerId,messageId,payload,this.now());}
+  async processOne(workerId:string,deliver:(peerId:string,payload:string,messageId:string)=>Promise<unknown>):Promise<PeerProcessResult>{
+    const now=this.now(),claimed=this.store.claimDue(workerId,now,this.leaseMs,this.maxAttempts,1)[0];
+    if(!claimed)return {status:"idle"};
+    if(!this.circuit.tryAcquire(claimed.peerId,now)){
+      const circuit=this.circuit.snapshot(claimed.peerId);
+      this.store.deferClaim(claimed,workerId,circuit.openedUntil??now+this.circuitResetMs,now);
+      return {status:"circuit_open",item:claimed,retryAt:circuit.openedUntil??now+this.circuitResetMs};
+    }
+    try{
+      await deliver(claimed.peerId,claimed.payload,claimed.messageId);
+      this.store.markDelivered(claimed,workerId,this.now());this.circuit.recordSuccess(claimed.peerId);
+      return {status:"delivered",item:claimed};
+    }catch(error){
+      const at=this.now(),message=error instanceof Error?error.message:String(error);
+      const retryable=!(error&&typeof error==="object"&&"retryable" in error&&(error as {retryable?:boolean}).retryable===false);
+      const state=this.store.scheduleFailure(claimed,workerId,message,at+calculatePeerRetryDelay(claimed.attempts,this.policy,this.random),at,this.maxAttempts,retryable);
+      this.circuit.recordFailure(claimed.peerId,at);
+      return state==="pending"?{status:"retry_scheduled",item:claimed,retryAt:at+calculatePeerRetryDelay(claimed.attempts,this.policy,()=>0.5),error:message}:
+        {status:"dead",item:claimed,error:message};
+    }
+  }
+  metrics(peerId:string):PeerMetrics {
+    const stored=this.store.metrics(peerId),circuit=this.circuit.snapshot(peerId);
+    return {...stored,circuitState:circuit.state,circuitFailures:circuit.failures,circuitOpenedUntil:circuit.openedUntil};
+  }
+  recoverExpiredLeases():number{return this.store.recoverExpired(this.now(),this.maxAttempts);}
+}
