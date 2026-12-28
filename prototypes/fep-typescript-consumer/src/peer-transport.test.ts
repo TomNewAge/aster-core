@@ -92,7 +92,7 @@ test("two independent Node processes mutually authenticate a trust-message excha
 });
 
 
-test("SQLite replay claims remain unique across concurrent connections and survive restart",()=>{
+test("SQLite replay claims remain unique across concurrent connections and survive restart",{timeout:10_000},()=>{
  const dir=mkdtempSync(join(tmpdir(),"aster-peer-concurrency-")),file=join(dir,"replay.sqlite");
  try{
   const left=new PeerReplayStore(file),right=new PeerReplayStore(file);
@@ -109,7 +109,7 @@ test("SQLite replay claims remain unique across concurrent connections and survi
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
-test("peer endpoint handles concurrent duplicate delivery idempotently and rejects nonce replay",async()=>{
+test("peer endpoint handles concurrent duplicate delivery idempotently and rejects nonce replay",{timeout:10_000},async()=>{
  const dir=mkdtempSync(join(tmpdir(),"aster-peer-load-")),file=join(dir,"replay.sqlite");
  const sender=generateKeyPairSync("ed25519"),receiver=generateKeyPairSync("ed25519"),replay=new PeerReplayStore(file);
  const server=createPeerTransportServer({localParticipantId:"peer:B",store:{} as never,replayStore:replay,
@@ -124,7 +124,7 @@ test("peer endpoint handles concurrent duplicate delivery idempotently and rejec
  const request=(nonce:string)=>{
   const timestamp=new Date().toISOString();
   const payload=["POST","/peer/v1/trust-messages",timestamp,nonce,createHash("sha256").update(body).digest("hex")].join("\n");
-  return fetch(url,{method:"POST",body,headers:{"content-type":"application/json",
+  return fetch(url,{method:"POST",body,signal:AbortSignal.timeout(3000),headers:{"content-type":"application/json",
    "x-aster-sender":"peer:A","x-aster-key-id":"key-A","x-aster-timestamp":timestamp,
    "x-aster-nonce":nonce,"x-aster-signature":sign(null,Buffer.from(payload),sender.privateKey).toString("base64url")}});
  };
