@@ -8,7 +8,7 @@ export interface DiagnosticsServerOptions {
   host?: "127.0.0.1" | "::1" | "localhost";
 }
 
-const ROUTES = new Set(["/healthz", "/diagnostics", "/participants", "/history", "/metrics", "/monitor", "/participant", "/events", "/audit", "/audit/history", "/audit/diff", "/provenance"]);
+const ROUTES = new Set(["/healthz", "/diagnostics", "/participants", "/history", "/metrics", "/monitor", "/participant", "/events", "/audit", "/audit/history", "/audit/diff", "/provenance", "/provenance/history"]);
 
 /**
  * Read-only local diagnostics HTTP server. It deliberately binds only to a
@@ -30,13 +30,13 @@ export function createDiagnosticsServer(
     response.setHeader("Content-Type", "application/json; charset=utf-8");
 
     const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
-    const allowedMethod = pathname === "/audit/run" ? "POST" : "GET";
+    const allowedMethod = pathname === "/audit/run" || pathname === "/provenance/run" ? "POST" : "GET";
     if (request.method !== allowedMethod) {
       response.writeHead(405, { Allow: allowedMethod });
       response.end(JSON.stringify({ error: "method_not_allowed" }));
       return;
     }
-    if (!ROUTES.has(pathname) && pathname !== "/audit/run") {
+    if (!ROUTES.has(pathname) && pathname !== "/audit/run" && pathname !== "/provenance/run") {
       response.writeHead(404);
       response.end(JSON.stringify({ error: "not_found" }));
       return;
@@ -183,6 +183,30 @@ export function createDiagnosticsServer(
       response.writeHead(200);
       response.end(JSON.stringify({ schema: "aster-fep-integrity-audit-diff", version: "0.1-alpha",
         diff: coordinator.diffIntegrityAudits(participantId) }));
+      return;
+    }
+    if (pathname === "/provenance/run") {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const participantId = url.searchParams.get("participantId");
+      if (!participantId) { response.writeHead(400); response.end(JSON.stringify({ error: "participantId_required" })); return; }
+      if (!coordinator.listParticipants().includes(participantId)) { response.writeHead(404); response.end(JSON.stringify({ error: "participant_not_registered" })); return; }
+      const snapshot = coordinator.saveProvenanceCheck(participantId);
+      response.writeHead(201);
+      response.end(JSON.stringify({ schema: "aster-fep-provenance-snapshot", version: "0.1-alpha", ...snapshot }));
+      return;
+    }
+    if (pathname === "/provenance/history") {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const participantId = url.searchParams.get("participantId");
+      if (!participantId) { response.writeHead(400); response.end(JSON.stringify({ error: "participantId_required" })); return; }
+      if (!coordinator.listParticipants().includes(participantId)) { response.writeHead(404); response.end(JSON.stringify({ error: "participant_not_registered" })); return; }
+      const rawLimit = url.searchParams.get("limit");
+      const limit = rawLimit === null ? 50 : Number(rawLimit);
+      try {
+        const checks = coordinator.listProvenanceChecks(participantId, limit);
+        response.writeHead(200);
+        response.end(JSON.stringify({ schema: "aster-fep-provenance-history", version: "0.1-alpha", participantId, checks }));
+      } catch { response.writeHead(400); response.end(JSON.stringify({ error: "invalid_limit" })); }
       return;
     }
     if (pathname === "/provenance") {
