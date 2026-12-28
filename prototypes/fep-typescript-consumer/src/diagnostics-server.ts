@@ -51,9 +51,6 @@ export function createDiagnosticsServer(
     }
     response.writeHead(200);
     response.end(coordinator.exportDiagnostics());
-  }).on("listening", () => {
-    const address = (arguments as unknown as { address?: unknown }).address;
-    void address;
   });
 }
 
