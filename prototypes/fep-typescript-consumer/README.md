@@ -97,6 +97,7 @@ These metrics describe observations made by this consumer. They are not a federa
 ## Local diagnostics HTTP API and sync history
 
 `createDiagnosticsServer()` exposes a read-only HTTP API bound to loopback by default (`127.0.0.1`):
+- `GET /monitor` — local read-only HTML dashboard with participant health and synchronization metrics; refreshes every 30 seconds.
 - `GET /healthz` — process-level health response.
 - `GET /diagnostics` — versioned federation diagnostics JSON.
 - `GET /participants` — participant health rows.
