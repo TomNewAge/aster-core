@@ -1,0 +1,25 @@
+services:
+  peer-audit-receipt:
+    build:
+      context: ../../prototypes/fep-typescript-consumer
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    user: "10001:10001"
+    environment:
+      ASTER_RECEIPT_CONFIG: /run/aster/config/operator.json
+      NODE_OPTIONS: --disable-proto=throw
+    ports:
+      - "${ASTER_RECEIPT_BIND:-127.0.0.1}:${ASTER_RECEIPT_PORT:-9443}:9443"
+    volumes:
+      - ./config:/run/aster/config:ro
+      - ./secrets:/run/aster/secrets:ro
+      - ./data:/run/aster/data:rw
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 30s
