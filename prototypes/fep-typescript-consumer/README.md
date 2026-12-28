@@ -1146,3 +1146,8 @@ This is still a reference deployment kit, not an operated service or a consensus
 ### Two-provider production deployment plan
 
 The approval-gated production architecture, network and DNS design, certificate and key custody, provider-separated secrets, storage, immutable off-site backups, monitoring/alerting, disaster-recovery playbooks and staging acceptance tests are documented in [PRODUCTION-DEPLOYMENT-PLAN.md](../../deployment/peer-audit/PRODUCTION-DEPLOYMENT-PLAN.md). This is a plan only: no cloud resources, DNS records, certificates, secrets, hosts or monitoring services have been provisioned. Decisions D1–D16 in that plan require explicit approval before infrastructure work. The initial proposed 2-of-2 quorum deliberately fails closed if either provider is unavailable.
+
+
+### Cloud pair and network strategy evaluation
+
+Added [`deployment/peer-audit/CLOUD-PAIR-AND-NETWORK-EVALUATION.md`](../../deployment/peer-audit/CLOUD-PAIR-AND-NETWORK-EVALUATION.md), comparing AWS + Azure, AWS + GCP and Azure + GCP, plus public end-to-end mTLS, site-to-site IPsec VPN and dedicated private connectivity. It includes an indicative budget envelope, cost sensitivities, operational-independence requirements, risks, dependencies and approval gates. It is decision support only: no provider is selected, no infrastructure is provisioned or modified, and production deployment remains unauthorized.
