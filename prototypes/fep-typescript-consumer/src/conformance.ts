@@ -1,0 +1,193 @@
+/**
+ * Black-box FEP 0.1 read-profile conformance probe.
+ *
+ * The harness performs only documented read requests. It does not attempt
+ * publisher-extension calls, authenticate, follow embedded links, or claim
+ * full schema/identity/trust validation.
+ */
+export interface CheckResult {
+  id: string;
+  status: "pass" | "fail" | "skip";
+  detail: string;
+}
+
+export interface ConformanceReport {
+  harness: "aster-fep-conformance";
+  harness_version: "0.1.0-alpha.1";
+  target: string;
+  protocol_version?: string;
+  started_at: string;
+  completed_at: string;
+  summary: { passed: number; failed: number; skipped: number };
+  checks: CheckResult[];
+}
+
+export interface HarnessOptions {
+  allowLoopbackHttp?: boolean;
+  timeoutMs?: number;
+}
+
+const TYPES = ["initiative", "need", "offer", "resource"] as const;
+const KEY_PATTERN = /^[A-Za-z0-9._~-]{1,120}$/;
+
+function loopback(host: string): boolean {
+  return ["127.0.0.1", "localhost", "[::1]"].includes(host);
+}
+
+export async function runConformance(
+  target: string,
+  options: HarnessOptions = {},
+): Promise<ConformanceReport> {
+  const started = new Date().toISOString();
+  const checks: CheckResult[] = [];
+  let origin: URL;
+  try {
+    origin = new URL(target);
+    if (origin.username || origin.password || origin.search || origin.hash ||
+        !(origin.protocol === "https:" ||
+          (options.allowLoopbackHttp === true && origin.protocol === "http:" && loopback(origin.hostname)))) {
+      throw new Error("Target must be HTTPS; loopback HTTP requires explicit test mode");
+    }
+    origin.pathname = "/";
+  } catch (error) {
+    throw new Error(error instanceof Error ? error.message : "Invalid target URL");
+  }
+
+  const timeoutMs = options.timeoutMs ?? 5000;
+  const request = async (path: string, headers: HeadersInit = {}): Promise<Response> => {
+    const url = new URL(path, origin);
+    if (url.origin !== origin.origin) throw new Error("Harness attempted a cross-origin request");
+    return fetch(url, { headers, redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
+  };
+  const check = (id: string, condition: boolean, detail: string) => {
+    checks.push({ id, status: condition ? "pass" : "fail", detail });
+  };
+  const skip = (id: string, detail: string) => checks.push({ id, status: "skip", detail });
+  const json = async (response: Response): Promise<any> => {
+    try { return await response.json(); }
+    catch { throw new Error(`Expected JSON response, received invalid JSON (HTTP ${response.status})`); }
+  };
+
+  let protocolVersion: string | undefined;
+  try {
+    const response = await request("/.well-known/humanity-federation", { Accept: "application/json" });
+    check("discovery.http_200", response.status === 200, `HTTP ${response.status}`);
+    if (response.status !== 200) throw new Error("Discovery endpoint did not return HTTP 200");
+    const discovery = await json(response);
+    protocolVersion = typeof discovery.protocol_version === "string" ? discovery.protocol_version : undefined;
+    check("discovery.protocol", discovery.protocol === "aster-fep", `protocol=${String(discovery.protocol)}`);
+    check("discovery.version", discovery.protocol_version === "0.1", `protocol_version=${String(discovery.protocol_version)}`);
+    check("discovery.participant", typeof discovery.participant?.id === "string" &&
+      typeof discovery.participant?.name === "string", "Participant id and name are present");
+    check("discovery.origin", typeof discovery.origin === "string" && new URL(discovery.origin).origin === origin.origin,
+      "Advertised origin matches target origin");
+    const endpoint = typeof discovery.records_endpoint === "string" ? new URL(discovery.records_endpoint) : null;
+    check("discovery.records_endpoint", !!endpoint && endpoint.origin === origin.origin &&
+      endpoint.pathname === "/federation/v1/records", "Records endpoint is origin-local and uses the FEP path");
+    check("discovery.record_types", Array.isArray(discovery.supported_record_types) &&
+      TYPES.every((type) => discovery.supported_record_types.includes(type)),
+      "All four FEP record types are advertised");
+    check("discovery.read_capabilities", discovery.capabilities?.list_records === true &&
+      discovery.capabilities?.retrieve_record === true, "List and retrieve capabilities are true");
+    check("discovery.write_boundary", discovery.capabilities?.write_api === false,
+      "FEP 0.1 write_api is false (publisher extension is separate)");
+
+    const listResponse = await request("/federation/v1/records?limit=25", { Accept: "application/json" });
+    check("records.list_http_200", listResponse.status === 200, `HTTP ${listResponse.status}`);
+    if (listResponse.status !== 200) throw new Error("Records collection did not return HTTP 200");
+    const listing = await json(listResponse);
+    check("records.list_envelope", listing.protocol === "aster-fep" &&
+      listing.protocol_version === "0.1" && Array.isArray(listing.items) &&
+      (listing.next_cursor === null || typeof listing.next_cursor === "string"),
+      "Collection envelope and cursor have expected types");
+
+    let firstKey: string | undefined;
+    let validItems = true;
+    if (Array.isArray(listing.items)) {
+      for (const item of listing.items) {
+        const keyOk = typeof item?.key === "string" && KEY_PATTERN.test(item.key);
+        const typeOk = TYPES.includes(item?.type);
+        let urlOk = false;
+        try {
+          const recordUrl = new URL(item.record_url);
+          urlOk = recordUrl.origin === origin.origin && recordUrl.pathname === `/federation/v1/records/${item.key}`;
+        } catch { /* malformed URL */ }
+        if (keyOk && typeOk && urlOk && !firstKey) firstKey = item.key;
+        validItems = validItems && keyOk && typeOk && urlOk &&
+          typeof item.id === "string" && typeof item.updated_at === "string";
+      }
+    }
+    check("records.list_items", validItems, "Every returned item has a valid key, type, id, timestamp and origin-local record URL");
+
+    if (firstKey) {
+      const recordResponse = await request(`/federation/v1/records/${firstKey}`, { Accept: "application/json" });
+      check("records.retrieve_http_200", recordResponse.status === 200, `HTTP ${recordResponse.status}`);
+      if (recordResponse.status === 200) {
+        const record = await json(recordResponse);
+        check("records.common_envelope", record.schema_version === "0.1" &&
+          TYPES.includes(record.type) && typeof record.id === "string" &&
+          typeof record.publisher?.id === "string" && typeof record.title === "string" &&
+          typeof record.summary === "string" && ["public", "unlisted"].includes(record.visibility),
+          "Retrieved record contains the common public FEP 0.1 envelope");
+        const etag = recordResponse.headers.get("etag");
+        const modified = recordResponse.headers.get("last-modified");
+        check("cache.validators_present", !!etag && !!modified,
+          "Record response includes ETag and Last-Modified");
+        if (etag) {
+          const conditional = await request(`/federation/v1/records/${firstKey}`, {
+            Accept: "application/json", "If-None-Match": etag,
+          });
+          check("cache.etag_304", conditional.status === 304,
+            `If-None-Match returned HTTP ${conditional.status}`);
+        } else skip("cache.etag_304", "Skipped because no ETag was supplied");
+        if (modified) {
+          const conditional = await request(`/federation/v1/records/${firstKey}`, {
+            Accept: "application/json", "If-Modified-Since": modified,
+          });
+          check("cache.last_modified_304", conditional.status === 304,
+            `If-Modified-Since returned HTTP ${conditional.status}`);
+        } else skip("cache.last_modified_304", "Skipped because no Last-Modified was supplied");
+      } else {
+        skip("records.common_envelope", "Skipped because retrieval failed");
+        skip("cache.validators_present", "Skipped because retrieval failed");
+        skip("cache.etag_304", "Skipped because retrieval failed");
+        skip("cache.last_modified_304", "Skipped because retrieval failed");
+      }
+    } else {
+      skip("records.retrieve_http_200", "Participant has no listed public record to retrieve");
+      skip("records.common_envelope", "No public record available");
+      skip("cache.validators_present", "No public record available");
+      skip("cache.etag_304", "No public record available");
+      skip("cache.last_modified_304", "No public record available");
+    }
+
+    const invalidType = await request("/federation/v1/records?type=not-a-fep-type");
+    check("errors.invalid_type_400", invalidType.status === 400,
+      `Unsupported type query returned HTTP ${invalidType.status}`);
+    const missing = await request("/federation/v1/records/conformance-missing-record");
+    check("errors.missing_record_404", missing.status === 404,
+      `Unknown record key returned HTTP ${missing.status}`);
+  } catch (error) {
+    checks.push({
+      id: "harness.execution",
+      status: "fail",
+      detail: error instanceof Error ? error.message : "Unexpected harness failure",
+    });
+  }
+
+  const summary = {
+    passed: checks.filter((item) => item.status === "pass").length,
+    failed: checks.filter((item) => item.status === "fail").length,
+    skipped: checks.filter((item) => item.status === "skip").length,
+  };
+  return {
+    harness: "aster-fep-conformance",
+    harness_version: "0.1.0-alpha.1",
+    target: origin.origin,
+    protocol_version: protocolVersion,
+    started_at: started,
+    completed_at: new Date().toISOString(),
+    summary,
+    checks,
+  };
+}
