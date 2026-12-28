@@ -85,6 +85,37 @@ export class FepError extends Error {
 
 const RECORD_TYPES = new Set<RecordType>(["initiative", "need", "offer", "resource"]);
 const KEY_PATTERN = /^[A-Za-z0-9._~-]{1,120}$/;
+const MAX_RESPONSE_BYTES = 1024 * 1024;
+
+async function readResponseText(response: Response): Promise<string> {
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_RESPONSE_BYTES) {
+    if (response.body) await response.body.cancel().catch(() => undefined);
+    throw new FepError("FEP endpoint response exceeds the 1 MiB limit", response.status);
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_RESPONSE_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        throw new FepError("FEP endpoint response exceeds the 1 MiB limit", response.status);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return new TextDecoder("utf-8").decode(bytes);
+}
 
 function parseJson<T>(body: string, status: number): T {
   try {
@@ -137,7 +168,7 @@ export class FepClient {
     const url = new URL("/.well-known/humanity-federation", this.origin);
     const response = await request(url, { Accept: "application/json" });
     if (!response.ok) throw new FepError("Discovery request failed", response.status);
-    const doc = parseJson<DiscoveryDocument>(await response.text(), response.status);
+    const doc = parseJson<DiscoveryDocument>(await readResponseText(response), response.status);
     if (doc.protocol !== "aster-fep" || doc.protocol_version !== "0.1") {
       throw new FepError("Unsupported FEP protocol or version");
     }
@@ -175,7 +206,7 @@ export class FepClient {
     if (options.cursor !== undefined) url.searchParams.set("cursor", options.cursor);
     const response = await request(url, { Accept: "application/json" });
     if (!response.ok) throw new FepError("FEP list request failed", response.status);
-    const result = parseJson<RecordList>(await response.text(), response.status);
+    const result = parseJson<RecordList>(await readResponseText(response), response.status);
     if (result.protocol !== "aster-fep" || result.protocol_version !== "0.1" ||
         !Array.isArray(result.items) ||
         !(result.next_cursor === null || typeof result.next_cursor === "string")) {
@@ -205,7 +236,7 @@ export class FepClient {
     if (options.cursor !== undefined) url.searchParams.set("cursor", options.cursor);
     const response = await request(url, { Accept: "application/json" });
     if (!response.ok) throw new FepError("FEP change-feed request failed", response.status);
-    const result = parseJson<FepChangeList>(await response.text(), response.status);
+    const result = parseJson<FepChangeList>(await readResponseText(response), response.status);
     if (result.protocol !== "aster-fep" || result.protocol_version !== "0.1" ||
         !Array.isArray(result.items) || typeof result.checkpoint !== "string" ||
         !(result.next_cursor === null || typeof result.next_cursor === "string")) {
@@ -230,7 +261,7 @@ export class FepClient {
       return { record: null, etag: response.headers.get("etag") ?? etag, notModified: true };
     }
     if (!response.ok) throw new FepError("FEP record retrieval failed", response.status);
-    const record = parseJson<HumanityRecord>(await response.text(), response.status);
+    const record = parseJson<HumanityRecord>(await readResponseText(response), response.status);
     if (record.schema_version !== "0.1" || !RECORD_TYPES.has(record.type) ||
         typeof record.id !== "string" || typeof record.publisher?.id !== "string") {
       throw new FepError("Retrieved record does not satisfy the common FEP record envelope");
