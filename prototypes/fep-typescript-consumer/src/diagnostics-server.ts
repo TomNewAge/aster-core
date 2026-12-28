@@ -8,7 +8,7 @@ export interface DiagnosticsServerOptions {
   host?: "127.0.0.1" | "::1" | "localhost";
 }
 
-const ROUTES = new Set(["/healthz", "/diagnostics", "/participants", "/history", "/metrics", "/monitor", "/participant", "/events"]);
+const ROUTES = new Set(["/healthz", "/diagnostics", "/participants", "/history", "/metrics", "/monitor", "/participant", "/events", "/audit"]);
 
 /**
  * Read-only local diagnostics HTTP server. It deliberately binds only to a
@@ -121,6 +121,24 @@ export function createDiagnosticsServer(
       response.writeHead(200);
       response.end(JSON.stringify({ schema: "aster-fep-applied-event-history", version: "0.1-alpha",
         participantId, events: coordinator.getAppliedEvents(participantId, limit) }));
+      return;
+    }
+    if (pathname === "/audit") {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const participantId = url.searchParams.get("participantId");
+      if (!participantId) {
+        response.writeHead(400);
+        response.end(JSON.stringify({ error: "participantId_required" }));
+        return;
+      }
+      if (!coordinator.listParticipants().includes(participantId)) {
+        response.writeHead(404);
+        response.end(JSON.stringify({ error: "participant_not_registered" }));
+        return;
+      }
+      response.writeHead(200);
+      response.end(JSON.stringify({ schema: "aster-fep-integrity-audit", version: "0.1-alpha",
+        audit: coordinator.auditParticipant(participantId) }));
       return;
     }
     if (pathname === "/history") {
