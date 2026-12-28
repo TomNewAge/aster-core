@@ -235,3 +235,25 @@ returns the latest persisted reports. `GET /provenance` remains a read-only live
 check and does not create history. Snapshots are local observations, not signed
 attestations. They record what this consumer found at a point in time and do not
 prove that the publisher supplied truthful data or that the remote source has not changed.
+
+### Local participant key registry (experimental trust primitive)
+
+The SQLite adapter can maintain an operator-provisioned, participant-scoped
+Ed25519 public-key registry. registerParticipantKey() validates the PEM key
+type and stores a key identifier, algorithm, creation timestamp and active
+status. revokeParticipantKey() records a revocation timestamp without
+deleting the historical key row. listParticipantKeys() exposes lifecycle
+metadata without exposing private key material (the store never accepts or
+stores private keys).
+
+verifyParticipantSignature() verifies an Ed25519 signature over the exact
+UTF-8 payload string supplied by the caller. The signature is base64url
+encoded. Verification distinguishes an unknown key, a revoked key and an
+invalid signature. A revoked key is never accepted for new verification.
+
+This is a local trust primitive, not yet a FEP identity standard. Keys must be
+provisioned through a trusted operator channel; this implementation does not
+discover keys from participant metadata, establish legal identity, authenticate
+an organization, define a canonical signed-record representation, or provide
+key-rotation proofs. A valid signature proves only that the supplied payload
+was signed by the private key corresponding to the registered public key.
