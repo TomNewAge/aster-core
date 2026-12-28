@@ -5,6 +5,8 @@ import { SqliteSyncStore } from "./sqlite-store.js";
 import { digestRecoveryPolicy } from "./policy-governance.js";
 import { signRecoveryPolicyBootstrap } from "./policy-bootstrap.js";
 import { applyWitnessedRecoveryPolicyBootstrap } from "./witnessed-policy-activation.js";
+import { serializeRecoveryPolicyBootstrap } from "./policy-bootstrap.js";
+import { policySubjectDigest, signPolicyWitnessAttestation as signCheckpointWitness, type PolicyWitnessStatement as CheckpointWitnessStatement } from "./policy-witness.js";
 import { digestPolicyOperation, signPolicyWitnessAttestation, verifyPolicyWitnessAttestation,
   type PolicyWitnessStatement } from "./policy-witnesses.js";
 
@@ -66,10 +68,11 @@ test("witnessed bootstrap requires both authority approval and independent witne
   const bootstrap=signRecoveryPolicyBootstrap(statement,[{authority_id:"authority",private_key:authority.privateKey}]);
   const payload=JSON.stringify({schema:statement.schema,version:statement.version,participant_id:statement.participant_id,
     policy_version:statement.policy_version,policy_sha256:statement.policy_sha256,issued_at:statement.issued_at,expires_at:statement.expires_at});
-  const witnessStatement:PolicyWitnessStatement={schema:"aster-fep-policy-witness-attestation",version:"0.1-alpha",
-    participant_id:participant,operation:"bootstrap",operation_sha256:digestPolicyOperation(payload),witness_set_version:"witness-v1",
+  const witnessStatement:CheckpointWitnessStatement={schema:"aster-fep-policy-witness-attestation",version:"0.1-alpha",
+    participant_id:participant,witness_set_version:"witness-v1",subject_type:"policy_bootstrap",
+    subject_sha256:policySubjectDigest(serializeRecoveryPolicyBootstrap(statement)),
     issued_at:"2026-12-29T00:00:00.000Z",expires_at:"2026-12-30T00:00:00.000Z"};
-  const attestation=signPolicyWitnessAttestation(witnessStatement,[
+  const attestation=signCheckpointWitness(witnessStatement,[
     {witness_id:"w1",private_key:w1.privateKey},{witness_id:"w2",private_key:w2.privateKey}]);
   applyWitnessedRecoveryPolicyBootstrap(store,bootstrap,attestation,new Date("2026-12-29T01:00:00.000Z"));
   assert.equal(store.getActiveRecoveryPolicyVersion(participant),"genesis");
