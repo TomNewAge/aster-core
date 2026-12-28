@@ -132,6 +132,55 @@ class PublisherAPITests(unittest.TestCase):
         self.assertEqual(json.loads(body)["status"], "withdrawn")
         self.assertEqual(self.store.get(key)["status"], "withdrawn")
 
+    def test_update_requires_if_match_precondition(self):
+        _, _, body = self.request("POST", "/publisher/v1/records", sample_record())
+        key = json.loads(body)["key"]
+        status, _, body = self.request("PUT", f"/publisher/v1/records/{key}", sample_record())
+        self.assertEqual(status, 428)
+        self.assertEqual(json.loads(body)["error"]["code"], "precondition_required")
+
+    def test_stale_revision_cannot_overwrite_newer_record(self):
+        _, _, body = self.request("POST", "/publisher/v1/records", sample_record())
+        key = json.loads(body)["key"]
+        updated = sample_record()
+        updated["title"] = "First update"
+        status, headers, body = self.request(
+            "PUT", f"/publisher/v1/records/{key}", updated,
+            extra_headers={"If-Match": '"1"'}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["record"]["revision"], 2)
+        self.assertEqual(headers["ETag"], '"2"')
+
+        stale = sample_record()
+        stale["title"] = "Stale overwrite"
+        status, _, body = self.request(
+            "PUT", f"/publisher/v1/records/{key}", stale,
+            extra_headers={"If-Match": '"1"'}
+        )
+        self.assertEqual(status, 412)
+        self.assertEqual(json.loads(body)["error"]["code"], "revision_conflict")
+        self.assertEqual(self.store.get(key)["title"], "First update")
+
+    def test_withdrawal_increments_revision_and_removes_record_from_public_listing(self):
+        _, _, body = self.request("POST", "/publisher/v1/records", sample_record())
+        key = json.loads(body)["key"]
+        status, headers, body = self.request(
+            "DELETE", f"/publisher/v1/records/{key}",
+            extra_headers={"If-Match": '"1"'}
+        )
+        self.assertEqual(status, 200)
+        result = json.loads(body)
+        self.assertEqual(result["status"], "withdrawn")
+        self.assertEqual(result["revision"], 2)
+        self.assertEqual(headers["ETag"], '"2"')
+        self.assertEqual(self.store.get(key)["status"], "withdrawn")
+
+        request = urllib.request.Request(self.base + "/federation/v1/records")
+        with urllib.request.urlopen(request, timeout=3) as response:
+            listing = json.loads(response.read())
+        self.assertFalse(any(item["key"] == key for item in listing["items"]))
+
     def test_publisher_cannot_modify_another_publishers_record(self):
         record = sample_record()
         record["publisher"] = {"id": "https://other.example/org", "name": "Other"}
