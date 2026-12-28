@@ -1,7 +1,7 @@
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import type { FepChange, HumanityRecord } from "./client.js";
 import { SqliteSyncStore } from "./sqlite-store.js";
 
@@ -139,5 +139,34 @@ test("persists and lists provenance verification snapshots", () => {
   assert.equal(history[0].checkedAt, "2026-12-29T00:01:00.000Z");
   assert.equal(history[1].checkedAt, "2026-12-29T00:00:00.000Z");
   assert.throws(() => store.listProvenanceChecks("https://participant.example", 0), RangeError);
+  store.close();
+});
+
+
+test("registers, verifies, and revokes participant Ed25519 keys", () => {
+  const store = new SqliteSyncStore();
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const payload = JSON.stringify({ participant: "https://participant.example", statement: "test" });
+  const signature = sign(null, Buffer.from(payload, "utf8"), privateKey).toString("base64url");
+  store.registerParticipantKey("https://participant.example", "key-2026-01", pem, "2026-12-29T00:00:00.000Z");
+  assert.deepEqual(store.verifyParticipantSignature("https://participant.example", "key-2026-01", payload, signature),
+    { valid: true, reason: "valid" });
+  assert.deepEqual(store.verifyParticipantSignature("https://participant.example", "key-2026-01", payload + " ", signature),
+    { valid: false, reason: "invalid_signature" });
+  assert.equal(store.listParticipantKeys("https://participant.example")[0].status, "active");
+  assert.equal(store.revokeParticipantKey("https://participant.example", "key-2026-01", "2026-12-29T01:00:00.000Z"), true);
+  assert.deepEqual(store.verifyParticipantSignature("https://participant.example", "key-2026-01", payload, signature),
+    { valid: false, reason: "key_revoked" });
+  assert.equal(store.revokeParticipantKey("https://participant.example", "key-2026-01"), false);
+  assert.equal(store.listParticipantKeys("https://participant.example")[0].revokedAt, "2026-12-29T01:00:00.000Z");
+  store.close();
+});
+
+test("rejects non-Ed25519 participant keys", () => {
+  const store = new SqliteSyncStore();
+  const { publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  assert.throws(() => store.registerParticipantKey("https://participant.example", "rsa-key", pem), /Ed25519/);
   store.close();
 });
