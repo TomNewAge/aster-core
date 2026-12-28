@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { peerAuditPublicationDigest, signPeerAuditExternalReceipt, type PeerAuditExternalPublisher,
-  type PeerAuditExternalReceipt, type PeerAuditPublicationPayload, type PeerAuditPublishedBundle } from "./peer-audit-transparency.js";
+  type PeerAuditPublicationPayload, type PeerAuditPublishedBundle } from "./peer-audit-transparency.js";
 import { QuorumPeerAuditExternalPublisher } from "./peer-audit-receipt-quorum.js";
 
 const payload = { schema: "aster-peer-audit-merkle-publication-v1", participant_id: "peer-audit:q",
@@ -36,9 +36,4 @@ test("independent receipt quorum verifies each signature and fails closed on spl
     down
   ], quorum: 2, primaryPublisherId: "operator-a" });
   await assert.rejects(() => unavailable.publish(payload), /quorum unavailable/);
-  const forged = member("operator-d");
-  const forgedPublisher: PeerAuditExternalPublisher = { publish: async () => ({
-    ...forged.publisher ? ({} as PeerAuditExternalReceipt) : ({} as PeerAuditExternalReceipt)
-  }), fetchLatest: async () => null };
-  void forgedPublisher;
 });
