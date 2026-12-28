@@ -2,7 +2,7 @@ import { createServer, type Server } from "node:https";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { request as httpsRequest, type RequestOptions } from "node:https";
 import type { TLSSocket } from "node:tls";
-import { createPrivateKey, createPublicKey, randomUUID } from "node:crypto";
+import { createPrivateKey } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import {
   peerAuditPublicationDigest, serializePeerAuditExternalReceiptStatement,
@@ -41,7 +41,6 @@ export interface PeerAuditReceiptServerOptions {
   now?: () => Date;
   maxBodyBytes?: number;
 }
-type Stored = { payload: PeerAuditPublicationPayload; receipt: PeerAuditExternalReceipt };
 function json(res: ServerResponse, status: number, body: unknown): void {
   const bytes = Buffer.from(JSON.stringify(body));
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": bytes.length,
@@ -57,9 +56,18 @@ function exactPayload(value: any): value is PeerAuditPublicationPayload {
 }
 function bodyOf(req: IncomingMessage, limit: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = []; let size = 0;
-    req.on("data", (chunk: Buffer) => { size += chunk.length; if (size > limit) { reject(new Error("body_too_large")); req.destroy(); return; } chunks.push(Buffer.from(chunk)); });
-    req.on("end", () => resolve(Buffer.concat(chunks)));
+    const chunks: Buffer[] = []; let size = 0, tooLarge = false;
+    req.on("data", (chunk: Buffer) => {
+      if (tooLarge) return;
+      size += chunk.length;
+      if (size > limit) { tooLarge = true; chunks.length = 0; return; }
+      chunks.push(Buffer.from(chunk));
+    });
+    req.on("end", () => {
+      if (tooLarge) reject(new Error("body_too_large"));
+      else resolve(Buffer.concat(chunks));
+    });
+    req.on("aborted", () => reject(new Error("request_aborted")));
     req.on("error", reject);
   });
 }
@@ -68,16 +76,24 @@ function verifyPayload(payload: PeerAuditPublicationPayload, witnessStore: Pick<
   const cp = verifySignedMerkleCheckpoint(witnessStore, payload.checkpoint, now);
   if (!cp.valid || cp.participantId !== payload.participant_id) throw new Error("witness quorum or checkpoint validation failed");
   if (payload.inclusion_proofs.length !== cp.treeSize) throw new Error("inclusion proof set is incomplete");
-  const seen = new Set<number>();
+  const seen = new Set<number>(), seenAuditSequences = new Set<number>();
+  const sequenceByLeaf: Array<{ index: number; auditSequence: number }> = [];
   for (const item of payload.inclusion_proofs) {
-    const p = item?.proof, index = p?.leaf_index;
+    const p = item?.proof, index = p?.leaf_index, auditSequence = item?.audit_sequence;
     if (!Number.isSafeInteger(index) || index < 0 || index >= cp.treeSize || seen.has(index) ||
-        !Number.isSafeInteger(item.audit_sequence) || item.audit_sequence < 1 ||
+        !Number.isSafeInteger(auditSequence) || auditSequence < 1 || seenAuditSequences.has(auditSequence) ||
         p.tree_size !== cp.treeSize || !HEX.test(p.leaf_hash) || !verifyMerkleInclusionProof(p, cp.merkleRoot))
       throw new Error("invalid or duplicate inclusion proof");
     seen.add(index);
+    seenAuditSequences.add(auditSequence);
+    sequenceByLeaf.push({ index, auditSequence });
   }
   if (seen.size !== cp.treeSize) throw new Error("inclusion proof coverage incomplete");
+  sequenceByLeaf.sort((a, b) => a.index - b.index);
+  for (let i = 1; i < sequenceByLeaf.length; i++) {
+    if (sequenceByLeaf[i].auditSequence <= sequenceByLeaf[i - 1].auditSequence)
+      throw new Error("audit sequence mapping must increase with Merkle leaf index");
+  }
 }
 export function createPeerAuditReceiptServer(options: PeerAuditReceiptServerOptions): Server {
   if (!ID.test(options.publisherId) || options.bearerToken.length < 32 || !options.allowedClientFingerprints.length)
@@ -105,7 +121,7 @@ export function createPeerAuditReceiptServer(options: PeerAuditReceiptServerOpti
   };
   const limit = options.maxBodyBytes ?? MAX_BODY;
   if (!Number.isSafeInteger(limit) || limit < 1024 || limit > 32 * 1024 * 1024) throw new RangeError("invalid receipt body limit");
-  return createServer({ ...options.tls, requestCert: true, rejectUnauthorized: true }, async (req, res) => {
+  const server = createServer({ ...options.tls, requestCert: true, rejectUnauthorized: true }, async (req, res) => {
     try {
       const tlsSocket = req.socket as TLSSocket;
       const cert = tlsSocket.getPeerCertificate();
@@ -197,6 +213,11 @@ export function createPeerAuditReceiptServer(options: PeerAuditReceiptServerOpti
         { error: "publication_rejected" });
     }
   });
+  server.requestTimeout = 30_000;
+  server.headersTimeout = 15_000;
+  server.keepAliveTimeout = 5_000;
+  server.maxHeadersCount = 100;
+  return server;
 }
 
 export class HttpPeerAuditExternalPublisher implements PeerAuditExternalPublisher {
