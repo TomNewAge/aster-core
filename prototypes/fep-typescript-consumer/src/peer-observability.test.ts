@@ -8,10 +8,10 @@ test("peer health detects silence, backlog, dead letters and recent failures", a
   const store = new PeerReliabilityStore();
   const reliability = new PeerReliability(store, { now: () => now, maxAttempts: 1, circuitFailureThreshold: 1 });
   const governance = new PeerGovernance(store, { now: () => now, thresholds: { silentAfterMs: 500, pendingWarning: 2, deadWarning: 1, failureWindowMs: 500 }, reliability });
-  reliability.enqueue("peer:quiet", "q1", {});
-  assert.equal(governance.inspectPeer("peer:quiet").health, "silent");
   reliability.enqueue("peer:busy", "b1", {});
   reliability.enqueue("peer:busy", "b2", {});
+  reliability.enqueue("peer:quiet", "q1", {});
+  assert.equal(governance.inspectPeer("peer:quiet").health, "silent");
   assert.ok(governance.inspectPeer("peer:busy").reasons.includes("pending_backlog"));
   await reliability.processOne("worker", async () => { throw new Error("offline"); });
   const failed = governance.inspectPeer("peer:busy");
@@ -70,7 +70,7 @@ test("retry, circuit and delivery decisions are durably audited", async () => {
   let now = 20_000;
   const store = new PeerReliabilityStore();
   const reliability = new PeerReliability(store, { now: () => now, circuitFailureThreshold: 1, circuitResetMs: 100, baseDelayMs: 10, maxDelayMs: 10, jitterRatio: 0 });
-  const governance = new PeerGovernance(store, { now: () => now });
+  const governance = new PeerGovernance(store, { now: () => now, reliability });
   reliability.enqueue("peer:audit", "m1", {});
   reliability.enqueue("peer:audit", "m2", {});
   assert.equal((await reliability.processOne("worker", async () => { throw new Error("network"); })).status, "retry_scheduled");
