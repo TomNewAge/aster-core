@@ -79,6 +79,20 @@ test("manual dead-letter replay requires authentication, strict JSON and is audi
   assert.equal(duplicate.status, 409);
 });
 
+
+test("manual replay and operator attribution roll back together if the audit write fails", async t => {
+  const f = await fixture(t);
+  f.store.db.exec(`CREATE TRIGGER reject_operator_action BEFORE INSERT ON fep_peer_audit
+    WHEN NEW.event='operator_action' BEGIN SELECT RAISE(ABORT,'audit_blocked'); END;`);
+  const response = await f.call("/peer-governance/api/dead-letters/retry", {
+    method: "POST", headers: { ...f.auth, "Content-Type": "application/json" },
+    body: JSON.stringify({ peerId: "peer:api", messageId: "msg-dead" })
+  });
+  assert.equal(response.status, 409);
+  assert.equal(f.store.get("peer:api", "msg-dead")?.state, "dead");
+  assert.equal(f.governance.audit("peer:api").filter(x => x.event === "dead_letter_manual_replay").length, 0);
+});
+
 test("API validates query limits, request size, method and console security headers", async t => {
   const f = await fixture(t);
   const invalid = await f.call("/peer-governance/api/audit?limit=1001", { headers: f.auth });
