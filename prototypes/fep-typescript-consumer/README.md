@@ -186,13 +186,12 @@ participant availability.
 
 ### Applied event journal
 
-The coordinator writes an event-journal row only after the corresponding local
-projection operation succeeds. Rows preserve participant identity, source
-sequence, record key/id/type, feed operation, actual local action, revision,
-publisher timestamp, and local observation timestamp. A unique
+The coordinator writes an event-journal row after each local projection operation completes. Rows preserve participant identity, source sequence, record key/id/type, feed operation, intended local action, operation result (`applied` or `ignored_stale`), revision, publisher timestamp, and local observation timestamp. SQLite upsert/remove methods return `false` when a revision/sequence guard rejects an older event; this is journalled as `ignored_stale`, not as an applied mutation. Existing databases are migrated with a default `applied` result for historical rows, whose original operation outcome cannot be reconstructed. A unique
 (participant, sequence) constraint makes replayed journal writes idempotent.
-This is an applied-event audit trail, not a raw network trace: events whose
-local operation fails are not recorded as applied.
+This is a processed-event audit trail, not a raw network trace: events whose
+local operation throws are not journalled; stale operations are retained with
+`result: "ignored_stale"`. Integrity checks compare projections only with rows
+whose result is `applied`.
 
 
 ### Participant integrity audit
