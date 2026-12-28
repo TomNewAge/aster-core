@@ -660,6 +660,8 @@ The exchange API in `src/transparency-checkpoint.ts` is:
   performs the same checks before persisting the remote evidence.
 - `getImportedTransparencyCheckpoint(participantId, sequence)` retrieves the
   stored imported envelope from SQLite.
+- `verifyImportedTransparencyCheckpoint()` reloads the stored envelope and
+  repeats cryptographic and log-proof verification.
 
 The receiver does not need the source participant's local SQLite log. It does
 need an independently provisioned witness-set snapshot containing the exact
