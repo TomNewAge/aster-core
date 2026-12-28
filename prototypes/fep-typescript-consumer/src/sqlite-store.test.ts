@@ -112,3 +112,17 @@ test("migrates projection provenance columns on an existing local records table"
   assert.equal(stored?.contentSha256, null);
   store.close();
 });
+
+
+test("verifies local content digests and detects tampered projection content", () => {
+  const store = new SqliteSyncStore();
+  store.upsert("https://participant.example", "need-alpha", record, event(1, 2));
+  const initial = store.verifyProjectionProvenance("https://participant.example");
+  assert.equal(initial.verified, 1);
+  assert.equal(initial.mismatches, 0);
+  store.database.prepare("UPDATE fep_local_records SET body_json = ? WHERE participant_id = ? AND record_key = ?").run(JSON.stringify({ ...record, title: "Tampered locally" }), "https://participant.example", "need-alpha");
+  const tampered = store.verifyProjectionProvenance("https://participant.example");
+  assert.equal(tampered.mismatches, 1);
+  assert.equal(tampered.findings[0].status, "digest_mismatch");
+  store.close();
+});
