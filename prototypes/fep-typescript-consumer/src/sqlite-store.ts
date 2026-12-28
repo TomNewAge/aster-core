@@ -365,6 +365,40 @@ export class SqliteSyncStore {
       report: JSON.parse(row.report_json) as ReturnType<SqliteSyncStore["auditParticipant"]> }));
   }
 
+  diffIntegrityAudits(participantId: string): {
+    participantId: string;
+    baseline: { id: number; auditedAt: string } | null;
+    latest: { id: number; auditedAt: string } | null;
+    newFindings: string[];
+    resolvedFindings: string[];
+    persistentFindings: string[];
+    status: "insufficient_history" | "unchanged" | "changed";
+  } {
+    this.assertParticipantId(participantId);
+    const rows = this.database.prepare(
+      "SELECT id, audited_at, report_json FROM fep_integrity_audits WHERE participant_id = ? ORDER BY id DESC LIMIT 2"
+    ).all(participantId) as Array<{ id: number; audited_at: string; report_json: string }>;
+    if (rows.length < 2) {
+      return { participantId, baseline: null,
+        latest: rows.length ? { id: Number(rows[0].id), auditedAt: String(rows[0].audited_at) } : null,
+        newFindings: [], resolvedFindings: [], persistentFindings: [], status: "insufficient_history" };
+    }
+    const latestReport = JSON.parse(rows[0].report_json) as { findings: string[] };
+    const baselineReport = JSON.parse(rows[1].report_json) as { findings: string[] };
+    const latest = new Set(latestReport.findings);
+    const baseline = new Set(baselineReport.findings);
+    const newFindings = [...latest].filter(item => !baseline.has(item)).sort();
+    const resolvedFindings = [...baseline].filter(item => !latest.has(item)).sort();
+    const persistentFindings = [...latest].filter(item => baseline.has(item)).sort();
+    return {
+      participantId,
+      baseline: { id: Number(rows[1].id), auditedAt: String(rows[1].audited_at) },
+      latest: { id: Number(rows[0].id), auditedAt: String(rows[0].audited_at) },
+      newFindings, resolvedFindings, persistentFindings,
+      status: newFindings.length || resolvedFindings.length ? "changed" : "unchanged"
+    };
+  }
+
   /** Return a SyncTarget scoped to one participant origin/identity. */
   targetFor(participantId: string): SyncTarget {
     this.assertParticipantId(participantId);
