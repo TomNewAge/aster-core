@@ -66,9 +66,9 @@ async function startOperator(config: string, port: number): Promise<Operator> {
 async function stopOperator(operator: Operator): Promise<void> {
   if (operator.child.exitCode !== null || operator.child.killed) return;
   await new Promise<void>(resolve => {
-    operator.child.once("exit", () => resolve());
+    const force = setTimeout(() => { if (operator.child.exitCode === null) operator.child.kill("SIGKILL"); }, 3000);
+    operator.child.once("exit", () => { clearTimeout(force); resolve(); });
     operator.child.kill("SIGTERM");
-    setTimeout(() => { if (operator.child.exitCode === null) operator.child.kill("SIGKILL"); }, 3000);
   });
 }
 test("two independently running receipt operators reach quorum and recover their own durable SQLite state", async () => {
@@ -93,7 +93,7 @@ test("two independently running receipt operators reach quorum and recover their
   writeFileSync(join(secrets, "operator-a.token"), tokenA, { mode: 0o600 });
   writeFileSync(join(secrets, "operator-b.token"), tokenB, { mode: 0o600 });
   const participant = "peer-audit:independent-process-test", setVersion = "witness-set-test";
-  const ports = [await freePort(), await freePort()];
+  const portA = await freePort(); let portB = await freePort(); while (portB === portA) portB = await freePort();\n  const ports = [portA, portB];
   const configs = receipts.map((receipt, index) => {
     const id = receipt.id, port = ports[index];
     const value = { publisherId: id, bearerTokenFile: "secrets/" + id + ".token",
@@ -110,7 +110,7 @@ test("two independently running receipt operators reach quorum and recover their
   let operators: Operator[] = [];
   const source = new PeerReliabilityStore(), localStore = new SqliteSyncStore();
   try {
-    operators = [await startOperator(configs[0], ports[0]), await startOperator(configs[1], ports[1])];
+    operators.push(await startOperator(configs[0], ports[0]));\n    operators.push(await startOperator(configs[1], ports[1]));
     for (const witness of witnesses)
       localStore.registerPolicyWitness(participant, witness.id, pem(witness.keys.publicKey));
     localStore.createPolicyWitnessSet(participant, setVersion, 2, witnesses.map(w => w.id));
@@ -131,7 +131,7 @@ test("two independently running receipt operators reach quorum and recover their
     assert.equal(first.receipt.statement.publisher_id, "operator-a");
     assert.equal((await publisher.fetchLatest(participant))?.checkpoint.statement.tree_size, 1);
     await stopOperator(operators[0]);
-    operators = [await startOperator(configs[0], ports[0]), operators[1]];
+    const restartedA = await startOperator(configs[0], ports[0]);\n    operators[0] = restartedA;
     assert.equal((await publisher.fetchLatest(participant))?.checkpoint.statement.tree_size, 1);
   } finally {
     await Promise.all(operators.map(stopOperator));
