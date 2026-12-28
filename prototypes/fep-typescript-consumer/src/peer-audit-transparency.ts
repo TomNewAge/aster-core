@@ -91,6 +91,22 @@ export function peerAuditPublicationDigest(payload: PeerAuditPublicationPayload)
   return sha(JSON.stringify({ schema: payload.schema, participant_id: payload.participant_id,
     checkpoint: payload.checkpoint, consistency_proof: payload.consistency_proof, inclusion_proofs: payload.inclusion_proofs }));
 }
+export function verifyPeerAuditExternalReceipt(payload: PeerAuditPublicationPayload,
+  receipt: PeerAuditExternalReceipt, expectedPublisherId: string, publicKeyPem: string): boolean {
+  try {
+    const key = createPublicKey(publicKeyPem);
+    const statement = receipt.statement;
+    if (key.asymmetricKeyType !== "ed25519" || statement.publisher_id !== expectedPublisherId ||
+        statement.participant_id !== payload.participant_id ||
+        statement.publication_sha256 !== peerAuditPublicationDigest(payload) ||
+        statement.tree_size !== payload.checkpoint.statement.tree_size ||
+        statement.merkle_root !== payload.checkpoint.statement.merkle_root ||
+        typeof receipt.signature !== "string" || !/^[A-Za-z0-9_-]+$/.test(receipt.signature)) return false;
+    return verifyBytes(null, Buffer.from(serializePeerAuditExternalReceiptStatement(statement)),
+      key, Buffer.from(receipt.signature, "base64url"));
+  } catch { return false; }
+}
+
 export function signPeerAuditExternalReceipt(statement: PeerAuditExternalReceiptStatement,
   privateKey: KeyLike | string): PeerAuditExternalReceipt {
   const key = typeof privateKey === "string" || Buffer.isBuffer(privateKey) ? createPrivateKey(privateKey) : privateKey;
@@ -205,16 +221,7 @@ export class PeerAuditTransparencyService {
   }
 
   private verifyExternalReceipt(payload: PeerAuditPublicationPayload, receipt: PeerAuditExternalReceipt): boolean {
-    try {
-      const s = receipt.statement;
-      if (s.publisher_id !== this.options.publisherId || s.participant_id !== this.participantId ||
-          s.publication_sha256 !== peerAuditPublicationDigest(payload) ||
-          s.tree_size !== payload.checkpoint.statement.tree_size ||
-          s.merkle_root !== payload.checkpoint.statement.merkle_root ||
-          typeof receipt.signature !== "string" || !/^[A-Za-z0-9_-]+$/.test(receipt.signature)) return false;
-      return verifyBytes(null, Buffer.from(serializePeerAuditExternalReceiptStatement(s)),
-        this.publisherKey, Buffer.from(receipt.signature, "base64url"));
-    } catch { return false; }
+    return verifyPeerAuditExternalReceipt(payload, receipt, this.options.publisherId, this.options.publisherPublicKeyPem);
   }
 
   private validatePublication(bundle: PeerAuditPublishedBundle, now: Date): void {
