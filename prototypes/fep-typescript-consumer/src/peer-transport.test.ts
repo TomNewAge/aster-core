@@ -123,7 +123,7 @@ test("peer endpoint handles concurrent duplicate delivery idempotently and rejec
   checkpoint:{statement:{participant_id:"peer:A"}},consistency_proof:null});
  const request=(nonce:string)=>{
   const timestamp=new Date().toISOString();
-  const payload=["POST","/peer/v1/trust-messages",timestamp,nonce,createHash("sha256").update(body).digest("hex")].join("\\n");
+  const payload=["POST","/peer/v1/trust-messages",timestamp,nonce,createHash("sha256").update(body).digest("hex")].join("\n");
   return fetch(url,{method:"POST",body,headers:{"content-type":"application/json",
    "x-aster-sender":"peer:A","x-aster-key-id":"key-A","x-aster-timestamp":timestamp,
    "x-aster-nonce":nonce,"x-aster-signature":sign(null,Buffer.from(payload),sender.privateKey).toString("base64url")}});
