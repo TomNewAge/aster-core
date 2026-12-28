@@ -191,6 +191,45 @@ export class SqliteSyncStore {
     }));
   }
 
+  getSyncMetrics(since?: string): {
+    windowStart: string | null;
+    totals: { runs: number; successes: number; errors: number; eventsProcessed: number; averageDurationMs: number | null };
+    participants: Array<{ participantId: string; runs: number; successes: number; errors: number; eventsProcessed: number; averageDurationMs: number | null; lastSuccessAt: string | null }>;
+  } {
+    if (since !== undefined && (!Number.isFinite(Date.parse(since)) || new Date(since).toISOString() !== since)) {
+      throw new TypeError("since must be a valid ISO-8601 UTC timestamp");
+    }
+    const rows = this.database.prepare(`
+      SELECT participant_id, outcome, started_at, finished_at, events_processed
+      FROM fep_sync_history WHERE (? IS NULL OR finished_at >= ?)
+      ORDER BY participant_id, id
+    `).all(since ?? null, since ?? null) as Array<Record<string, unknown>>;
+    const grouped = new Map<string, Array<Record<string, unknown>>>();
+    for (const row of rows) {
+      const id = String(row.participant_id);
+      const group = grouped.get(id) ?? [];
+      group.push(row);
+      grouped.set(id, group);
+    }
+    const summarize = (items: Array<Record<string, unknown>>) => {
+      const durations = items.map(row => Math.max(0, Date.parse(String(row.finished_at)) - Date.parse(String(row.started_at))));
+      const successes = items.filter(row => row.outcome === "success");
+      return {
+        runs: items.length, successes: successes.length, errors: items.length - successes.length,
+        eventsProcessed: items.reduce((sum, row) => sum + Number(row.events_processed), 0),
+        averageDurationMs: durations.length ? Math.round(durations.reduce((sum, value) => sum + value, 0) / durations.length) : null,
+        lastSuccessAt: successes.length ? String(successes[successes.length - 1].finished_at) : null
+      };
+    };
+    const participants = [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b))
+      .map(([participantId, items]) => ({ participantId, ...summarize(items) }));
+    const total = summarize(rows);
+    return { windowStart: since ?? null,
+      totals: { runs: total.runs, successes: total.successes, errors: total.errors,
+        eventsProcessed: total.eventsProcessed, averageDurationMs: total.averageDurationMs },
+      participants };
+  }
+
   /** Return a SyncTarget scoped to one participant origin/identity. */
   targetFor(participantId: string): SyncTarget {
     this.assertParticipantId(participantId);
