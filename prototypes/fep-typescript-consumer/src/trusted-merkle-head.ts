@@ -9,7 +9,7 @@ export interface TrustedMerkleHead {
 export interface TrustedMerkleHeadStore {
   getTrustedMerkleHead(participantId:string):TrustedMerkleHead|null;
   acceptTrustedMerkleHead(input:{participantId:string;treeSize:number;logHeadHash:string;merkleRoot:string;
-    checkpointJson:string;trustedAt:string;expectedPrevious:{treeSize:number;merkleRoot:string}|null}):
+    checkpointJson:string;trustedAt:string;expectedPrevious:{treeSize:number;logHeadHash:string;merkleRoot:string}|null}):
     "accepted_genesis"|"accepted_extension"|"duplicate"|"concurrent_update";
   recordMerkleHeadEvent(input:{participantId:string;eventType:"rollback"|"fork"|"invalid_consistency";
     treeSize:number;logHeadHash:string;merkleRoot:string;previousTreeSize:number|null;
