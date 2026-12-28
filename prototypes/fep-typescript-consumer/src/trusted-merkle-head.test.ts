@@ -57,15 +57,15 @@ test("trusted head rejects rollback, same-size fork and invalid consistency proo
     merkle_root:merkleRoot(entries.slice(0,4).map(e=>e.entryHash))};
   const rollback=signMerkleCheckpoint(rollbackStatement,"trust-witness-v1",
     [{witness_id:"w1",private_key:key.privateKey}]);
-  assert.equal(observeTrustedMerkleCheckpoint(store,rollback,null,new Date("2026-12-29T01:02:00.000Z")).reason,"rollback_detected");
+  const rollbackResult=observeTrustedMerkleCheckpoint(store,rollback,null,new Date("2026-12-29T01:02:00.000Z")); assert.equal(rollbackResult.accepted,false); if(!rollbackResult.accepted)assert.equal(rollbackResult.reason,"rollback_detected");
   const forkStatement={...first.statement,merkle_root:digest("different-root")};
   const fork=signMerkleCheckpoint(forkStatement,"trust-witness-v1",
     [{witness_id:"w1",private_key:key.privateKey}]);
-  assert.equal(observeTrustedMerkleCheckpoint(store,fork,null,new Date("2026-12-29T01:03:00.000Z")).reason,"fork_detected");
+  const forkResult=observeTrustedMerkleCheckpoint(store,fork,null,new Date("2026-12-29T01:03:00.000Z")); assert.equal(forkResult.accepted,false); if(!forkResult.accepted)assert.equal(forkResult.reason,"fork_detected");
   append(store,participant,2,store.listPolicyTransparencyLog(participant).at(-1)!.entryHash);
   const extended=checkpoint(store,participant,key,"2026-12-29T02:00:00.000Z");
   const badProof={old_tree_size:5,new_tree_size:7,proof:[digest("wrong-proof")]};
-  assert.equal(observeTrustedMerkleCheckpoint(store,extended,badProof,new Date("2026-12-29T02:01:00.000Z")).reason,"invalid_consistency_proof");
+  const proofResult=observeTrustedMerkleCheckpoint(store,extended,badProof,new Date("2026-12-29T02:01:00.000Z")); assert.equal(proofResult.accepted,false); if(!proofResult.accepted)assert.equal(proofResult.reason,"invalid_consistency_proof");
   assert.deepEqual(store.listMerkleHeadEvents(participant).map(e=>e.eventType).slice(0,3),
     ["invalid_consistency","fork","rollback"]);
   store.close();
