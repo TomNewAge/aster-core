@@ -132,6 +132,16 @@ export class SqliteSyncStore {
       );
       CREATE INDEX IF NOT EXISTS idx_fep_participant_keys_status
         ON fep_participant_keys (participant_id, status);
+      CREATE TABLE IF NOT EXISTS fep_participant_key_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        participant_id TEXT NOT NULL,
+        key_id TEXT NOT NULL,
+        action TEXT NOT NULL CHECK (action IN ('registered', 'revoked', 'rotation_out', 'rotation_in')),
+        occurred_at TEXT NOT NULL,
+        reason TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_fep_participant_key_events_participant_time
+        ON fep_participant_key_events (participant_id, id DESC);
       CREATE TABLE IF NOT EXISTS fep_provenance_checks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         participant_id TEXT NOT NULL,
@@ -418,16 +428,103 @@ export class SqliteSyncStore {
     const key = createPublicKey(publicKeyPem);
     if (key.asymmetricKeyType !== "ed25519") throw new TypeError("only Ed25519 public keys are supported");
     if (!Number.isFinite(Date.parse(createdAt))) throw new TypeError("createdAt must be a valid timestamp");
-    this.database.prepare("INSERT INTO fep_participant_keys (participant_id, key_id, algorithm, public_key_pem, status, created_at, revoked_at) VALUES (?, ?, 'Ed25519', ?, 'active', ?, NULL)")
-      .run(participantId, keyId, publicKeyPem, createdAt);
+    this.database.exec("BEGIN IMMEDIATE");
+    try {
+      this.database.prepare("INSERT INTO fep_participant_keys (participant_id, key_id, algorithm, public_key_pem, status, created_at, revoked_at) VALUES (?, ?, 'Ed25519', ?, 'active', ?, NULL)")
+        .run(participantId, keyId, publicKeyPem, createdAt);
+      this.database.prepare("INSERT INTO fep_participant_key_events (participant_id, key_id, action, occurred_at, reason) VALUES (?, ?, 'registered', ?, NULL)")
+        .run(participantId, keyId, createdAt);
+      this.database.exec("COMMIT");
+    } catch (error) {
+      this.database.exec("ROLLBACK");
+      throw error;
+    }
   }
 
-  revokeParticipantKey(participantId: string, keyId: string, revokedAt = new Date().toISOString()): boolean {
+  revokeParticipantKey(participantId: string, keyId: string, revokedAt = new Date().toISOString(), reason = "operator_revocation"): boolean {
     this.assertParticipantId(participantId);
     if (!Number.isFinite(Date.parse(revokedAt))) throw new TypeError("revokedAt must be a valid timestamp");
-    const result = this.database.prepare("UPDATE fep_participant_keys SET status = 'revoked', revoked_at = ? WHERE participant_id = ? AND key_id = ? AND status = 'active'")
-      .run(revokedAt, participantId, keyId);
-    return Number(result.changes) === 1;
+    if (typeof reason !== "string" || !reason.trim() || reason.length > 500) throw new TypeError("reason must be 1-500 characters");
+    this.database.exec("BEGIN IMMEDIATE");
+    try {
+      const result = this.database.prepare("UPDATE fep_participant_keys SET status = 'revoked', revoked_at = ? WHERE participant_id = ? AND key_id = ? AND status = 'active'")
+        .run(revokedAt, participantId, keyId);
+      if (Number(result.changes) === 1) {
+        this.database.prepare("INSERT INTO fep_participant_key_events (participant_id, key_id, action, occurred_at, reason) VALUES (?, ?, 'revoked', ?, ?)")
+          .run(participantId, keyId, revokedAt, reason);
+      }
+      this.database.exec("COMMIT");
+      return Number(result.changes) === 1;
+    } catch (error) {
+      this.database.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  rotateParticipantKey(
+    participantId: string, oldKeyId: string, newKeyId: string, newPublicKeyPem: string,
+    effectiveAt = new Date().toISOString(), reason = "scheduled_rotation"
+  ): void {
+    this.assertParticipantId(participantId);
+    if (oldKeyId === newKeyId) throw new TypeError("new key ID must differ from old key ID");
+    if (!Number.isFinite(Date.parse(effectiveAt))) throw new TypeError("effectiveAt must be a valid timestamp");
+    if (typeof reason !== "string" || !reason.trim() || reason.length > 500) throw new TypeError("reason must be 1-500 characters");
+    if (typeof newKeyId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(newKeyId)) throw new TypeError("newKeyId must be 1-128 safe identifier characters");
+    if (typeof newPublicKeyPem !== "string" || newPublicKeyPem.length > 16_384) throw new TypeError("newPublicKeyPem must be a PEM string no longer than 16384 characters");
+    const key = createPublicKey(newPublicKeyPem);
+    if (key.asymmetricKeyType !== "ed25519") throw new TypeError("only Ed25519 public keys are supported");
+    this.database.exec("BEGIN IMMEDIATE");
+    try {
+      const old = this.database.prepare("SELECT status FROM fep_participant_keys WHERE participant_id = ? AND key_id = ?")
+        .get(participantId, oldKeyId) as { status: string } | undefined;
+      if (!old || old.status !== "active") throw new Error("old participant key must exist and be active");
+      this.database.prepare("INSERT INTO fep_participant_keys (participant_id, key_id, algorithm, public_key_pem, status, created_at, revoked_at) VALUES (?, ?, 'Ed25519', ?, 'active', ?, NULL)")
+        .run(participantId, newKeyId, newPublicKeyPem, effectiveAt);
+      this.database.prepare("UPDATE fep_participant_keys SET status = 'revoked', revoked_at = ? WHERE participant_id = ? AND key_id = ?")
+        .run(effectiveAt, participantId, oldKeyId);
+      const event = this.database.prepare("INSERT INTO fep_participant_key_events (participant_id, key_id, action, occurred_at, reason) VALUES (?, ?, ?, ?, ?)");
+      event.run(participantId, oldKeyId, "rotation_out", effectiveAt, reason);
+      event.run(participantId, newKeyId, "rotation_in", effectiveAt, reason);
+      this.database.exec("COMMIT");
+    } catch (error) {
+      this.database.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  listParticipantKeyEvents(participantId: string, limit = 100): Array<{
+    id: number; participantId: string; keyId: string;
+    action: "registered" | "revoked" | "rotation_out" | "rotation_in";
+    occurredAt: string; reason: string | null;
+  }> {
+    this.assertParticipantId(participantId);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new RangeError("key event limit must be between 1 and 1000");
+    const rows = this.database.prepare("SELECT id, participant_id, key_id, action, occurred_at, reason FROM fep_participant_key_events WHERE participant_id = ? ORDER BY id DESC LIMIT ?")
+      .all(participantId, limit) as Array<Record<string, unknown>>;
+    return rows.map(row => ({ id: Number(row.id), participantId: String(row.participant_id), keyId: String(row.key_id),
+      action: row.action as "registered" | "revoked" | "rotation_out" | "rotation_in",
+      occurredAt: String(row.occurred_at), reason: row.reason == null ? null : String(row.reason) }));
+  }
+
+  verifyParticipantSignatureAt(
+    participantId: string, keyId: string, payload: string, signatureBase64Url: string, signedAt: string
+  ): { valid: boolean; reason: "valid" | "key_not_found" | "key_not_valid_at_signing_time" | "invalid_signature" } {
+    this.assertParticipantId(participantId);
+    if (!Number.isFinite(Date.parse(signedAt))) throw new TypeError("signedAt must be a valid timestamp");
+    const row = this.database.prepare("SELECT public_key_pem, created_at, revoked_at FROM fep_participant_keys WHERE participant_id = ? AND key_id = ?")
+      .get(participantId, keyId) as { public_key_pem: string; created_at: string; revoked_at: string | null } | undefined;
+    if (!row) return { valid: false, reason: "key_not_found" };
+    const time = Date.parse(signedAt);
+    if (time < Date.parse(row.created_at) || (row.revoked_at !== null && time >= Date.parse(row.revoked_at))) {
+      return { valid: false, reason: "key_not_valid_at_signing_time" };
+    }
+    if (typeof payload !== "string" || typeof signatureBase64Url !== "string" || !/^[A-Za-z0-9_-]+$/.test(signatureBase64Url)) {
+      return { valid: false, reason: "invalid_signature" };
+    }
+    try {
+      const valid = verifySignature(null, Buffer.from(payload, "utf8"), createPublicKey(row.public_key_pem), Buffer.from(signatureBase64Url, "base64url"));
+      return valid ? { valid: true, reason: "valid" } : { valid: false, reason: "invalid_signature" };
+    } catch { return { valid: false, reason: "invalid_signature" }; }
   }
 
   listParticipantKeys(participantId: string): Array<{ keyId: string; algorithm: "Ed25519"; status: "active" | "revoked"; createdAt: string; revokedAt: string | null }> {
